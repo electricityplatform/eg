@@ -1,172 +1,692 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-    <meta charset="UTF-8">
-    <!-- حجم الموقع 75%: initial-scale و minimum-scale بنفس القيمة عشان يفتح مظبوط من غير تقريب، في المتصفح وفي وضع التطبيق -->
-    <meta name="viewport" content="width=device-width, initial-scale=0.75, minimum-scale=0.75, viewport-fit=cover">
-    <meta name="theme-color" content="#0a0a0b">
-    <link rel="icon" type="image/png" href="favicon.png">
-    <link rel="apple-touch-icon" href="favicon.png">
-    <title>ELECTRICITY</title>
-    <script>
-        (function () {
-            var t = 'system';
-            try { t = localStorage.getItem('theme') || 'system'; } catch (e) {}
-            var dark = t === 'dark' || (t === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-            if (dark) document.documentElement.classList.add('dark');
-        })();
-    </script>
-    <script>
-        // جسر بين نظام الثيم القديم (كلاس dark على html) وثيمات DaisyUI.
-        // أي كود بيضيف/يشيل كلاس dark (زي شاشة الإعدادات) هيبدّل ثيم المكتبة تلقائياً.
-        (function () {
-            var root = document.documentElement;
-            function sync() {
-                var dark = root.classList.contains('dark');
-                root.setAttribute('data-theme', dark ? 'electricity-dark' : 'electricity-light');
-                // لون شريط المتصفح (بيتغيّر مع الوضع)
-                var m = document.querySelector('meta[name="theme-color"]');
-                // لون شريط المتصفح = لون الشريطين (--bar-solid في theme.css)، فبيتغيّر معاهم تلقائي
-                var bar = (getComputedStyle(root).getPropertyValue('--bar-solid') || '').trim() || '#0a0a0b';
-                if (m) m.setAttribute('content', bar);
-            }
-            sync();
-            window.addEventListener('load', sync);   // بعد تحميل theme.css عشان لون شريط المتصفح يتاخد من --bar-solid
-            new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['class'] });
-        })();
-    </script>
+// ================= ستايل 3S (بيتحقن مرة واحدة) =================
+const S3_CSS = `
+:root{--s3-g:#C8F000;--s3-y:#FFD400;--s3-grad:linear-gradient(135deg,#C8F000,#FFD400);--s3-on:#0B0B0B;--s3-ink:#111111;--s3-sub:#6B6B60;--s3-line:#E8E8E0;--s3-card:#F7F7F2;--s3-t:#6F8A00;--s3-soft:#F6FADB;--s3-red:#D93025;--s3-redbg:#FFE9E7}
+html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-theme="dim"]{--s3-ink:#F5F5F5;--s3-sub:#9A9A9A;--s3-line:#2A2A2A;--s3-card:#161616;--s3-t:#C8F000;--s3-soft:#26260F;--s3-red:#FF8A82;--s3-redbg:#3A1A1A}
+#appContainer button{font-family:inherit}
+.s3-scroll{flex:1;min-height:0;overflow-y:auto;padding:2px}
+.s3-bar{display:flex;align-items:center;gap:12px;margin:2px 0 14px;flex-shrink:0}
+.s3-back{height:40px;padding:0 12px 0 14px;gap:6px;font-size:.8rem;font-weight:800;flex:none;border-radius:14px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.2s}
+.s3-back:active{background:var(--s3-grad);color:var(--s3-on);border-color:transparent}
+.s3-back svg{width:20px;height:20px;transform:rotate(180deg)}
+.s3-title{font-size:1.02rem;font-weight:800;color:var(--s3-ink);line-height:1.4;min-width:0}
+.s3-hd{display:flex;align-items:center;justify-content:space-between;margin:16px 4px 10px}
+.s3-hd h3{font-size:1.02rem;font-weight:800;color:var(--s3-ink)}
+.s3-grid,.s3-bento{display:grid;grid-template-columns:1fr 1fr;gap:10px;grid-auto-flow:dense}
+.s3-tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px;min-height:112px;padding:12px;border-radius:24px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);text-align:start;cursor:pointer;overflow:hidden;box-shadow:0 12px 26px -18px rgba(0,0,0,.4);transition:transform .2s}
+.s3-tile:active{transform:scale(.97)}
+.s3-tile h3{font-size:.9rem;font-weight:800;line-height:1.4;position:relative;z-index:1}
+.s3-tile p{font-size:.68rem;color:var(--s3-sub);line-height:1.5;position:relative;z-index:1}
+.s3-ci{width:44px;height:44px;flex:none;border-radius:15px;background:#fff;color:var(--s3-t);display:grid;place-items:center;box-shadow:0 6px 14px -8px rgba(0,0,0,.4);position:relative;z-index:1}
+html.dk .s3-ci,html.dark .s3-ci,html[data-theme="dark"] .s3-ci,html[data-theme="night"] .s3-ci{background:#1E1E1E}
+.s3-tile.big{grid-row:span 2;min-height:236px;justify-content:flex-end;background:var(--s3-grad);color:var(--s3-on);border:0}
+.s3-tile.big:after{content:"";position:absolute;width:190px;height:190px;left:-70px;top:-60px;border-radius:50%;background:rgba(255,255,255,.16)}
+.s3-tile.big .s3-ci{background:rgba(0,0,0,.14);color:var(--s3-on);box-shadow:none;margin-bottom:auto}
+.s3-tile.big p{color:rgba(0,0,0,.7)}
+.s3-tile.has-img{background-image:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.62)),var(--card-img);background-size:cover;background-position:center;border:0;color:#fff}
+.s3-tile.has-img p{color:rgba(255,255,255,.85)}
+.s3-tile.has-img .s3-ci{background:rgba(255,255,255,.2);color:#fff}
+.s3-tile.wide{grid-column:1/-1;flex-direction:row;align-items:center;min-height:84px}
+.s3-chev{width:20px;height:20px;opacity:.6;flex:none;position:relative;z-index:1}
+.lbl-ar{display:block;font-weight:800}.lbl-en{display:block;font-size:.68rem;font-weight:600;color:var(--s3-sub);margin-top:1px}
+.s3-tile.big .lbl-en,.s3-tile.has-img .lbl-en{color:inherit;opacity:.8}
+.s3-row{display:flex;align-items:center;gap:11px;width:100%;padding:11px 12px;border-radius:18px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);cursor:pointer;transition:.2s;text-align:start;margin-bottom:8px}
+.s3-row:active{border-color:var(--s3-g);box-shadow:0 0 0 1px var(--s3-g),0 10px 24px -14px var(--s3-g)}
+.s3-ri{width:38px;height:38px;flex:none;border-radius:13px;background:var(--s3-grad);color:var(--s3-on);display:grid;place-items:center}
+.s3-rt{flex:1;min-width:0}.s3-rt b{display:block;font-size:.9rem;font-weight:800}.s3-rt small{display:block;font-size:.68rem;color:var(--s3-sub);margin-top:1px}
+.s3-row .s3-chev{color:var(--s3-sub)}
+.s3-empty{text-align:center;color:var(--s3-sub);font-size:.85rem;padding:28px 8px;line-height:1.7}
+.s3-err{color:var(--s3-red);font-size:.72rem;margin-top:8px}
+.s3-skel{height:84px;border-radius:24px;margin-bottom:10px;background:linear-gradient(90deg,var(--s3-card) 25%,var(--s3-line) 50%,var(--s3-card) 75%);background-size:200% 100%;animation:s3sh 1.3s infinite}
+@keyframes s3sh{to{background-position:-200% 0}}
+.s3-box{display:flex;flex-direction:column;gap:12px}
+.s3-head{border-radius:26px;padding:16px;background:var(--s3-grad);color:var(--s3-on);display:flex;align-items:center;justify-content:space-between;gap:12px;position:relative;overflow:hidden}
+.s3-head:after{content:"";position:absolute;width:170px;height:170px;left:-60px;bottom:-80px;border-radius:50%;background:rgba(255,255,255,.16)}
+.s3-head>*{position:relative;z-index:1;min-width:0}
+.s3-head small{display:block;font-size:.68rem;font-weight:700;opacity:.7}.s3-head b{display:block;font-size:1rem;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s3-sec{border-radius:24px;border:1px solid var(--s3-line);background:var(--s3-card);padding:14px;box-shadow:0 12px 26px -20px rgba(0,0,0,.4)}
+.s3-sec-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.s3-sec-h b{font-size:.92rem;font-weight:800;color:var(--s3-ink)}
+.s3-count{min-width:26px;text-align:center;font-size:.7rem;font-weight:800;padding:2px 10px;border-radius:20px;background:var(--s3-grad);color:var(--s3-on)}
+.s3-alerts{display:flex;flex-direction:column;gap:8px}
+.s3-alert{display:flex;align-items:flex-start;gap:10px;padding:11px 12px;border-radius:18px;background:var(--s3-redbg);border:1px solid rgba(217,48,37,.28);font-size:.82rem;line-height:1.7;color:var(--s3-ink)}
+.s3-alert svg{width:20px;height:20px;flex:none;margin-top:2px;color:var(--s3-red)}
+.s3-chips{display:flex;flex-wrap:wrap;gap:6px}
+.s3-chip{font-size:.74rem;font-weight:800;padding:5px 12px;border-radius:20px;background:var(--s3-soft);border:1px solid var(--s3-line);color:var(--s3-t)}
+.s3-battery{display:flex;align-items:center;justify-content:space-between;gap:12px;border-radius:22px;padding:14px 16px;background:#0B0B0B;color:#fff;border:1px solid #2c2c20}
+.s3-battery b{font-size:.9rem}.s3-battery code{font-family:ui-monospace,Menlo,monospace;font-weight:800;color:var(--s3-g);font-size:1rem;direction:ltr}
+.s3-seller{border-radius:24px;border:1px solid var(--s3-line);background:var(--s3-card);padding:14px;box-shadow:0 12px 26px -20px rgba(0,0,0,.4)}
+.s3-seller-h{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.s3-seller-h i{width:30px;height:30px;border-radius:10px;background:var(--s3-grad);color:var(--s3-on);display:grid;place-items:center;flex:none}
+.s3-seller-h i svg{width:17px;height:17px}.s3-seller-h b{font-size:.92rem;font-weight:800}
+.s3-item+.s3-item{margin-top:12px}.s3-item>.s3-chips{margin-bottom:8px}
+.s3-ph,.s3-pr{display:grid;gap:8px;align-items:center}
+.s3-ph{font-size:.7rem;font-weight:800;color:var(--s3-sub);padding-bottom:6px;border-bottom:1px solid var(--s3-line)}
+.s3-pr{padding:9px 0;border-bottom:1px solid var(--s3-line);font-size:.84rem}.s3-pr:last-child{border-bottom:0}
+.s3-pr .n{font-weight:700}.s3-pr .v{text-align:center;font-family:ui-monospace,Menlo,monospace;font-weight:800;direction:ltr}
+.s3-ph .c{text-align:center}
+.s3-note{text-align:center;color:var(--s3-sub);font-size:.82rem;padding:6px 0}
+.s3-errt{color:var(--s3-red);font-size:.78rem;text-align:center;padding:6px 0}
+`;
+function s3InjectStyles() {
+    if (typeof document === 'undefined') return;
+    const host = document.head || document.documentElement;
+    if (!document.getElementById('s3-dash-style')) {
+        const s = document.createElement('style');
+        s.id = 's3-dash-style';
+        s.textContent = S3_CSS;
+        host.appendChild(s);
+    }
+}
+s3InjectStyles();
 
-    <!-- الخطوط -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;800&display=swap" rel="stylesheet">
-    <!-- Amiri للحروف والأرقام الإنجليزية بس (text=)، والعربي بيرجع لـ Cairo -->
-    <link href="https://fonts.googleapis.com/css?family=Amiri:700&text=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789&display=swap" rel="stylesheet">
+const S3_BACK_SVG = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path></svg>';
+const S3_CHEV_SVG = '<svg class="s3-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>';
 
-    <!-- DaisyUI: مكتبة المكوّنات (أزرار، كروت، قوائم، تابات، ثيمات) -->
-    <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.14/dist/full.min.css" rel="stylesheet" type="text/css">
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        // ربط ألوان DaisyUI بـ Tailwind: تقدر تكتب bg-primary / text-base-content/60 ... في أي ملف.
-        // وكمان blue-* القديمة اتحوّلت لدرجات البني (لون الموقع)، فالشاشات اللي مش مرفوعة هنا بتتوحّد معاها.
-        const dz = (v) => `oklch(var(${v}) / <alpha-value>)`;
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        primary: dz('--p'), 'primary-content': dz('--pc'),
-                        secondary: dz('--s'), 'secondary-content': dz('--sc'),
-                        accent: dz('--a'), 'accent-content': dz('--ac'),
-                        neutral: dz('--n'), 'neutral-content': dz('--nc'),
-                        'base-100': dz('--b1'), 'base-200': dz('--b2'), 'base-300': dz('--b3'), 'base-content': dz('--bc'),
-                        info: dz('--in'), success: dz('--su'), warning: dz('--wa'), error: dz('--er'),
-                        'info-content': dz('--inc'), 'success-content': dz('--suc'), 'warning-content': dz('--wac'), 'error-content': dz('--erc'),
-                        blue: {
-                            50: '#F6F2EA', 100: '#EBE3D5', 200: '#D9CBB1', 300: '#BFA987', 400: '#9C8461',
-                            500: '#7A664A', 600: '#5E4E3A', 700: '#4A3E30', 800: '#3A332B', 900: '#2B2621'
-                        }
-                    },
-                    fontFamily: { sans: ['Amiri', 'Cairo', 'sans-serif'] }
-                }
-            }
-        };
-    </script>
-    <!-- Supabase -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <!-- SheetJS للتصدير إلى XLSX -->
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <!-- التنسيقات -->
-    <link rel="stylesheet" href="style.css?v=20261107-12">
-    <link rel="stylesheet" href="theme.css?v=20261120-85">
-    <link rel="stylesheet" href="assistant.css?v=20261110-3">
-</head>
-<body class="h-[100dvh] bg-base-100 text-base-content flex items-center justify-center overflow-hidden">
+// شريط الرجوع + العنوان (مشترك في كل الشاشات)
+function s3BarHtml(onclickJs, title) {
+    return `
+        <div class="s3-bar">
+            <button type="button" onclick="${onclickJs}" class="s3-back" aria-label="رجوع">${S3_BACK_SVG}<span>رجوع</span></button>
+            <h2 class="s3-title">${title}</h2>
+        </div>`;
+}
 
-    <!-- القائمة الجانبية (Sidebar) المخفية افتراضياً -->
-    <div id="sidebarOverlay" onclick="toggleSidebar()" class="fixed inset-0 bg-neutral/60 backdrop-blur-sm z-40 hidden transition-opacity opacity-0 duration-300"></div>
-    <div id="sideMenu" class="fixed top-0 right-0 h-full w-80 max-w-[86vw] shadow-2xl z-50 transform translate-x-full transition-transform duration-300 flex flex-col">
-        <div class="navbar text-white px-4 min-h-16">
-            <div class="flex-1 gap-3">
-                <span class="brand-chip"><img src="logo.png" alt="ELECTRICITY" class="logo-img" draggable="false"></span>
-                <h3 class="side-brand">ELECTRICITY</h3>
-            </div>
-            <button type="button" onclick="toggleSidebar()" class="btn btn-ghost btn-sm btn-circle text-white" aria-label="إغلاق القائمة">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path></svg>
-            </button>
+// يقسم الاسم "عربي - English" لسطرين: العربي فوق والإنجليزي تحته (بيعتمد على وجود حروف عربية مش على الترتيب)
+function bilingualLabelHtml(text) {
+    const str = String(text == null ? '' : text);
+    const parts = str.split(/\s+[-–—]\s+/);
+    if (parts.length < 2) return escapeHtmlValue(str);
+    const hasAr = (s) => /[\u0600-\u06FF]/.test(s);
+    const ar = parts.filter(hasAr).join(' - ').trim();
+    const en = parts.filter((p) => !hasAr(p)).join(' - ').trim();
+    if (!ar || !en) return escapeHtmlValue(str);
+    return `<span class="lbl-ar" dir="rtl">${escapeHtmlValue(ar)}</span><span class="lbl-en" dir="ltr">${escapeHtmlValue(en)}</span>`;
+}
+
+// مسار الرحلة الحالية: 'buy' (شراء قطع الغيار) أو 'alerts' (تنبيهات الصيانة)
+let currentFlow = 'buy'; // 'buy' | 'alerts' | 'compat'
+
+// الترتيب الجديد لكل الرحلات (شراء / تنبيهات / توافقات): قطع الغيار ← الماركات ← الموديلات ← صفحة العرض
+
+// بداية رحلة شراء قطع الغيار
+function startBuyFlow() {
+    currentFlow = 'buy';
+    selectedPart = '';
+    renderFlowPartsScreen();
+}
+
+// بداية رحلة تنبيهات الصيانة
+function startMaintenanceAlertsFlow() {
+    currentFlow = 'alerts';
+    selectedPart = '';
+    renderFlowPartsScreen();
+}
+
+// بداية رحلة التوافقات
+function startCompatFlow() {
+    currentFlow = 'compat';
+    selectedPart = '';
+    renderFlowPartsScreen();
+}
+
+// اسم الرحلة الحالية (للعناوين)
+function flowTitle() {
+    if (currentFlow === 'alerts') return 'تنبيهات الصيانة';
+    if (currentFlow === 'compat') return 'التوافقات';
+    return 'شراء قطع الغيار';
+}
+
+// ================= أول شاشة في الرحلة: قطع الغيار =================
+async function renderFlowPartsScreen() {
+    s3InjectStyles();
+    document.getElementById('appContainer').innerHTML = `
+        ${getHeaderTemplate(true)}
+        ${s3BarHtml('renderMainDashboard()', `اختر قطعة الغيار <span style="color:var(--s3-t)">(${escapeHtmlValue(flowTitle())})</span>`)}
+        <div id="flowPartsListContainer" class="s3-scroll">
+            <div class="s3-empty">جاري جلب قطع الغيار...</div>
         </div>
-        <div id="sidebarContent" class="flex-1 overflow-y-auto pt-4"></div>
-        <label class="side-search">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
-            <input type="text" placeholder="بحث" aria-label="بحث في القائمة" oninput="filterSideMenu(this.value)">
-        </label>
-    </div>
+    `;
 
-    <!-- الإطار الرئيسي -->
-    <main class="bg-base-100 w-full h-[100dvh] p-0 flex flex-col overflow-hidden">
-        <div id="appContainer" class="flex-1 flex flex-col overflow-hidden min-h-0 px-4 pt-4 pb-4 sm:px-6 sm:pt-6 sm:pb-6"></div>
+    loadDynamicMenuIntoSidebar();
 
-        <!-- الشريط السفلي: بيظهر بعد الدخول (مخفي في شاشة تسجيل الدخول من الـ CSS) -->
-        <nav class="bottom-nav flex-shrink-0" aria-label="التنقل السفلي">
-            <!-- بيتبني من layout.js (renderBottomNav) -->
-        </nav>
-    </main>
-
-    <!-- ملفات الجافاسكريبت (الترتيب مهم) -->
-    <script src="config.js?v=20261101-1"></script>
-    <script src="utils.js?v=20261120-1"></script>
-    <script src="layout.js?v=20261120-2"></script>
-    <script src="app-device.js?v=20261108-1"></script>
-    <script src="auth.js?v=20261108-14"></script>
-    <script src="dashboard.js?v=20261203-2"></script>
-    <script src="hero.js?v=20261203-1"></script>
-    <script src="phone3d.js?v=20261107-16"></script>
-    <script src="welcome.js?v=20261107-8"></script>
-    <script src="account-settings.js?v=20261108-5"></script>
-    <!-- مركز البيانات (متقسم لـ 10 ملفات، الترتيب مهم: core الأول) -->
-    <script src="1-data-center-core.js?v=20261106-1"></script>
-    <script src="2-data-center-menu.js?v=20261107-1"></script>
-    <script src="3-data-center-users.js?v=20261108-1"></script>
-    <script src="4-data-center-models.js?v=20261106-1"></script>
-    <script src="5-data-center-compat-groups.js?v=20261106-1"></script>
-    <script src="6-data-center-compat.js?v=20261106-1"></script>
-    <script src="7-data-center-alerts.js?v=20261106-1"></script>
-    <script src="8-data-center-brands.js?v=20261106-1"></script>
-    <script src="9-data-center-spare-parts.js?v=20261106-1"></script>
-    <script src="10-data-center-partitions.js?v=20261106-1"></script>
-    <script src="general-settings.js?v=20261107-2"></script>
-    <script src="friends.js?v=20261120-6"></script>
-    <script src="nav-motion.js?v=20261120-13"></script>
-    <script src="my-products.js?v=20261122-2"></script>
-    <script src="operation-center.js?v=20261107-1"></script>
-    <script src="profile.js?v=20261106-1"></script>
-    <script src="assistant.js?v=20261110-3"></script>
-    <script src="main.js?v=20261101-1"></script>
-    <script>
-        // تسجيل الـ service worker: بيخلي التطبيق يفتح ويتحدّث حتى لو مفيش نت (بعد أول زيارة بنت شغال)
-        if ('serviceWorker' in navigator) {
-            var hadController = !!navigator.serviceWorker.controller;
-
-            // لما نسخة جديدة تاخد مكان القديمة: نظهر شريط "فيه تحديث جديد" (مش في أول تثبيت)
-            navigator.serviceWorker.addEventListener('controllerchange', function () {
-                if (!hadController) { hadController = true; return; }
-                if (document.getElementById('updateBanner')) return;
-                var b = document.createElement('div');
-                b.id = 'updateBanner';
-                b.className = 'conn-banner online';
-                b.innerHTML = 'فيه تحديث جديد<button type="button" onclick="location.reload()">تحديث</button>';
-                document.body.appendChild(b);
-            });
-
-            window.addEventListener('load', function () {
-                navigator.serviceWorker.register('sw.js').then(function (reg) {
-                    // نفحص عن تحديث كل ما ترجع للتطبيق
-                    document.addEventListener('visibilitychange', function () {
-                        if (!document.hidden) reg.update().catch(function () {});
-                    });
-                }).catch(function () {});
-            });
+    let sparePartsList = [];
+    try {
+        const { data, error } = await supabaseClient.rpc('get_spare_parts');
+        if (error) {
+            showSystemAlert("فشل جلب قطع الغيار", currentUserId || "غير معروف", "دالة get_spare_parts", error.message);
+        } else if (data) {
+            sparePartsList = data;
         }
-    </script>
-</body>
-</html>
+    } catch (err) {
+        showSystemAlert("استثناء في جلب قطع الغيار", currentUserId || "غير معروف", "تنفيذ RPC", err.message);
+    }
+
+    const container = document.getElementById('flowPartsListContainer');
+    if (!container) return;
+
+    if (sparePartsList.length > 0) {
+        container.innerHTML = '<div class="s3-grid">' + sparePartsList.map(part => `
+            <button type="button" onclick="selectFlowPart(${jsArg(part)})" class="s3-tile">
+                <div class="s3-ci">${uiIcon('cog', 'w-6 h-6')}</div>
+                <h3>${bilingualLabelHtml(part)}</h3>
+            </button>`).join('') + '</div>';
+    } else {
+        container.innerHTML = `<div class="s3-empty">لا توجد قطع غيار متاحة حالياً</div>`;
+    }
+}
+
+// اختيار قطعة الغيار ← شاشة الماركات
+function selectFlowPart(part) {
+    selectedPart = part;
+    renderBrandsScreen();
+}
+
+// ================= بيانات كل قسم: الإجراء + الأيقونة + الوصف =================
+// الترتيب مهم (نفس ترتيب الشروط القديم): "شراء قطع الغيار" لازم قبل "قطع الغيار".
+function partitionMeta(name) {
+    const n = String(name);
+    if (n.includes('بحث بالكاميرا')) return { action: `alert(${jsArg('جارِ فتح الكاميرا للمسح الضوئي...')})`, icon: 'camera', desc: '' };
+    if (n.includes('تنبيهات الصيانة')) return { action: 'startMaintenanceAlertsFlow()', icon: 'bell', desc: 'ملاحظات تركيب قطعة الغيار', img: 'maintenance-alerts.jpg' };
+    if (n.includes('التوافقات')) return { action: 'startCompatFlow()', icon: 'link', desc: 'توافق الموديلات فى قطع الغيار', img: 'compat.jpg' };
+    if (n.includes('شراء قطع الغيار')) return { action: 'startBuyFlow()', icon: 'cart', desc: '', feature: true, img: 'buy-parts.jpg' };
+    if (n.includes('قطع الغيار')) return { action: 'renderPartsScreen()', icon: 'cog', desc: '' };
+    if (n.includes('الماركات')) return { action: 'renderBrandsScreen()', icon: 'tag', desc: '' };
+    if (n.includes('الموديلات')) return { action: "renderModelsScreen('Samsung')", icon: 'device', desc: '' };
+    if (n.includes('محلات الصيانة')) return { action: `alert(${jsArg('قسم ' + n)})`, icon: 'cog', desc: '', img: 'repair-shops.jpg' };
+    if (n.includes('منافذ البيع') || n.includes('متاجر')) return { action: `alert(${jsArg('قسم ' + n)})`, icon: 'store', desc: '' };
+    return { action: `alert(${jsArg('قسم ' + n)})`, icon: 'bolt', desc: '' };
+}
+
+// كارت القسم بشكل 3S: القسم المميز (شراء قطع الغيار) بيطلع كارت كبير بالتدرج الأخضر/الأصفر.
+// compact=true بيخلّي الكارت جوه شبكة (bento)، وغير كده بياخد عرض الصف كله.
+function partitionCardHtml(name, compact) {
+    s3InjectStyles();
+    const m = partitionMeta(name);
+    const cls = ['s3-tile'];
+    if (m.feature && compact) cls.push('big');
+    if (!compact) cls.push('wide');
+    if (m.img) cls.push('has-img');
+    const imgStyle = m.img ? ` style="--card-img:url('${m.img}')"` : '';
+    return `
+        <button type="button" onclick="${m.action}" class="${cls.join(' ')}"${imgStyle}>
+            <div class="s3-ci">${uiIcon(m.icon, 'w-6 h-6')}</div>
+            <div style="min-width:0;flex:1">
+                <h3 dir="auto">${escapeHtmlValue(name)}</h3>
+                ${m.desc ? `<p>${m.desc}</p>` : ''}
+            </div>
+            ${compact ? '' : S3_CHEV_SVG}
+        </button>`;
+}
+
+// بيعرض الأقسام بنفس ترتيبها في قاعدة البيانات داخل شبكة bento (عمودين).
+function groupedPartitionsHtml(list) {
+    return `<div class="s3-bento">${list.map(n => partitionCardHtml(n, true)).join('')}</div>`;
+}
+
+// ================= الشاشة الرئيسية =================
+async function renderMainDashboard() {
+    s3InjectStyles();
+    currentFlow = 'buy';
+    const html = `
+        ${getHeaderTemplate('home')}
+        <div class="flex-1 overflow-y-auto home-scroll s3-scroll">
+            ${typeof homeHeroHtml === 'function' ? homeHeroHtml() : ''}
+            ${getSearchBarHtml()}
+            ${typeof phone3dSectionHtml === 'function' ? phone3dSectionHtml() : ''}
+            <div class="s3-hd"><h3>الأقسام</h3></div>
+            <div id="partitionsContainer" class="pb-4" style="padding-bottom:16px">
+                <span class="sr-only">جاري تحميل الأقسام...</span>
+                <div class="s3-skel"></div>
+                <div class="s3-skel"></div>
+                <div class="s3-skel"></div>
+            </div>
+        </div>
+    `;
+    document.getElementById('appContainer').innerHTML = html;
+    if (typeof initHomeHero === 'function') initHomeHero();
+    if (typeof phone3dMount === 'function') phone3dMount();
+    loadDynamicMenuIntoSidebar();
+
+    try {
+        const { data, error } = await supabaseClient.rpc('get_partitions');
+
+        if (error) {
+            showSystemAlert("فشل جلب الأقسام", currentUserId || "غير معروف", "قاعدة البيانات", error.message);
+            document.getElementById('partitionsContainer').innerHTML = `<div class="s3-errt">تعذر تحميل الأقسام</div>`;
+            return;
+        }
+
+        let partitionsList = [];
+        if (Array.isArray(data)) {
+            partitionsList = data;
+        } else if (typeof data === 'string') {
+            try { partitionsList = JSON.parse(data); } catch(e){}
+        }
+
+        const container = document.getElementById('partitionsContainer');
+        if (container && partitionsList && partitionsList.length > 0) {
+            container.innerHTML = groupedPartitionsHtml(partitionsList);
+        } else if (container) {
+            container.innerHTML = `<div class="s3-empty">لا توجد أقسام متاحة</div>`;
+        }
+    } catch (err) {
+        showSystemAlert("استثناء غير متوقع", currentUserId || "غير معروف", "تنفيذ JavaScript", err.message);
+    }
+}
+
+// ================= شاشة الماركات =================
+async function renderBrandsScreen(partName = '') {
+    s3InjectStyles();
+    if (partName) selectedPart = partName;
+
+    document.getElementById('appContainer').innerHTML = `
+        ${getHeaderTemplate(true)}
+        ${s3BarHtml('renderFlowPartsScreen()', `اختر الماركة <span style="color:var(--s3-t)">(${escapeHtmlValue(selectedPart || flowTitle())})</span>`)}
+        <div id="brandsListContainer" class="s3-scroll">
+            <div class="s3-empty">جاري جلب الماركات...</div>
+        </div>
+    `;
+
+    loadDynamicMenuIntoSidebar();
+
+    let brands = [];
+    try {
+        const { data, error } = await supabaseClient.rpc('get_brands');
+
+        if (error) {
+            showSystemAlert("فشل جلب الماركات", currentUserId || "غير معروف", "دالة get_brands", error.message);
+        } else if (data) {
+            brands = data;
+        }
+    } catch (err) {
+        showSystemAlert("استثناء في جلب الماركات", currentUserId || "غير معروف", "تنفيذ RPC", err.message);
+    }
+
+    const container = document.getElementById('brandsListContainer');
+    if (!container) return;
+
+    if (brands.length > 0) {
+        container.innerHTML = '<div class="s3-grid">' + brands.map(brand => `
+            <button type="button" onclick="renderModelsScreen(${jsArg(brand)})" class="s3-tile">
+                <div class="s3-ci">${uiIcon('device', 'w-6 h-6')}</div>
+                <h3>${bilingualLabelHtml(brand)}</h3>
+            </button>`).join('') + '</div>';
+    } else {
+        container.innerHTML = `<div class="s3-empty">لا توجد ماركات متاحة حالياً</div>`;
+    }
+}
+
+// ================= شاشة الموديلات =================
+async function renderModelsScreen(brand) {
+    s3InjectStyles();
+    selectedBrand = brand;
+
+    // الموديلات بتتجاب من الدالة العامة get_models (زي get_brands)
+    const brandSlug = (typeof sdcBrandSlug === 'function') ? sdcBrandSlug(brand) : '';
+    let models = [];
+    let modelsError = '';
+
+    if (!brandSlug) {
+        modelsError = 'الماركة غير معروفة: ' + brand;
+    } else {
+        try {
+            const { data, error } = await supabaseClient.rpc('get_models', {
+                p_brand: brandSlug
+            });
+            if (error) {
+                modelsError = error.message;
+            } else {
+                let rows = data;
+                if (typeof rows === 'string') { try { rows = JSON.parse(rows); } catch (e) {} }
+                models = (Array.isArray(rows) ? rows : []).map(r => ({
+                    device_name: r.model_name,
+                    model_code: r.model_code,
+                    screen_compatibility: null,
+                    battery_model: r.battery_code
+                }));
+            }
+        } catch (err) {
+            modelsError = err.message;
+        }
+    }
+
+    let modelsHtml = "";
+    if (models.length > 0) {
+        modelsHtml = models.map((m) => {
+            const escapedCompat = m.screen_compatibility ? encodeURIComponent(m.screen_compatibility) : '';
+            const escapedBattery = m.battery_model ? encodeURIComponent(m.battery_model) : '';
+            const escapedCode = m.model_code ? encodeURIComponent(m.model_code) : '';
+            return `
+                <div role="button" tabindex="0" onclick="renderPartsScreenAfterModel(${jsArg(m.device_name)}, ${jsArg(escapedCode)}, ${jsArg(escapedCompat)}, ${jsArg(escapedBattery)})" class="s3-row">
+                    <div class="s3-ri">${uiIcon('device', 'w-5 h-5')}</div>
+                    <div class="s3-rt">
+                        <b dir="auto">${escapeHtmlValue(m.device_name)}</b>
+                        ${m.model_code ? `<small dir="auto">الكود: ${escapeHtmlValue(m.model_code)}</small>` : ''}
+                    </div>
+                    ${S3_CHEV_SVG}
+                </div>
+            `;
+        }).join('');
+    } else {
+        modelsHtml = `<div class="s3-empty">لا توجد موديلات متاحة${modelsError ? `<div class="s3-err" dir="ltr">${escapeHtmlValue(modelsError)}</div>` : ''}</div>`;
+    }
+
+    const html = `
+        ${getHeaderTemplate(true)}
+        ${s3BarHtml('renderBrandsScreen()', `اختر موديل <span style="color:var(--s3-t)">(${escapeHtmlValue(brand)})</span>`)}
+        <div class="s3-scroll">
+            ${modelsHtml}
+        </div>
+    `;
+    document.getElementById('appContainer').innerHTML = html;
+    loadDynamicMenuIntoSidebar();
+}
+
+// ================= اختيار الموديل ← صفحة العرض مباشرة =================
+// (الاسم القديم محفوظ عشان كارت الموديل بينادي عليه). قطعة الغيار اتختارت قبل كده في أول الرحلة.
+async function renderPartsScreenAfterModel(modelName = '', modelCode = '', screenCompat = '', batteryModel = '') {
+    selectedModel = modelName;
+    selectedModelCode = modelCode ? decodeURIComponent(modelCode) : '';
+    currentScreenCompatibility = screenCompat ? decodeURIComponent(screenCompat) : '';
+    currentBatteryModel = batteryModel ? decodeURIComponent(batteryModel) : '';
+    renderPartDetailsFinal(selectedPart);
+}
+
+async function renderPartDetailsFinal(partName = '') {
+    selectedPart = partName;
+    if (currentFlow === 'alerts' || currentFlow === 'compat') {
+        renderModelPartResultScreen(currentFlow, partName);
+        return;
+    }
+    renderBuyPartScreen(partName);
+}
+
+
+// ================= الشاشة النهائية: تنبيهات / توافقات (الموديل + قطعة الغيار) =================
+// التنبيهات: بتجيب جدول الماركة من مركز البيانات، وتدوّر على صف الموديل (تطابق تام على الاسم).
+// التوافقات: بتجيب صف الموديل مباشرة من الدالة get_compatibility.
+function mprNorm(v) {
+    return String(v ?? '').toLowerCase().replace(/\s+/g, '');
+}
+
+const MPR_CONFIG = {
+    alerts: {
+        title: 'تنبيهات الصيانة',
+        splitRe: /\r\n|\n|\r/,
+        empty: 'لا توجد تنبيهات صيانة لهذه القطعة'
+    },
+    compat: {
+        title: 'التوافقات',
+        splitRe: /\r\n|\n|\r|,|،/,
+        empty: 'لا توجد توافقات لهذه القطعة'
+    }
+};
+
+function mprItems(raw, splitRe) {
+    return String(raw ?? '').split(splitRe).map(x => x.trim()).filter(Boolean);
+}
+
+function mprAlertItemHtml(text) {
+    return `
+        <div class="s3-alert">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            <div style="flex:1" dir="auto">${escapeHtmlValue(text)}</div>
+        </div>`;
+}
+
+function mprChipHtml(text) {
+    return `<span class="s3-chip" dir="auto">${escapeHtmlValue(text)}</span>`;
+}
+
+function mprSectionHtml(title, items, kind, emptyText) {
+    const body = items.length
+        ? (kind === 'alerts'
+            ? `<div class="s3-alerts">${items.map(mprAlertItemHtml).join('')}</div>`
+            : `<div class="s3-chips">${items.map(mprChipHtml).join('')}</div>`)
+        : `<div class="s3-note">${escapeHtmlValue(emptyText)}</div>`;
+    return `
+        <div class="s3-sec">
+            <div class="s3-sec-h">
+                <b>${escapeHtmlValue(title)}</b>
+                <span class="s3-count">${items.length}</span>
+            </div>
+            ${body}
+        </div>`;
+}
+
+// ---------- إطار صفحة العرض (الهيدر + رجوع للموديلات + عنوان + صندوق النتائج mprBox) ----------
+function mprShellHtml(title) {
+    s3InjectStyles();
+    return `
+        ${getHeaderTemplate(true)}
+        ${s3BarHtml(mprBackAction(), `${escapeHtmlValue(title)} <span style="color:var(--s3-t)">(${escapeHtmlValue(selectedBrand)})</span>`)}
+        <div id="mprBox" class="s3-scroll s3-box"></div>
+    `;
+}
+
+function mprBackAction() {
+    return `renderModelsScreen(${jsArg(selectedBrand)})`;
+}
+
+function mprHeaderCardHtml(partName) {
+    return `
+        <div class="s3-head">
+            <div>
+                <small>الموديل</small>
+                <b dir="auto">${escapeHtmlValue(selectedModel)}</b>
+            </div>
+            <div style="text-align:end">
+                <small>قطعة الغيار</small>
+                <b dir="auto">${escapeHtmlValue(partName)}</b>
+            </div>
+        </div>`;
+}
+
+function mprErrorSectionHtml(title, msg) {
+    return `
+        <div class="s3-sec">
+            <div class="s3-sec-h"><b>${escapeHtmlValue(title)}</b></div>
+            <div class="s3-errt" dir="auto">${escapeHtmlValue(msg)}</div>
+        </div>`;
+}
+
+// بيرجّع أقسام HTML (قسم للتنبيهات/التوافقات، وقسم تاني لمجموعات التوافق لو موجود). بيرمي Error برسالة واضحة لو حصل خطأ.
+async function mprBuildSections(kind, partName) {
+    const cfg = MPR_CONFIG[kind];
+    const slug = (typeof sdcBrandSlug === 'function') ? sdcBrandSlug(selectedBrand) : '';
+    const partKey = (typeof sdcPartSuffix === 'function') ? sdcPartSuffix(partName) : '';
+    if (!slug) throw new Error('الماركة غير معروفة: ' + selectedBrand);
+    if (!partKey) throw new Error(`قطعة الغيار "${partName}" غير مربوطة بعمود في الجدول`);
+
+    let row = null, mainCol, groupsCol;
+
+    if (kind === 'compat') {
+        // الدالة الجديدة: بترجّع صف الموديل بس (أو null)
+        const { data, error } = await supabaseClient.rpc('get_compatibility', {
+            p_brand: slug,
+            p_model_name: selectedModel
+        });
+        if (error) throw new Error(error.message);
+
+        row = data;
+        if (typeof row === 'string') { try { row = JSON.parse(row); } catch (e) { row = null; } }
+
+        mainCol = `${slug}_model_${partKey}_compatibility`;
+        groupsCol = `${slug}_model_${partKey}_compatibility_selected_groups`;
+
+        if (row && !(mainCol in row) && !(groupsCol in row)) {
+            throw new Error(`لا يوجد عمود للقطعة "${partName}" في الجدول`);
+        }
+    } else {
+        // الدالة الجديدة: بترجّع صف الموديل بس (أو null)
+        const { data, error } = await supabaseClient.rpc('get_maintenance_alerts', {
+            p_brand: slug,
+            p_model_name: selectedModel
+        });
+        if (error) throw new Error(error.message);
+
+        row = data;
+        if (typeof row === 'string') { try { row = JSON.parse(row); } catch (e) { row = null; } }
+
+        // أعمدة التنبيهات: {brand}_{part}_maintenance_alerts (من غير كلمة model)
+        mainCol = `${slug}_${partKey}_maintenance_alerts`;
+        groupsCol = null;
+
+        if (row && !(mainCol in row)) {
+            throw new Error(`لا يوجد عمود للقطعة "${partName}" في الجدول`);
+        }
+    }
+
+    const sections = [];
+    if (mainCol) {
+        const items = row ? mprItems(row[mainCol], cfg.splitRe) : [];
+        sections.push(mprSectionHtml(kind === 'alerts' ? `تنبيهات صيانة ${partName}` : `توافقات ${partName}`, items, kind, cfg.empty));
+    }
+    if (groupsCol) {
+        const items = row ? mprItems(row[groupsCol], cfg.splitRe) : [];
+        sections.push(mprSectionHtml(`مجموعات توافق ${partName}`, items, kind, cfg.empty));
+    }
+    return sections;
+}
+
+// ---------- الشاشة النهائية لرحلة التوافقات أو التنبيهات ----------
+async function renderModelPartResultScreen(kind, partName = '') {
+    document.getElementById('appContainer').innerHTML = mprShellHtml(MPR_CONFIG[kind].title);
+    loadDynamicMenuIntoSidebar();
+    const box = document.getElementById('mprBox');
+
+    try {
+        const sections = await mprBuildSections(kind, partName);
+        box.innerHTML = mprHeaderCardHtml(partName) + sections.join('');
+    } catch (err) {
+        console.error('Model part result error:', err);
+        box.innerHTML = mprHeaderCardHtml(partName) + mprErrorSectionHtml(MPR_CONFIG[kind].title, err.message);
+    }
+}
+
+// ---------- الشاشة النهائية لرحلة شراء قطع الغيار ----------
+// الترتيب: كود البطارية (لو القطعة بطارية) ← الشراء (التجار وأسعارهم) ← التوافقات ← التنبيهات
+function mprBatteryCodeHtml() {
+    return `
+        <div class="s3-battery">
+            <b>كود البطارية</b>
+            <code dir="ltr">${currentBatteryModel ? escapeHtmlValue(currentBatteryModel) : '—'}</code>
+        </div>`;
+}
+
+// ---------- قسم الشراء: كارت لكل تاجر وأسعاره (من دالة get_spare_part_prices_for_buyers) ----------
+// بيحوّل أعمدة الأسعار (سعر <النوع> "جملة" / "قطاعى") لجدول صغير: النوع | جملة | قطاعى
+function mprPriceTableHtml(prices) {
+    const types = [];
+    const map = {};
+    let hasWholesale = false;
+    (prices || []).forEach(p => {
+        const m = String(p.label).match(/^\s*سعر\s*(.*?)\s*"(جملة|قطاعى)"\s*$/);
+        const type = m ? m[1].trim() : String(p.label);
+        const kind = m ? m[2] : 'سعر';
+        if (kind === 'جملة') hasWholesale = true;
+        if (!(type in map)) { map[type] = {}; types.push(type); }
+        map[type][kind] = p.value;
+    });
+    const fmt = v => (v === undefined || v === null) ? '—' : Number(v).toLocaleString('en-US');
+    // الفنى بيشوف القطاعى بس (السيرفر مش بيبعت أسعار الجملة له)، فبنخفى عمود الجملة
+    const gridStyle = `grid-template-columns:${hasWholesale ? '1.5fr 1fr 1fr' : '1.5fr 1fr'}`;
+    const priceCell = (v, span = false) => `<div class="v" ${span ? 'style="grid-column:span 2"' : ''} dir="ltr">${escapeHtmlValue(fmt(v))}</div>`;
+
+    const rows = types.map(type => {
+        const r = map[type];
+        let cells;
+        if (r['سعر'] !== undefined) {
+            cells = priceCell(r['سعر'], hasWholesale);
+        } else {
+            cells = (hasWholesale ? priceCell(r['جملة']) : '') + priceCell(r['قطاعى']);
+        }
+        return `
+            <div class="s3-pr" style="${gridStyle}">
+                <div class="n" dir="auto">${escapeHtmlValue(type || 'السعر')}</div>
+                ${cells}
+            </div>`;
+    }).join('');
+
+    return `
+        <div class="s3-ph" style="${gridStyle}">
+            <div>النوع</div>${hasWholesale ? '<div class="c">جملة</div>' : ''}<div class="c">قطاعى</div>
+        </div>
+        ${rows}`;
+}
+
+function mprSellerCardHtml(seller, groupBased) {
+    const items = (seller.items || []).map(it => `
+        <div class="s3-item">
+            ${groupBased && it.key ? `<div class="s3-chips">${mprChipHtml(it.key)}</div>` : ''}
+            ${mprPriceTableHtml(it.prices)}
+        </div>`).join('');
+    return `
+        <div class="s3-seller">
+            <div class="s3-seller-h">
+                <i><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M5 10v10h14V10M4 10l1-6h14l1 6"></path></svg></i>
+                <b dir="auto">${escapeHtmlValue(seller.seller_name)}</b>
+            </div>
+            ${items}
+        </div>`;
+}
+
+async function mprBuildPurchaseSection(partName) {
+    const slug = (typeof sdcBrandSlug === 'function') ? sdcBrandSlug(selectedBrand) : '';
+    const partKey = (typeof sdcPartSuffix === 'function') ? sdcPartSuffix(partName) : '';
+    if (!slug) throw new Error('الماركة غير معروفة: ' + selectedBrand);
+    if (!partKey) throw new Error(`قطعة الغيار "${partName}" غير مربوطة بجدول أسعار`);
+
+    const { data, error } = await supabaseClient.rpc('get_spare_part_prices_for_buyers', {
+        p_brand: slug,
+        p_part: partKey,
+        p_model_name: selectedModel,
+        p_user_id: currentUserId
+    });
+    if (error) throw new Error(error.message);
+
+    let payload = data;
+    if (typeof payload === 'string') { try { payload = JSON.parse(payload); } catch (e) {} }
+    const sellers = payload && Array.isArray(payload.sellers) ? payload.sellers : [];
+    const groupBased = !!(payload && payload.group_based);
+
+    const title = `
+        <div class="s3-sec-h" style="padding:0 4px;margin:4px 0 -2px">
+            <b>الشراء</b>
+            <span class="s3-count">${sellers.length}</span>
+        </div>`;
+
+    if (!sellers.length) {
+        return [`
+            <div class="s3-sec">
+                <div class="s3-sec-h"><b>الشراء</b></div>
+                <div class="s3-note">لا يوجد تجار عارضين لهذه القطعة حالياً</div>
+            </div>`];
+    }
+    return [title, ...sellers.map(sl => mprSellerCardHtml(sl, groupBased))];
+}
+
+async function renderBuyPartScreen(partName = '') {
+    document.getElementById('appContainer').innerHTML = mprShellHtml('شراء قطعة غيار');
+    loadDynamicMenuIntoSidebar();
+    const box = document.getElementById('mprBox');
+
+    const partKey = (typeof sdcPartSuffix === 'function') ? sdcPartSuffix(partName) : '';
+    const [purchaseRes, compatRes, alertsRes] = await Promise.allSettled([
+        mprBuildPurchaseSection(partName),
+        mprBuildSections('compat', partName),
+        mprBuildSections('alerts', partName)
+    ]);
+
+    const part = (res, title) => res.status === 'fulfilled'
+        ? res.value.join('')
+        : mprErrorSectionHtml(title, res.reason && res.reason.message ? res.reason.message : 'حدث خطأ');
+
+    box.innerHTML = [
+        mprHeaderCardHtml(partName),
+        partKey === 'battery' ? mprBatteryCodeHtml() : '',
+        part(purchaseRes, 'الشراء'),
+        part(compatRes, `توافقات ${partName}`),
+        part(alertsRes, `تنبيهات صيانة ${partName}`)
+    ].join('');
+}
