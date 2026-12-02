@@ -1,3 +1,28 @@
+// ================= ستايل 3S للكروت المشتركة (بيتحقن مرة واحدة، من غير متغيرات عامة جديدة) =================
+(function s3UtilsStyles() {
+    if (typeof document === 'undefined' || document.getElementById('s3-utils-style')) return;
+    var css = [
+        ':root{--s3-g:#C8F000;--s3-y:#FFD400;--s3-grad:linear-gradient(135deg,#C8F000,#FFD400);--s3-on:#0B0B0B;--s3-ink:#111111;--s3-sub:#6B6B60;--s3-line:#E8E8E0;--s3-card:#F7F7F2;--s3-t:#6F8A00;--s3-soft:#F6FADB}',
+        'html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-theme="dim"],html[data-theme="electricity-dark"]{--s3-ink:#F5F5F5;--s3-sub:#9A9A9A;--s3-line:#2A2A2A;--s3-card:#161616;--s3-t:#C8F000;--s3-soft:#26260F}',
+        /* كارت القائمة الموحّد (القائمة + حسابي + أي شاشة قوائم) */
+        'button.s3-mrow.menu-list-card{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:12px 14px;border-radius:22px;border:1px solid var(--s3-line);background:var(--s3-card);background-image:none;color:var(--s3-ink);text-align:start;cursor:pointer;box-shadow:0 12px 26px -20px rgba(0,0,0,.4);transition:.2s}',
+        'button.s3-mrow.menu-list-card:active{border-color:var(--s3-g);box-shadow:0 0 0 1px var(--s3-g),0 10px 24px -14px var(--s3-g);transform:scale(.99)}',
+        '.s3-mrow .s3-mi{width:40px;height:40px;flex:none;border-radius:14px;background:var(--s3-grad);color:#0B0B0B;display:grid;place-items:center}',
+        '.s3-mrow .s3-mt{flex:1;min-width:0;font-size:.95rem;font-weight:800;color:var(--s3-ink)}',
+        '.s3-mrow .s3-mc{opacity:.5;color:var(--s3-sub)}',
+        /* كروت القوائم القديمة اللي بتاخد ستايلها من getRotatingCardStyle */
+        '.s3-listcard{background:var(--s3-card)!important;border-color:var(--s3-line)!important;border-radius:20px!important;color:var(--s3-ink)}',
+        '.s3-listcard:hover,.s3-listcard:active{border-color:var(--s3-g)!important}',
+        '.s3-lc-ic{color:var(--s3-sub)}.s3-listcard:hover .s3-lc-ic{color:var(--s3-t)}',
+        /* مؤشر السحب للتحديث */
+        '.ptr-indicator{background:var(--s3-grad);color:#0B0B0B;border:0}'
+    ].join('\n');
+    var s = document.createElement('style');
+    s.id = 's3-utils-style';
+    s.textContent = css;
+    (document.head || document.documentElement).appendChild(s);
+})();
+
 // ================= تمرير قيمة نصية بأمان داخل onclick="..." =================
 // بيرجّع نص JS literal (بين " ") ومتهرّب منه HTML، فأي اسم فيه ' أو " أو \ ما بيكسرش الزرار.
 function jsArg(v) {
@@ -5,13 +30,15 @@ function jsArg(v) {
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-// ================= كارت قائمة موحّد (نفس حجم وخط كروت حسابي، من غير أيقونة) =================
+// ================= كارت قائمة موحّد بشكل 3S (أيقونة متدرجة + العنوان + سهم) =================
 // استعمله في أي شاشة قوائم: menuListCardHtml('النص', 'renderXxx()')
 function menuListCardHtml(label, action) {
+    const ic = (typeof menuIconFor === 'function') ? menuIconFor(String(label)) : 'bolt';
     return `
-        <button type="button" onclick="${action}" class="dash-card feature teal-floral menu-list-card">
-            <div class="flex-1 min-w-0 relative"><h3 class="font-bold text-lg" dir="auto">${escapeHtmlValue(label)}</h3></div>
-            ${uiIcon('chevron', 'w-5 h-5 flex-shrink-0 opacity-60 relative')}
+        <button type="button" onclick="${action}" class="s3-mrow menu-list-card">
+            <span class="s3-mi">${uiIcon(ic, 'w-5 h-5')}</span>
+            <h3 class="s3-mt" dir="auto">${escapeHtmlValue(label)}</h3>
+            ${uiIcon('chevron', 'w-5 h-5 flex-shrink-0 s3-mc')}
         </button>`;
 }
 
@@ -178,8 +205,9 @@ function showSystemAlert(title, idStatus, menuStatus, errorDetails = "") {
     alert(message);
 }
 
+// ستايل صفوف القوائم القديمة (بيستعملها أي شاشة لسه بتنادي getRotatingCardStyle): بشكل 3S
 function getRotatingCardStyle(index) {
-    return { bg: "bg-base-200 hover:bg-base-300 rounded-3xl list-card", border: "border-base-300 hover:border-primary/40", text: "text-base-content", icon: "text-base-content/40 group-hover:text-primary" };
+    return { bg: "s3-listcard list-card", border: "s3-listcard-b", text: "text-base-content", icon: "s3-lc-ic" };
 }
 
 
