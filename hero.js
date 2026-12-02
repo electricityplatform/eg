@@ -73,41 +73,41 @@ function homeHeroHtml() {
         </div>`).join('');
 
     const stats = [['brands', 'ماركة'], ['parts', 'قطعة غيار'], ['services', 'خدمة']].map(([k, label], i) => `
-        <div class="s3h-stat hero-stat" data-key="${k}" style="--d:${i}">
-            <b class="hero-count">0</b><span>${label}</span>
+        <div class="s3h-stat" data-key="${k}" style="--d:${i}">
+            <b class="s3h-count">0</b><span>${label}</span>
         </div>`).join('');
 
     return `
     <section id="homeHero" class="s3h" role="region" aria-roledescription="carousel" aria-label="تعريف بالمنصة">
         <div class="s3h-slides">
-            <div class="s3h-slide hero-slide" data-slide="logo">
+            <div class="s3h-slide" data-slide="logo">
                 <div class="s3h-kicker">أهلاً بك في</div>
                 <div class="s3h-logo" aria-hidden="true"><span class="s3h-mk"><b>3</b><u>S</u></span></div>
                 <div class="s3h-brand" aria-label="3S">3<u>S</u></div>
                 <div class="s3h-tag">منصتك لقطع غيار الهواتف</div>
             </div>
 
-            <div class="s3h-slide hero-slide" data-slide="gallery">
+            <div class="s3h-slide" data-slide="gallery">
                 <div class="s3h-cap">كل ما يحتاجه محلك في مكان واحد</div>
                 <div class="s3h-panels" aria-hidden="true">${panels}</div>
             </div>
 
-            <div class="s3h-slide hero-slide" data-slide="stats">
+            <div class="s3h-slide" data-slide="stats">
                 <div class="s3h-cap">منصة بتكبر كل يوم</div>
                 <div class="s3h-stats">${stats}</div>
             </div>
 
-            <div class="s3h-slide hero-slide" data-slide="services">
+            <div class="s3h-slide" data-slide="services">
                 <div class="s3h-cap">خدماتنا</div>
                 <div class="s3h-tiles">${tiles}</div>
             </div>
         </div>
 
         <div class="s3h-dots">
-            <button type="button" class="s3h-dot hero-dot" aria-label="الشريحة 1"></button>
-            <button type="button" class="s3h-dot hero-dot" aria-label="الشريحة 2"></button>
-            <button type="button" class="s3h-dot hero-dot" aria-label="الشريحة 3"></button>
-            <button type="button" class="s3h-dot hero-dot" aria-label="الشريحة 4"></button>
+            <button type="button" class="s3h-dot" aria-label="الشريحة 1"></button>
+            <button type="button" class="s3h-dot" aria-label="الشريحة 2"></button>
+            <button type="button" class="s3h-dot" aria-label="الشريحة 3"></button>
+            <button type="button" class="s3h-dot" aria-label="الشريحة 4"></button>
         </div>
     </section>`;
 }
@@ -115,8 +115,8 @@ function homeHeroHtml() {
 function initHomeHero() {
     const root = document.getElementById('homeHero');
     if (!root) return;
-    const slides = Array.from(root.querySelectorAll('.hero-slide'));
-    const dots = Array.from(root.querySelectorAll('.hero-dot'));
+    const slides = Array.from(root.querySelectorAll('.s3h-slide'));
+    const dots = Array.from(root.querySelectorAll('.s3h-dot'));
     let idx = 0;
     let paused = false;
     clearTimeout(heroTimer);
@@ -194,13 +194,13 @@ async function heroLoadStats(root) {
 
 function heroAnimateCountsIfActive(root) {
     if (!root) return;
-    const s = root.querySelector('.hero-slide[data-slide="stats"]');
+    const s = root.querySelector('.s3h-slide[data-slide="stats"]');
     if (s && s.classList.contains('active')) heroAnimateCounts(root);
 }
 
 function heroAnimateCounts(root) {
-    root.querySelectorAll('.hero-stat').forEach(el => {
-        const out = el.querySelector('.hero-count');
+    root.querySelectorAll('.s3h-stat').forEach(el => {
+        const out = el.querySelector('.s3h-count');
         const val = heroStats[el.dataset.key];
         if (!heroStats.loaded) { out.textContent = '…'; return; }
         if (val === null) { el.style.display = 'none'; return; }
