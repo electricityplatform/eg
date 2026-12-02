@@ -1,3 +1,102 @@
+// ================= ستايل 3S (بيتحقن مرة واحدة) =================
+const S3_CSS = `
+:root{--s3-g:#C8F000;--s3-y:#FFD400;--s3-grad:linear-gradient(135deg,#C8F000,#FFD400);--s3-on:#0B0B0B;--s3-ink:#111111;--s3-sub:#6B6B60;--s3-line:#E8E8E0;--s3-card:#F7F7F2;--s3-t:#6F8A00;--s3-soft:#F6FADB;--s3-red:#D93025;--s3-redbg:#FFE9E7}
+html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-theme="dim"]{--s3-ink:#F5F5F5;--s3-sub:#9A9A9A;--s3-line:#2A2A2A;--s3-card:#161616;--s3-t:#C8F000;--s3-soft:#26260F;--s3-red:#FF8A82;--s3-redbg:#3A1A1A}
+#appContainer,#appContainer button{font-family:Cairo,Tahoma,sans-serif}
+.s3-scroll{flex:1;min-height:0;overflow-y:auto;padding:2px}
+.s3-bar{display:flex;align-items:center;gap:12px;margin:2px 0 14px;flex-shrink:0}
+.s3-back{width:40px;height:40px;flex:none;border-radius:14px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);display:grid;place-items:center;cursor:pointer;transition:.2s}
+.s3-back:active{background:var(--s3-grad);color:var(--s3-on);border-color:transparent}
+.s3-back svg{width:20px;height:20px;transform:rotate(180deg)}
+.s3-title{font-size:1.02rem;font-weight:800;color:var(--s3-ink);line-height:1.4;min-width:0}
+.s3-hd{display:flex;align-items:center;justify-content:space-between;margin:16px 4px 10px}
+.s3-hd h3{font-size:1.02rem;font-weight:800;color:var(--s3-ink)}
+.s3-grid,.s3-bento{display:grid;grid-template-columns:1fr 1fr;gap:10px;grid-auto-flow:dense}
+.s3-tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px;min-height:112px;padding:12px;border-radius:24px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);text-align:start;cursor:pointer;overflow:hidden;box-shadow:0 12px 26px -18px rgba(0,0,0,.4);transition:transform .2s}
+.s3-tile:active{transform:scale(.97)}
+.s3-tile h3{font-size:.9rem;font-weight:800;line-height:1.4;position:relative;z-index:1}
+.s3-tile p{font-size:.68rem;color:var(--s3-sub);line-height:1.5;position:relative;z-index:1}
+.s3-ci{width:44px;height:44px;flex:none;border-radius:15px;background:#fff;color:var(--s3-t);display:grid;place-items:center;box-shadow:0 6px 14px -8px rgba(0,0,0,.4);position:relative;z-index:1}
+html.dk .s3-ci,html.dark .s3-ci,html[data-theme="dark"] .s3-ci,html[data-theme="night"] .s3-ci{background:#1E1E1E}
+.s3-tile.big{grid-row:span 2;min-height:236px;justify-content:flex-end;background:var(--s3-grad);color:var(--s3-on);border:0}
+.s3-tile.big:after{content:"";position:absolute;width:190px;height:190px;left:-70px;top:-60px;border-radius:50%;background:rgba(255,255,255,.16)}
+.s3-tile.big .s3-ci{background:rgba(0,0,0,.14);color:var(--s3-on);box-shadow:none;margin-bottom:auto}
+.s3-tile.big p{color:rgba(0,0,0,.7)}
+.s3-tile.has-img{background-image:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.62)),var(--card-img);background-size:cover;background-position:center;border:0;color:#fff}
+.s3-tile.has-img p{color:rgba(255,255,255,.85)}
+.s3-tile.has-img .s3-ci{background:rgba(255,255,255,.2);color:#fff}
+.s3-tile.wide{grid-column:1/-1;flex-direction:row;align-items:center;min-height:84px}
+.s3-chev{width:20px;height:20px;opacity:.6;flex:none;position:relative;z-index:1}
+.lbl-ar{display:block;font-weight:800}.lbl-en{display:block;font-size:.68rem;font-weight:600;color:var(--s3-sub);margin-top:1px}
+.s3-tile.big .lbl-en,.s3-tile.has-img .lbl-en{color:inherit;opacity:.8}
+.s3-row{display:flex;align-items:center;gap:11px;width:100%;padding:11px 12px;border-radius:18px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);cursor:pointer;transition:.2s;text-align:start;margin-bottom:8px}
+.s3-row:active{border-color:var(--s3-g);box-shadow:0 0 0 1px var(--s3-g),0 10px 24px -14px var(--s3-g)}
+.s3-ri{width:38px;height:38px;flex:none;border-radius:13px;background:var(--s3-grad);color:var(--s3-on);display:grid;place-items:center}
+.s3-rt{flex:1;min-width:0}.s3-rt b{display:block;font-size:.9rem;font-weight:800}.s3-rt small{display:block;font-size:.68rem;color:var(--s3-sub);margin-top:1px}
+.s3-row .s3-chev{color:var(--s3-sub)}
+.s3-empty{text-align:center;color:var(--s3-sub);font-size:.85rem;padding:28px 8px;line-height:1.7}
+.s3-err{color:var(--s3-red);font-size:.72rem;margin-top:8px}
+.s3-skel{height:84px;border-radius:24px;margin-bottom:10px;background:linear-gradient(90deg,var(--s3-card) 25%,var(--s3-line) 50%,var(--s3-card) 75%);background-size:200% 100%;animation:s3sh 1.3s infinite}
+@keyframes s3sh{to{background-position:-200% 0}}
+.s3-box{display:flex;flex-direction:column;gap:12px}
+.s3-head{border-radius:26px;padding:16px;background:var(--s3-grad);color:var(--s3-on);display:flex;align-items:center;justify-content:space-between;gap:12px;position:relative;overflow:hidden}
+.s3-head:after{content:"";position:absolute;width:170px;height:170px;left:-60px;bottom:-80px;border-radius:50%;background:rgba(255,255,255,.16)}
+.s3-head>*{position:relative;z-index:1;min-width:0}
+.s3-head small{display:block;font-size:.68rem;font-weight:700;opacity:.7}.s3-head b{display:block;font-size:1rem;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s3-sec{border-radius:24px;border:1px solid var(--s3-line);background:var(--s3-card);padding:14px;box-shadow:0 12px 26px -20px rgba(0,0,0,.4)}
+.s3-sec-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.s3-sec-h b{font-size:.92rem;font-weight:800;color:var(--s3-ink)}
+.s3-count{min-width:26px;text-align:center;font-size:.7rem;font-weight:800;padding:2px 10px;border-radius:20px;background:var(--s3-grad);color:var(--s3-on)}
+.s3-alerts{display:flex;flex-direction:column;gap:8px}
+.s3-alert{display:flex;align-items:flex-start;gap:10px;padding:11px 12px;border-radius:18px;background:var(--s3-redbg);border:1px solid rgba(217,48,37,.28);font-size:.82rem;line-height:1.7;color:var(--s3-ink)}
+.s3-alert svg{width:20px;height:20px;flex:none;margin-top:2px;color:var(--s3-red)}
+.s3-chips{display:flex;flex-wrap:wrap;gap:6px}
+.s3-chip{font-size:.74rem;font-weight:800;padding:5px 12px;border-radius:20px;background:var(--s3-soft);border:1px solid var(--s3-line);color:var(--s3-t)}
+.s3-battery{display:flex;align-items:center;justify-content:space-between;gap:12px;border-radius:22px;padding:14px 16px;background:#0B0B0B;color:#fff;border:1px solid #2c2c20}
+.s3-battery b{font-size:.9rem}.s3-battery code{font-family:ui-monospace,Menlo,monospace;font-weight:800;color:var(--s3-g);font-size:1rem;direction:ltr}
+.s3-seller{border-radius:24px;border:1px solid var(--s3-line);background:var(--s3-card);padding:14px;box-shadow:0 12px 26px -20px rgba(0,0,0,.4)}
+.s3-seller-h{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.s3-seller-h i{width:30px;height:30px;border-radius:10px;background:var(--s3-grad);color:var(--s3-on);display:grid;place-items:center;flex:none}
+.s3-seller-h i svg{width:17px;height:17px}.s3-seller-h b{font-size:.92rem;font-weight:800}
+.s3-item+.s3-item{margin-top:12px}.s3-item>.s3-chips{margin-bottom:8px}
+.s3-ph,.s3-pr{display:grid;gap:8px;align-items:center}
+.s3-ph{font-size:.7rem;font-weight:800;color:var(--s3-sub);padding-bottom:6px;border-bottom:1px solid var(--s3-line)}
+.s3-pr{padding:9px 0;border-bottom:1px solid var(--s3-line);font-size:.84rem}.s3-pr:last-child{border-bottom:0}
+.s3-pr .n{font-weight:700}.s3-pr .v{text-align:center;font-family:ui-monospace,Menlo,monospace;font-weight:800;direction:ltr}
+.s3-ph .c{text-align:center}
+.s3-note{text-align:center;color:var(--s3-sub);font-size:.82rem;padding:6px 0}
+.s3-errt{color:var(--s3-red);font-size:.78rem;text-align:center;padding:6px 0}
+`;
+function s3InjectStyles() {
+    if (typeof document === 'undefined') return;
+    const host = document.head || document.documentElement;
+    if (!document.getElementById('s3-font')) {
+        const l = document.createElement('link');
+        l.id = 's3-font'; l.rel = 'stylesheet';
+        l.href = 'https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800&display=swap';
+        host.appendChild(l);
+    }
+    if (!document.getElementById('s3-dash-style')) {
+        const s = document.createElement('style');
+        s.id = 's3-dash-style';
+        s.textContent = S3_CSS;
+        host.appendChild(s);
+    }
+}
+s3InjectStyles();
+
+const S3_BACK_SVG = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path></svg>';
+const S3_CHEV_SVG = '<svg class="s3-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>';
+
+// شريط الرجوع + العنوان (مشترك في كل الشاشات)
+function s3BarHtml(onclickJs, title) {
+    return `
+        <div class="s3-bar">
+            <button type="button" onclick="${onclickJs}" class="s3-back" aria-label="رجوع">${S3_BACK_SVG}</button>
+            <h2 class="s3-title">${title}</h2>
+        </div>`;
+}
+
 // يقسم الاسم "عربي - English" لسطرين: العربي فوق والإنجليزي تحته (بيعتمد على وجود حروف عربية مش على الترتيب)
 function bilingualLabelHtml(text) {
     const str = String(text == null ? '' : text);
@@ -45,17 +144,12 @@ function flowTitle() {
 
 // ================= أول شاشة في الرحلة: قطع الغيار =================
 async function renderFlowPartsScreen() {
+    s3InjectStyles();
     document.getElementById('appContainer').innerHTML = `
         ${getHeaderTemplate(true)}
-        <div class="flex items-center justify-between mb-4 flex-shrink-0">
-            <button onclick="renderMainDashboard()" class="btn btn-sm btn-ghost bg-base-200 gap-1.5">
-                <svg class="w-4 h-4 transform rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
-                <span>رجوع</span>
-            </button>
-            <h2 class="text-sm sm:text-base font-bold text-base-content">اختر قطعة الغيار (${escapeHtmlValue(flowTitle())})</h2>
-        </div>
-        <div id="flowPartsListContainer" class="flex-1 overflow-y-auto p-1">
-            <div class="text-center text-base-content/50 text-sm py-8">جاري جلب قطع الغيار...</div>
+        ${s3BarHtml('renderMainDashboard()', `اختر قطعة الغيار <span style="color:var(--s3-t)">(${escapeHtmlValue(flowTitle())})</span>`)}
+        <div id="flowPartsListContainer" class="s3-scroll">
+            <div class="s3-empty">جاري جلب قطع الغيار...</div>
         </div>
     `;
 
@@ -77,13 +171,13 @@ async function renderFlowPartsScreen() {
     if (!container) return;
 
     if (sparePartsList.length > 0) {
-        container.innerHTML = '<div class="dash-grid2">' + sparePartsList.map(part => `
-            <button type="button" onclick="selectFlowPart(${jsArg(part)})" class="dash-card feature teal-floral compact">
-                <div class="dash-ico">${uiIcon('cog', 'w-6 h-6')}</div>
-                <h3 class="font-bold">${bilingualLabelHtml(part)}</h3>
+        container.innerHTML = '<div class="s3-grid">' + sparePartsList.map(part => `
+            <button type="button" onclick="selectFlowPart(${jsArg(part)})" class="s3-tile">
+                <div class="s3-ci">${uiIcon('cog', 'w-6 h-6')}</div>
+                <h3>${bilingualLabelHtml(part)}</h3>
             </button>`).join('') + '</div>';
     } else {
-        container.innerHTML = `<div class="text-center text-base-content/60 py-6">لا توجد قطع غيار متاحة حالياً</div>`;
+        container.innerHTML = `<div class="s3-empty">لا توجد قطع غيار متاحة حالياً</div>`;
     }
 }
 
@@ -109,54 +203,48 @@ function partitionMeta(name) {
     return { action: `alert(${jsArg('قسم ' + n)})`, icon: 'bolt', desc: '' };
 }
 
+// كارت القسم بشكل 3S: القسم المميز (شراء قطع الغيار) بيطلع كارت كبير بالتدرج الأخضر/الأصفر.
+// compact=true بيخلّي الكارت جوه شبكة (bento)، وغير كده بياخد عرض الصف كله.
 function partitionCardHtml(name, compact) {
+    s3InjectStyles();
     const m = partitionMeta(name);
-    // لو القسم له صورة (img في partitionMeta): بتبقى خلفية الكارت من المتغير --card-img (الستايل في theme.css)
-    const imgCls = m.img ? ' has-img' : '';
+    const cls = ['s3-tile'];
+    if (m.feature && compact) cls.push('big');
+    if (!compact) cls.push('wide');
+    if (m.img) cls.push('has-img');
     const imgStyle = m.img ? ` style="--card-img:url('${m.img}')"` : '';
-    if (compact) {
-        return `
-        <button type="button" onclick="${m.action}" class="dash-card feature teal-floral compact${imgCls}"${imgStyle}>
-            <div class="dash-ico">${uiIcon(m.icon, 'w-6 h-6')}</div>
-            <h3 class="font-bold" dir="auto">${escapeHtmlValue(name)}</h3>
-        </button>`;
-    }
     return `
-        <button type="button" onclick="${m.action}" class="dash-card feature teal-floral${imgCls}"${imgStyle}>
-            <div class="dash-ico">${uiIcon(m.icon, 'w-6 h-6')}</div>
-            <div class="flex-1 min-w-0 relative">
-                <h3 class="font-bold text-lg" dir="auto">${escapeHtmlValue(name)}</h3>
-                ${m.desc ? `<p class="text-sm opacity-90">${m.desc}</p>` : ''}
+        <button type="button" onclick="${m.action}" class="${cls.join(' ')}"${imgStyle}>
+            <div class="s3-ci">${uiIcon(m.icon, 'w-6 h-6')}</div>
+            <div style="min-width:0;flex:1">
+                <h3 dir="auto">${escapeHtmlValue(name)}</h3>
+                ${m.desc ? `<p>${m.desc}</p>` : ''}
             </div>
-            ${uiIcon('chevron', 'w-5 h-5 flex-shrink-0 opacity-60 relative')}
+            ${compact ? '' : S3_CHEV_SVG}
         </button>`;
 }
 
-// بيوزّع الأقسام على الصفوف بنفس ترتيبها في قاعدة البيانات: اتنين جنب بعض.
-// لو العدد فردي، آخر قسم بياخد نص الصف برضه (مش الصف كله).
+// بيعرض الأقسام بنفس ترتيبها في قاعدة البيانات داخل شبكة bento (عمودين).
 function groupedPartitionsHtml(list) {
-    let html = '';
-    for (let i = 0; i < list.length; i += 2) {
-        const names = list.slice(i, i + 2);
-        html += `<div class="dash-row two">${names.map(n => partitionCardHtml(n, true)).join('')}</div>`;
-    }
-    return html;
+    return `<div class="s3-bento">${list.map(n => partitionCardHtml(n, true)).join('')}</div>`;
 }
 
 // ================= الشاشة الرئيسية =================
 async function renderMainDashboard() {
+    s3InjectStyles();
     currentFlow = 'buy';
     const html = `
         ${getHeaderTemplate('home')}
-        <div class="flex-1 overflow-y-auto home-scroll">
+        <div class="flex-1 overflow-y-auto home-scroll s3-scroll">
             ${typeof homeHeroHtml === 'function' ? homeHeroHtml() : ''}
             ${getSearchBarHtml()}
             ${typeof phone3dSectionHtml === 'function' ? phone3dSectionHtml() : ''}
-            <div id="partitionsContainer" class="pb-4">
+            <div class="s3-hd"><h3>الأقسام</h3></div>
+            <div id="partitionsContainer" class="pb-4" style="padding-bottom:16px">
                 <span class="sr-only">جاري تحميل الأقسام...</span>
-                <div class="skeleton h-20 w-full rounded-3xl"></div>
-                <div class="skeleton h-20 w-full rounded-3xl"></div>
-                <div class="skeleton h-20 w-full rounded-3xl"></div>
+                <div class="s3-skel"></div>
+                <div class="s3-skel"></div>
+                <div class="s3-skel"></div>
             </div>
         </div>
     `;
@@ -170,7 +258,7 @@ async function renderMainDashboard() {
 
         if (error) {
             showSystemAlert("فشل جلب الأقسام", currentUserId || "غير معروف", "قاعدة البيانات", error.message);
-            document.getElementById('partitionsContainer').innerHTML = `<div class="text-center text-error text-sm py-4">تعذر تحميل الأقسام</div>`;
+            document.getElementById('partitionsContainer').innerHTML = `<div class="s3-errt">تعذر تحميل الأقسام</div>`;
             return;
         }
 
@@ -184,8 +272,8 @@ async function renderMainDashboard() {
         const container = document.getElementById('partitionsContainer');
         if (container && partitionsList && partitionsList.length > 0) {
             container.innerHTML = groupedPartitionsHtml(partitionsList);
-        } else {
-            container.innerHTML = `<div class="text-center text-base-content/50 text-sm py-4">لا توجد أقسام متاحة</div>`;
+        } else if (container) {
+            container.innerHTML = `<div class="s3-empty">لا توجد أقسام متاحة</div>`;
         }
     } catch (err) {
         showSystemAlert("استثناء غير متوقع", currentUserId || "غير معروف", "تنفيذ JavaScript", err.message);
@@ -194,19 +282,14 @@ async function renderMainDashboard() {
 
 // ================= شاشة الماركات =================
 async function renderBrandsScreen(partName = '') {
+    s3InjectStyles();
     if (partName) selectedPart = partName;
 
     document.getElementById('appContainer').innerHTML = `
         ${getHeaderTemplate(true)}
-        <div class="flex items-center justify-between mb-4 flex-shrink-0">
-            <button onclick="renderFlowPartsScreen()" class="btn btn-sm btn-ghost bg-base-200 gap-1.5">
-                <svg class="w-4 h-4 transform rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
-                <span>رجوع</span>
-            </button>
-            <h2 class="text-sm sm:text-base font-bold text-base-content">اختر الماركة (${escapeHtmlValue(selectedPart || flowTitle())})</h2>
-        </div>
-        <div id="brandsListContainer" class="flex-1 overflow-y-auto p-1">
-            <div class="text-center text-base-content/50 text-sm py-8">جاري جلب الماركات...</div>
+        ${s3BarHtml('renderFlowPartsScreen()', `اختر الماركة <span style="color:var(--s3-t)">(${escapeHtmlValue(selectedPart || flowTitle())})</span>`)}
+        <div id="brandsListContainer" class="s3-scroll">
+            <div class="s3-empty">جاري جلب الماركات...</div>
         </div>
     `;
 
@@ -229,18 +312,19 @@ async function renderBrandsScreen(partName = '') {
     if (!container) return;
 
     if (brands.length > 0) {
-        container.innerHTML = '<div class="dash-grid2">' + brands.map(brand => `
-            <button type="button" onclick="renderModelsScreen(${jsArg(brand)})" class="dash-card feature teal-floral compact">
-                <div class="dash-ico">${uiIcon('device', 'w-6 h-6')}</div>
-                <h3 class="font-bold">${bilingualLabelHtml(brand)}</h3>
+        container.innerHTML = '<div class="s3-grid">' + brands.map(brand => `
+            <button type="button" onclick="renderModelsScreen(${jsArg(brand)})" class="s3-tile">
+                <div class="s3-ci">${uiIcon('device', 'w-6 h-6')}</div>
+                <h3>${bilingualLabelHtml(brand)}</h3>
             </button>`).join('') + '</div>';
     } else {
-        container.innerHTML = `<div class="text-center text-base-content/60 py-6">لا توجد ماركات متاحة حالياً</div>`;
+        container.innerHTML = `<div class="s3-empty">لا توجد ماركات متاحة حالياً</div>`;
     }
 }
 
 // ================= شاشة الموديلات =================
 async function renderModelsScreen(brand) {
+    s3InjectStyles();
     selectedBrand = brand;
 
     // الموديلات بتتجاب من الدالة العامة get_models (زي get_brands)
@@ -274,35 +358,29 @@ async function renderModelsScreen(brand) {
 
     let modelsHtml = "";
     if (models.length > 0) {
-        modelsHtml = models.map((m, index) => {
-            const style = getRotatingCardStyle(index);
+        modelsHtml = models.map((m) => {
             const escapedCompat = m.screen_compatibility ? encodeURIComponent(m.screen_compatibility) : '';
             const escapedBattery = m.battery_model ? encodeURIComponent(m.battery_model) : '';
             const escapedCode = m.model_code ? encodeURIComponent(m.model_code) : '';
             return `
-                <div onclick="renderPartsScreenAfterModel(${jsArg(m.device_name)}, ${jsArg(escapedCode)}, ${jsArg(escapedCompat)}, ${jsArg(escapedBattery)})" class="w-full ${style.bg} border ${style.border} p-4 rounded-2xl shadow-sm flex items-center justify-between cursor-pointer transition-all text-sm sm:text-base group">
-                    <div class="text-right">
-                        <span class="font-bold text-base-content block" dir="auto">${escapeHtmlValue(m.device_name)}</span>
-                        ${m.model_code ? `<span class="text-xs text-base-content/60 block mt-0.5" dir="auto">الكود: ${escapeHtmlValue(m.model_code)}</span>` : ''}
+                <div role="button" tabindex="0" onclick="renderPartsScreenAfterModel(${jsArg(m.device_name)}, ${jsArg(escapedCode)}, ${jsArg(escapedCompat)}, ${jsArg(escapedBattery)})" class="s3-row">
+                    <div class="s3-ri">${uiIcon('device', 'w-5 h-5')}</div>
+                    <div class="s3-rt">
+                        <b dir="auto">${escapeHtmlValue(m.device_name)}</b>
+                        ${m.model_code ? `<small dir="auto">الكود: ${escapeHtmlValue(m.model_code)}</small>` : ''}
                     </div>
-                    <svg class="w-5 h-5 ${style.icon} flex-shrink-0 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                    ${S3_CHEV_SVG}
                 </div>
             `;
         }).join('');
     } else {
-        modelsHtml = `<div class="text-center text-base-content/60 py-6">لا توجد موديلات متاحة${modelsError ? `<div class="text-error text-xs mt-2" dir="ltr">${escapeHtmlValue(modelsError)}</div>` : ''}</div>`;
+        modelsHtml = `<div class="s3-empty">لا توجد موديلات متاحة${modelsError ? `<div class="s3-err" dir="ltr">${escapeHtmlValue(modelsError)}</div>` : ''}</div>`;
     }
 
     const html = `
         ${getHeaderTemplate(true)}
-        <div class="flex items-center justify-between mb-4 flex-shrink-0">
-            <button onclick="renderBrandsScreen()" class="btn btn-sm btn-ghost bg-base-200 gap-1.5">
-                <svg class="w-4 h-4 transform rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
-                <span>رجوع</span>
-            </button>
-            <h2 class="text-sm sm:text-base font-bold text-base-content">اختر موديل (${escapeHtmlValue(brand)})</h2>
-        </div>
-        <div class="flex-1 overflow-y-auto space-y-3 p-1">
+        ${s3BarHtml('renderBrandsScreen()', `اختر موديل <span style="color:var(--s3-t)">(${escapeHtmlValue(brand)})</span>`)}
+        <div class="s3-scroll">
             ${modelsHtml}
         </div>
     `;
@@ -356,27 +434,27 @@ function mprItems(raw, splitRe) {
 
 function mprAlertItemHtml(text) {
     return `
-        <div class="flex items-start gap-3 bg-error/10 border border-error/30 rounded-2xl p-3.5">
-            <svg class="w-5 h-5 text-error flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
-            <div class="text-sm text-base-content leading-relaxed flex-1" dir="auto">${escapeHtmlValue(text)}</div>
+        <div class="s3-alert">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            <div style="flex:1" dir="auto">${escapeHtmlValue(text)}</div>
         </div>`;
 }
 
 function mprChipHtml(text) {
-    return `<span class="badge badge-primary badge-outline badge-lg font-semibold" dir="auto">${escapeHtmlValue(text)}</span>`;
+    return `<span class="s3-chip" dir="auto">${escapeHtmlValue(text)}</span>`;
 }
 
 function mprSectionHtml(title, items, kind, emptyText) {
     const body = items.length
         ? (kind === 'alerts'
-            ? `<div class="space-y-2">${items.map(mprAlertItemHtml).join('')}</div>`
-            : `<div class="flex flex-wrap gap-2">${items.map(mprChipHtml).join('')}</div>`)
-        : `<div class="text-sm text-base-content/50 text-center py-2">${escapeHtmlValue(emptyText)}</div>`;
+            ? `<div class="s3-alerts">${items.map(mprAlertItemHtml).join('')}</div>`
+            : `<div class="s3-chips">${items.map(mprChipHtml).join('')}</div>`)
+        : `<div class="s3-note">${escapeHtmlValue(emptyText)}</div>`;
     return `
-        <div class="w-full bg-base-100 border border-base-300 rounded-2xl shadow-sm p-4">
-            <div class="flex items-center justify-between mb-3">
-                <div class="font-bold text-base-content text-sm sm:text-base">${escapeHtmlValue(title)}</div>
-                <span class="badge badge-primary badge-outline font-bold">${items.length}</span>
+        <div class="s3-sec">
+            <div class="s3-sec-h">
+                <b>${escapeHtmlValue(title)}</b>
+                <span class="s3-count">${items.length}</span>
             </div>
             ${body}
         </div>`;
@@ -384,16 +462,11 @@ function mprSectionHtml(title, items, kind, emptyText) {
 
 // ---------- إطار صفحة العرض (الهيدر + رجوع للموديلات + عنوان + صندوق النتائج mprBox) ----------
 function mprShellHtml(title) {
+    s3InjectStyles();
     return `
         ${getHeaderTemplate(true)}
-        <div class="flex items-center justify-between mb-4 flex-shrink-0">
-            <button type="button" onclick="${mprBackAction()}" class="btn btn-sm btn-ghost bg-base-200 gap-1.5">
-                <svg class="w-4 h-4 transform rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
-                <span>رجوع</span>
-            </button>
-            <h2 class="text-sm sm:text-base font-bold text-base-content">${escapeHtmlValue(title)} (${escapeHtmlValue(selectedBrand)})</h2>
-        </div>
-        <div id="mprBox" class="flex-1 overflow-y-auto space-y-3 p-1"></div>
+        ${s3BarHtml(mprBackAction(), `${escapeHtmlValue(title)} <span style="color:var(--s3-t)">(${escapeHtmlValue(selectedBrand)})</span>`)}
+        <div id="mprBox" class="s3-scroll s3-box"></div>
     `;
 }
 
@@ -403,23 +476,23 @@ function mprBackAction() {
 
 function mprHeaderCardHtml(partName) {
     return `
-        <div class="w-full bg-base-200 border border-base-300 rounded-2xl p-4 flex items-center justify-between gap-3">
-            <div class="min-w-0">
-                <div class="text-xs text-base-content/60">الموديل</div>
-                <div class="font-bold text-base-content truncate" dir="auto">${escapeHtmlValue(selectedModel)}</div>
+        <div class="s3-head">
+            <div>
+                <small>الموديل</small>
+                <b dir="auto">${escapeHtmlValue(selectedModel)}</b>
             </div>
-            <div class="text-left min-w-0">
-                <div class="text-xs text-base-content/60">قطعة الغيار</div>
-                <div class="font-bold text-primary truncate" dir="auto">${escapeHtmlValue(partName)}</div>
+            <div style="text-align:end">
+                <small>قطعة الغيار</small>
+                <b dir="auto">${escapeHtmlValue(partName)}</b>
             </div>
         </div>`;
 }
 
 function mprErrorSectionHtml(title, msg) {
     return `
-        <div class="w-full bg-base-100 border border-base-300 rounded-2xl shadow-sm p-4">
-            <div class="font-bold text-base-content text-sm sm:text-base mb-2">${escapeHtmlValue(title)}</div>
-            <div class="text-xs text-error text-center py-2" dir="auto">${escapeHtmlValue(msg)}</div>
+        <div class="s3-sec">
+            <div class="s3-sec-h"><b>${escapeHtmlValue(title)}</b></div>
+            <div class="s3-errt" dir="auto">${escapeHtmlValue(msg)}</div>
         </div>`;
 }
 
@@ -501,9 +574,9 @@ async function renderModelPartResultScreen(kind, partName = '') {
 // الترتيب: كود البطارية (لو القطعة بطارية) ← الشراء (التجار وأسعارهم) ← التوافقات ← التنبيهات
 function mprBatteryCodeHtml() {
     return `
-        <div class="w-full bg-primary/10 border border-primary/20 rounded-2xl p-4 flex items-center justify-between gap-3">
-            <div class="font-bold text-base-content text-sm sm:text-base">كود البطارية</div>
-            <div class="font-mono font-bold text-primary text-base" dir="ltr">${currentBatteryModel ? escapeHtmlValue(currentBatteryModel) : '—'}</div>
+        <div class="s3-battery">
+            <b>كود البطارية</b>
+            <code dir="ltr">${currentBatteryModel ? escapeHtmlValue(currentBatteryModel) : '—'}</code>
         </div>`;
 }
 
@@ -523,42 +596,42 @@ function mprPriceTableHtml(prices) {
     });
     const fmt = v => (v === undefined || v === null) ? '—' : Number(v).toLocaleString('en-US');
     // الفنى بيشوف القطاعى بس (السيرفر مش بيبعت أسعار الجملة له)، فبنخفى عمود الجملة
-    const gridCols = hasWholesale ? 'grid-cols-[1.5fr_1fr_1fr]' : 'grid-cols-[1.5fr_1fr]';
-    const priceCell = (v, extra = '') => `<div class="${extra} text-center font-mono font-bold text-base-content" dir="ltr">${escapeHtmlValue(fmt(v))}</div>`;
+    const gridStyle = `grid-template-columns:${hasWholesale ? '1.5fr 1fr 1fr' : '1.5fr 1fr'}`;
+    const priceCell = (v, span = false) => `<div class="v" ${span ? 'style="grid-column:span 2"' : ''} dir="ltr">${escapeHtmlValue(fmt(v))}</div>`;
 
     const rows = types.map(type => {
         const r = map[type];
         let cells;
         if (r['سعر'] !== undefined) {
-            cells = priceCell(r['سعر'], hasWholesale ? 'col-span-2' : '');
+            cells = priceCell(r['سعر'], hasWholesale);
         } else {
             cells = (hasWholesale ? priceCell(r['جملة']) : '') + priceCell(r['قطاعى']);
         }
         return `
-            <div class="grid ${gridCols} gap-2 items-center py-2 border-b border-base-200 last:border-0 text-sm">
-                <div class="font-semibold text-base-content" dir="auto">${escapeHtmlValue(type || 'السعر')}</div>
+            <div class="s3-pr" style="${gridStyle}">
+                <div class="n" dir="auto">${escapeHtmlValue(type || 'السعر')}</div>
                 ${cells}
             </div>`;
     }).join('');
 
     return `
-        <div class="grid ${gridCols} gap-2 text-xs font-bold text-base-content/60 pb-1 border-b border-base-300">
-            <div>النوع</div>${hasWholesale ? '<div class="text-center">جملة</div>' : ''}<div class="text-center">قطاعى</div>
+        <div class="s3-ph" style="${gridStyle}">
+            <div>النوع</div>${hasWholesale ? '<div class="c">جملة</div>' : ''}<div class="c">قطاعى</div>
         </div>
         ${rows}`;
 }
 
 function mprSellerCardHtml(seller, groupBased) {
     const items = (seller.items || []).map(it => `
-        <div class="mt-3 first:mt-0">
-            ${groupBased && it.key ? `<div class="mb-2">${mprChipHtml(it.key)}</div>` : ''}
+        <div class="s3-item">
+            ${groupBased && it.key ? `<div class="s3-chips">${mprChipHtml(it.key)}</div>` : ''}
             ${mprPriceTableHtml(it.prices)}
         </div>`).join('');
     return `
-        <div class="w-full bg-base-100 border border-base-300 rounded-2xl shadow-sm p-4">
-            <div class="flex items-center gap-2 mb-3">
-                <svg class="w-5 h-5 text-primary flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M5 10v10h14V10M4 10l1-6h14l1 6"></path></svg>
-                <div class="font-bold text-base-content text-sm sm:text-base" dir="auto">${escapeHtmlValue(seller.seller_name)}</div>
+        <div class="s3-seller">
+            <div class="s3-seller-h">
+                <i><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M5 10v10h14V10M4 10l1-6h14l1 6"></path></svg></i>
+                <b dir="auto">${escapeHtmlValue(seller.seller_name)}</b>
             </div>
             ${items}
         </div>`;
@@ -584,16 +657,16 @@ async function mprBuildPurchaseSection(partName) {
     const groupBased = !!(payload && payload.group_based);
 
     const title = `
-        <div class="flex items-center justify-between px-1">
-            <div class="font-bold text-base-content text-sm sm:text-base">الشراء</div>
-            <span class="badge badge-primary badge-outline font-bold">${sellers.length}</span>
+        <div class="s3-sec-h" style="padding:0 4px;margin:4px 0 -2px">
+            <b>الشراء</b>
+            <span class="s3-count">${sellers.length}</span>
         </div>`;
 
     if (!sellers.length) {
         return [`
-            <div class="w-full bg-base-100 border border-base-300 rounded-2xl shadow-sm p-4">
-                <div class="font-bold text-base-content text-sm sm:text-base mb-3">الشراء</div>
-                <div class="text-sm text-base-content/50 text-center py-2">لا يوجد تجار عارضين لهذه القطعة حالياً</div>
+            <div class="s3-sec">
+                <div class="s3-sec-h"><b>الشراء</b></div>
+                <div class="s3-note">لا يوجد تجار عارضين لهذه القطعة حالياً</div>
             </div>`];
     }
     return [title, ...sellers.map(sl => mprSellerCardHtml(sl, groupBased))];
