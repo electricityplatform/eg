@@ -1,18 +1,96 @@
+// يقسم الاسم "عربي - English" لسطرين: العربي فوق والإنجليزي تحته (بيعتمد على وجود حروف عربية مش على الترتيب)
+function bilingualLabelHtml(text) {
+    const str = String(text == null ? '' : text);
+    const parts = str.split(/\s+[-–—]\s+/);
+    if (parts.length < 2) return escapeHtmlValue(str);
+    const hasAr = (s) => /[\u0600-\u06FF]/.test(s);
+    const ar = parts.filter(hasAr).join(' - ').trim();
+    const en = parts.filter((p) => !hasAr(p)).join(' - ').trim();
+    if (!ar || !en) return escapeHtmlValue(str);
+    return `<span class="lbl-ar" dir="rtl">${escapeHtmlValue(ar)}</span><span class="lbl-en" dir="ltr">${escapeHtmlValue(en)}</span>`;
+}
+
 // مسار الرحلة الحالية: 'buy' (شراء قطع الغيار) أو 'alerts' (تنبيهات الصيانة)
 let currentFlow = 'buy'; // 'buy' | 'alerts' | 'compat'
 
-// بداية رحلة تنبيهات الصيانة: الماركات ← الموديلات ← قطع الغيار ← التنبيه
+// الترتيب الجديد لكل الرحلات (شراء / تنبيهات / توافقات): قطع الغيار ← الماركات ← الموديلات ← صفحة العرض
+
+// بداية رحلة شراء قطع الغيار
+function startBuyFlow() {
+    currentFlow = 'buy';
+    selectedPart = '';
+    renderFlowPartsScreen();
+}
+
+// بداية رحلة تنبيهات الصيانة
 function startMaintenanceAlertsFlow() {
     currentFlow = 'alerts';
     selectedPart = '';
-    renderBrandsScreen('تنبيهات الصيانة');
+    renderFlowPartsScreen();
 }
 
-// بداية رحلة التوافقات: الماركات ← الموديلات ← قطع الغيار ← التوافقات
+// بداية رحلة التوافقات
 function startCompatFlow() {
     currentFlow = 'compat';
     selectedPart = '';
-    renderBrandsScreen('التوافقات');
+    renderFlowPartsScreen();
+}
+
+// اسم الرحلة الحالية (للعناوين)
+function flowTitle() {
+    if (currentFlow === 'alerts') return 'تنبيهات الصيانة';
+    if (currentFlow === 'compat') return 'التوافقات';
+    return 'شراء قطع الغيار';
+}
+
+// ================= أول شاشة في الرحلة: قطع الغيار =================
+async function renderFlowPartsScreen() {
+    document.getElementById('appContainer').innerHTML = `
+        ${getHeaderTemplate(true)}
+        <div class="flex items-center justify-between mb-4 flex-shrink-0">
+            <button onclick="renderMainDashboard()" class="btn btn-sm btn-ghost bg-base-200 gap-1.5">
+                <svg class="w-4 h-4 transform rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                <span>رجوع</span>
+            </button>
+            <h2 class="text-sm sm:text-base font-bold text-base-content">اختر قطعة الغيار (${escapeHtmlValue(flowTitle())})</h2>
+        </div>
+        <div id="flowPartsListContainer" class="flex-1 overflow-y-auto p-1">
+            <div class="text-center text-base-content/50 text-sm py-8">جاري جلب قطع الغيار...</div>
+        </div>
+    `;
+
+    loadDynamicMenuIntoSidebar();
+
+    let sparePartsList = [];
+    try {
+        const { data, error } = await supabaseClient.rpc('get_spare_parts');
+        if (error) {
+            showSystemAlert("فشل جلب قطع الغيار", currentUserId || "غير معروف", "دالة get_spare_parts", error.message);
+        } else if (data) {
+            sparePartsList = data;
+        }
+    } catch (err) {
+        showSystemAlert("استثناء في جلب قطع الغيار", currentUserId || "غير معروف", "تنفيذ RPC", err.message);
+    }
+
+    const container = document.getElementById('flowPartsListContainer');
+    if (!container) return;
+
+    if (sparePartsList.length > 0) {
+        container.innerHTML = '<div class="dash-grid2">' + sparePartsList.map(part => `
+            <button type="button" onclick="selectFlowPart(${jsArg(part)})" class="dash-card feature teal-floral compact">
+                <div class="dash-ico">${uiIcon('cog', 'w-6 h-6')}</div>
+                <h3 class="font-bold">${bilingualLabelHtml(part)}</h3>
+            </button>`).join('') + '</div>';
+    } else {
+        container.innerHTML = `<div class="text-center text-base-content/60 py-6">لا توجد قطع غيار متاحة حالياً</div>`;
+    }
+}
+
+// اختيار قطعة الغيار ← شاشة الماركات
+function selectFlowPart(part) {
+    selectedPart = part;
+    renderBrandsScreen();
 }
 
 // ================= بيانات كل قسم: الإجراء + الأيقونة + الوصف =================
@@ -22,7 +100,7 @@ function partitionMeta(name) {
     if (n.includes('بحث بالكاميرا')) return { action: `alert(${jsArg('جارِ فتح الكاميرا للمسح الضوئي...')})`, icon: 'camera', desc: '' };
     if (n.includes('تنبيهات الصيانة')) return { action: 'startMaintenanceAlertsFlow()', icon: 'bell', desc: 'ملاحظات تركيب قطعة الغيار', img: 'maintenance-alerts.jpg' };
     if (n.includes('التوافقات')) return { action: 'startCompatFlow()', icon: 'link', desc: 'توافق الموديلات فى قطع الغيار', img: 'compat.jpg' };
-    if (n.includes('شراء قطع الغيار')) return { action: 'renderBrandsScreen()', icon: 'cart', desc: 'قارن أسعار التجار لكل قطعة', feature: true, img: 'buy-parts.jpg' };
+    if (n.includes('شراء قطع الغيار')) return { action: 'startBuyFlow()', icon: 'cart', desc: '', feature: true, img: 'buy-parts.jpg' };
     if (n.includes('قطع الغيار')) return { action: 'renderPartsScreen()', icon: 'cog', desc: '' };
     if (n.includes('الماركات')) return { action: 'renderBrandsScreen()', icon: 'tag', desc: '' };
     if (n.includes('الموديلات')) return { action: "renderModelsScreen('Samsung')", icon: 'device', desc: '' };
@@ -30,15 +108,6 @@ function partitionMeta(name) {
     if (n.includes('منافذ البيع') || n.includes('متاجر')) return { action: `alert(${jsArg('قسم ' + n)})`, icon: 'store', desc: '' };
     return { action: `alert(${jsArg('قسم ' + n)})`, icon: 'bolt', desc: '' };
 }
-
-// ================= تقسيمة الشاشة الرئيسية =================
-// كل صف: الأقسام اللي فيه جنب بعض (الاسم بيتطابق بـ includes زي partitionMeta).
-const HOME_ROWS = [
-    ['شراء قطع الغيار'],
-    ['التوافقات', 'بحث بالكاميرا'],
-    ['تنبيهات الصيانة', 'جهز متجرك'],
-    ['محلات الصيانة', 'متاجر']
-];
 
 function partitionCardHtml(name, compact) {
     const m = partitionMeta(name);
@@ -63,34 +132,25 @@ function partitionCardHtml(name, compact) {
         </button>`;
 }
 
-// بيوزّع الأقسام على الصفوف. أي قسم مش متسجّل في HOME_ROWS بيظهر في صفوف إضافية في الآخر (اتنين جنب بعض).
+// بيوزّع الأقسام على الصفوف بنفس ترتيبها في قاعدة البيانات: اتنين جنب بعض.
+// لو العدد فردي، آخر قسم بياخد نص الصف برضه (مش الصف كله).
 function groupedPartitionsHtml(list) {
-    const used = new Set();
-    const rows = HOME_ROWS.map(row => {
-        const names = [];
-        row.forEach(key => {
-            list.forEach((name, i) => {
-                if (!used.has(i) && String(name).includes(key)) { used.add(i); names.push(name); }
-            });
-        });
-        return names;
-    });
-    const rest = list.filter((_, i) => !used.has(i));
-    for (let i = 0; i < rest.length; i += 2) rows.push(rest.slice(i, i + 2));
-
-    return rows.filter(r => r.length).map(names => {
-        const compact = names.length > 1;
-        return `<div class="dash-row ${compact ? 'two' : 'one'}">${names.map(n => partitionCardHtml(n, compact)).join('')}</div>`;
-    }).join('');
+    let html = '';
+    for (let i = 0; i < list.length; i += 2) {
+        const names = list.slice(i, i + 2);
+        html += `<div class="dash-row two">${names.map(n => partitionCardHtml(n, true)).join('')}</div>`;
+    }
+    return html;
 }
 
 // ================= الشاشة الرئيسية =================
 async function renderMainDashboard() {
     currentFlow = 'buy';
     const html = `
-        ${getHeaderTemplate(true)}
+        ${getHeaderTemplate('home')}
         <div class="flex-1 overflow-y-auto home-scroll">
             ${typeof homeHeroHtml === 'function' ? homeHeroHtml() : ''}
+            ${getSearchBarHtml()}
             ${typeof phone3dSectionHtml === 'function' ? phone3dSectionHtml() : ''}
             <div id="partitionsContainer" class="pb-4">
                 <span class="sr-only">جاري تحميل الأقسام...</span>
@@ -139,11 +199,11 @@ async function renderBrandsScreen(partName = '') {
     document.getElementById('appContainer').innerHTML = `
         ${getHeaderTemplate(true)}
         <div class="flex items-center justify-between mb-4 flex-shrink-0">
-            <button onclick="renderMainDashboard()" class="btn btn-sm btn-ghost bg-base-200 gap-1.5">
+            <button onclick="renderFlowPartsScreen()" class="btn btn-sm btn-ghost bg-base-200 gap-1.5">
                 <svg class="w-4 h-4 transform rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                 <span>رجوع</span>
             </button>
-            <h2 class="text-sm sm:text-base font-bold text-base-content">اختر الماركة (${escapeHtmlValue(selectedPart || 'شراء قطع الغيار')})</h2>
+            <h2 class="text-sm sm:text-base font-bold text-base-content">اختر الماركة (${escapeHtmlValue(selectedPart || flowTitle())})</h2>
         </div>
         <div id="brandsListContainer" class="flex-1 overflow-y-auto p-1">
             <div class="text-center text-base-content/50 text-sm py-8">جاري جلب الماركات...</div>
@@ -172,7 +232,7 @@ async function renderBrandsScreen(partName = '') {
         container.innerHTML = '<div class="dash-grid2">' + brands.map(brand => `
             <button type="button" onclick="renderModelsScreen(${jsArg(brand)})" class="dash-card feature teal-floral compact">
                 <div class="dash-ico">${uiIcon('device', 'w-6 h-6')}</div>
-                <h3 class="font-bold" dir="auto">${escapeHtmlValue(brand)}</h3>
+                <h3 class="font-bold">${bilingualLabelHtml(brand)}</h3>
             </button>`).join('') + '</div>';
     } else {
         container.innerHTML = `<div class="text-center text-base-content/60 py-6">لا توجد ماركات متاحة حالياً</div>`;
@@ -250,54 +310,14 @@ async function renderModelsScreen(brand) {
     loadDynamicMenuIntoSidebar();
 }
 
-// ================= شاشة قطع الغيار بعد اختيار الموديل =================
+// ================= اختيار الموديل ← صفحة العرض مباشرة =================
+// (الاسم القديم محفوظ عشان كارت الموديل بينادي عليه). قطعة الغيار اتختارت قبل كده في أول الرحلة.
 async function renderPartsScreenAfterModel(modelName = '', modelCode = '', screenCompat = '', batteryModel = '') {
     selectedModel = modelName;
     selectedModelCode = modelCode ? decodeURIComponent(modelCode) : '';
     currentScreenCompatibility = screenCompat ? decodeURIComponent(screenCompat) : '';
     currentBatteryModel = batteryModel ? decodeURIComponent(batteryModel) : '';
-
-    document.getElementById('appContainer').innerHTML = `
-        ${getHeaderTemplate(true)}
-        <div class="flex items-center justify-between mb-4 flex-shrink-0">
-            <button onclick="renderModelsScreen(${jsArg(selectedBrand)})" class="btn btn-sm btn-ghost bg-base-200 gap-1.5">
-                <svg class="w-4 h-4 transform rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
-                <span>رجوع</span>
-            </button>
-            <h2 class="text-sm sm:text-base font-bold text-base-content">اختر قطعة الغيار (${escapeHtmlValue(selectedModel)})</h2>
-        </div>
-        <div id="partsListContainerAfter" class="flex-1 overflow-y-auto p-1">
-            <div class="text-center text-base-content/50 text-sm py-8">جاري جلب قطع الغيار...</div>
-        </div>
-    `;
-
-    loadDynamicMenuIntoSidebar();
-
-    let sparePartsList = [];
-    try {
-        const { data, error } = await supabaseClient.rpc('get_spare_parts');
-
-        if (error) {
-            showSystemAlert("فشل جلب قطع الغيار", currentUserId || "غير معروف", "دالة get_spare_parts", error.message);
-        } else if (data) {
-            sparePartsList = data;
-        }
-    } catch (err) {
-        showSystemAlert("استثناء في جلب قطع الغيار", currentUserId || "غير معروف", "تنفيذ RPC", err.message);
-    }
-
-    const container = document.getElementById('partsListContainerAfter');
-    if (!container) return;
-
-    if (sparePartsList.length > 0) {
-        container.innerHTML = '<div class="dash-grid2">' + sparePartsList.map(part => `
-            <button type="button" onclick="renderPartDetailsFinal(${jsArg(part)})" class="dash-card feature teal-floral compact">
-                <div class="dash-ico">${uiIcon('cog', 'w-6 h-6')}</div>
-                <h3 class="font-bold" dir="auto">${escapeHtmlValue(part)}</h3>
-            </button>`).join('') + '</div>';
-    } else {
-        container.innerHTML = `<div class="text-center text-base-content/60 py-6">لا توجد قطع غيار متاحة حالياً</div>`;
-    }
+    renderPartDetailsFinal(selectedPart);
 }
 
 async function renderPartDetailsFinal(partName = '') {
@@ -362,24 +382,23 @@ function mprSectionHtml(title, items, kind, emptyText) {
         </div>`;
 }
 
-function mprBackAction() {
-    return `renderPartsScreenAfterModel(${jsArg(selectedModel)}, ${jsArg(encodeURIComponent(selectedModelCode || ''))}, ${jsArg(encodeURIComponent(currentScreenCompatibility || ''))}, ${jsArg(encodeURIComponent(currentBatteryModel || ''))})`;
-}
-
+// ---------- إطار صفحة العرض (الهيدر + رجوع للموديلات + عنوان + صندوق النتائج mprBox) ----------
 function mprShellHtml(title) {
     return `
         ${getHeaderTemplate(true)}
         <div class="flex items-center justify-between mb-4 flex-shrink-0">
-            <button onclick="${mprBackAction()}" class="btn btn-sm btn-ghost bg-base-200 gap-1.5">
+            <button type="button" onclick="${mprBackAction()}" class="btn btn-sm btn-ghost bg-base-200 gap-1.5">
                 <svg class="w-4 h-4 transform rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                 <span>رجوع</span>
             </button>
-            <h2 class="text-sm sm:text-base font-bold text-base-content">${escapeHtmlValue(title)}</h2>
+            <h2 class="text-sm sm:text-base font-bold text-base-content">${escapeHtmlValue(title)} (${escapeHtmlValue(selectedBrand)})</h2>
         </div>
-        <div id="mprBox" class="flex-1 overflow-y-auto space-y-3 p-1">
-            <div class="text-center text-base-content/50 text-sm py-8">جاري التحميل...</div>
-        </div>
+        <div id="mprBox" class="flex-1 overflow-y-auto space-y-3 p-1"></div>
     `;
+}
+
+function mprBackAction() {
+    return `renderModelsScreen(${jsArg(selectedBrand)})`;
 }
 
 function mprHeaderCardHtml(partName) {
