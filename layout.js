@@ -1,32 +1,94 @@
-// ================= الهيدر العلوي (DaisyUI navbar) =================
+// ================= ستايل 3S للهيدر والبحث والشريط السفلي (بيتحقن مرة واحدة) =================
+// الكلاسات الأصلية (app-topbar / app-search-bar / bottom-nav / bottom-nav-item) محفوظة لأن كود التمرير والتنقل بيعتمد عليها.
+const S3L_CSS = `
+:root{--s3-g:#C8F000;--s3-y:#FFD400;--s3-grad:linear-gradient(135deg,#C8F000,#FFD400);--s3-on:#0B0B0B;--s3-ink:#111111;--s3-sub:#6B6B60;--s3-line:#E8E8E0;--s3-card:#F7F7F2;--s3-t:#6F8A00;--s3-soft:#F6FADB}
+html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-theme="dim"],html[data-theme="electricity-dark"]{--s3-ink:#F5F5F5;--s3-sub:#9A9A9A;--s3-line:#2A2A2A;--s3-card:#161616;--s3-t:#C8F000;--s3-soft:#26260F}
+/* ---- الهيدر (نفس عناصر الهيدر الأصلية، الشكل بالـ CSS بس) ---- */
+#appContainer .app-topbar.s3-top{background:transparent;border:0;box-shadow:none;padding:calc(4px + env(safe-area-inset-top,0px)) 0 10px;min-height:0}
+#appContainer .app-topbar.s3-top .navbar{position:relative;min-height:42px;justify-content:center}
+#appContainer .app-topbar.s3-top .topbar-brand{display:none}
+#appContainer .app-topbar.s3-top .brand-chip{position:relative;width:auto;min-width:58px;height:38px;padding:0 10px;border:0;border-radius:12px;background:#0B0B0B;display:grid;place-items:center;box-shadow:0 10px 20px -12px rgba(0,0,0,.7)}
+#appContainer .app-topbar.s3-top .brand-chip img,#appContainer .app-topbar.s3-top .brand-chip .logo-img{display:none}
+#appContainer .app-topbar.s3-top .brand-chip:before{content:"3S";direction:ltr;font:800 italic 19px/1 Cairo,"Arial Black",sans-serif;background:var(--s3-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.s3-tg{position:absolute;left:0;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:12px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);display:grid;place-items:center;cursor:pointer}
+.s3-tg svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.s3-tg .sn{display:none}html.dark .s3-tg .mn,html.dk .s3-tg .mn{display:none}html.dark .s3-tg .sn,html.dk .s3-tg .sn{display:block}
+/* ---- شريط البحث ---- */
+.app-search-bar.s3-search{display:flex;align-items:center;gap:10px;padding:6px 0 8px}
+.app-search-bar .s3-sbox{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:46px;padding:0 16px;border-radius:17px;border:1.5px solid var(--s3-line);background:var(--s3-card);color:var(--s3-sub);box-shadow:0 10px 24px -16px rgba(0,0,0,.4)}
+.s3-sbox:focus-within{border-color:var(--s3-g)}
+.s3-sbox input{flex:1;min-width:0;border:0;outline:0;background:none;font:600 .95rem inherit;font-family:inherit;color:var(--s3-ink)}
+.app-search-bar .s3-mic.btn{width:54px;height:46px;min-height:46px;padding:0;flex:none;border:0;border-radius:17px;background:var(--s3-grad);color:var(--s3-on);display:grid;place-items:center;cursor:pointer;box-shadow:0 12px 22px -10px rgba(255,212,0,.7)}
+.s3-mic:active{transform:scale(.96)}
+/* ---- الشريط السفلي ---- */
+html body nav.bottom-nav{margin:0 14px calc(8px + env(safe-area-inset-bottom,0px));padding:5px 4px;border-radius:26px;background:rgba(255,255,255,.97);border:1px solid var(--s3-line);box-shadow:0 18px 40px -12px rgba(0,0,0,.4);justify-content:space-around;align-items:center}
+html.dark body nav.bottom-nav,html.dk body nav.bottom-nav,html[data-theme="electricity-dark"] body nav.bottom-nav{background:rgba(18,18,18,.97)}
+html body nav.bottom-nav .bottom-nav-item{display:grid;justify-items:center;align-content:center;gap:1px;min-width:60px;padding:6px 10px;border:0;border-radius:18px;background:transparent;color:var(--s3-sub);font-weight:700;cursor:pointer;transition:.2s}
+html body nav.bottom-nav .bottom-nav-label{font-size:.62rem;font-weight:700;line-height:1.3;color:inherit}
+html body nav.bottom-nav .bottom-nav-item.active,html body nav.bottom-nav .bottom-nav-item.is-active,html body nav.bottom-nav .bottom-nav-item.on,html body nav.bottom-nav .bottom-nav-item[aria-current="page"]{color:var(--s3-t);background:var(--s3-soft)}
+html body nav.bottom-nav .bottom-nav-item:active{transform:scale(.95)}
+/* ---- عناوين وشاشة الحساب ---- */
+.s3-hd{display:flex;align-items:center;justify-content:space-between;margin:2px 4px 12px}
+.s3-title{font-size:1.02rem;font-weight:800;color:var(--s3-ink);line-height:1.4}
+.s3-acct{width:100%;border-radius:28px;padding:20px 16px;background:radial-gradient(circle at 15% 10%,#6CF0B0,transparent 45%),linear-gradient(135deg,#C8F000,#FFD400);color:#0B0B0B;display:flex;flex-direction:column;align-items:center;gap:10px;position:relative;overflow:hidden;box-shadow:0 18px 36px -22px rgba(255,212,0,.8)}
+.s3-acct:before{content:"";position:absolute;width:200px;height:200px;left:-60px;bottom:-90px;border-radius:50%;background:rgba(255,255,255,.16)}
+.s3-acct>*{position:relative}
+.s3-acct .acct-name{color:#0B0B0B;font-weight:800}
+.s3-acct .acct-meta{color:rgba(0,0,0,.7)}
+`;
+
+function layoutInjectStyles() {
+    if (typeof document === 'undefined' || document.getElementById('s3-layout-style')) return;
+    const s = document.createElement('style');
+    s.id = 's3-layout-style';
+    s.textContent = S3L_CSS;
+    (document.head || document.documentElement).appendChild(s);
+}
+layoutInjectStyles();
+
+// تبديل الوضع الداكن (نفس نظام index.html: كلاس dark على html + مفتاح theme في localStorage)
+function s3ToggleTheme() {
+    const root = document.documentElement;
+    const dark = !root.classList.contains('dark');
+    root.classList.toggle('dark', dark);
+    try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+}
+
+// ================= الهيدر العلوي بشكل 3S =================
 // showSearch: يظهر البحث (كتابة / صوت / كاميرا) فقط داخل رحلة "شراء قطع الغيار"
 function getHeaderTemplate(showSearch = false) {
+    layoutInjectStyles();
     const headerHtml = `
-        <header class="app-topbar flex-shrink-0${showSearch ? ' has-search' : ''}">
+        <header class="app-topbar s3-top flex-shrink-0${showSearch ? ' has-search' : ''}">
             <div class="navbar min-h-0 p-0 gap-3">
                 <div class="flex flex-1 min-w-0 items-center justify-center gap-2.5 topbar-center">
-                    <span class="topbar-brand">ELECTRICITY</span>
+                    <span class="topbar-brand">3S</span>
                     <span class="brand-chip">${logoImg()}</span>
                 </div>
+                <button type="button" class="s3-tg" onclick="s3ToggleTheme()" aria-label="تبديل الوضع الداكن">
+                    <svg class="mn" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>
+                    <svg class="sn" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></svg>
+                </button>
             </div>
         </header>
     `;
     // showSearch === true: البحث شريط منفصل تحت الهيدر (بيفضل ثابت فوق وانت بتنزل)
     // showSearch === 'home': الهيدر بس (والبحث بيتحط في الرئيسية تحت مجسم التليفون)
-    renderBottomNav();   // الشريط السفلي (الرئيسية / القائمة / الإعدادات / حسابي)
+    renderBottomNav();   // الشريط السفلي (الرئيسية / القائمة / الأصدقاء / حسابي)
     return showSearch === true ? headerHtml + getSearchBarHtml() : headerHtml;
 }
 
-// ================= شريط البحث (كتابة / صوت / كاميرا) =================
+// ================= شريط البحث (كتابة / صوت) =================
 function getSearchBarHtml() {
+    layoutInjectStyles();
     return `
             <div class="search-sentinel" aria-hidden="true"></div>
-            <div class="app-search-bar">
-                <label class="input input-bordered flex items-center gap-2 flex-1 min-w-0 bg-base-100">
-                    ${uiIcon('search', 'w-4 h-4 opacity-60')}
-                    <input type="text" class="grow w-0 min-w-0" placeholder="ابحث" aria-label="ابحث">
+            <div class="app-search-bar s3-search">
+                <label class="input input-bordered flex items-center gap-2 flex-1 min-w-0 bg-base-100 s3-sbox">
+                    ${uiIcon('search', 'w-5 h-5')}
+                    <input type="text" class="grow w-0 min-w-0" placeholder="ابحث عن قطعة أو موديل" aria-label="ابحث">
                 </label>
-                <button type="button" onclick="alert('جارِ الاستماع للصوت...فعل ميكروفون المتصفح')" class="btn btn-outline btn-square" title="بحث صوتي" aria-label="بحث صوتي">
+                <button type="button" onclick="alert('جارِ الاستماع للصوت...فعل ميكروفون المتصفح')" class="btn btn-outline btn-square s3-mic" title="بحث صوتي" aria-label="بحث صوتي">
                     ${uiIcon('mic', 'w-5 h-5')}
                 </button>
             </div>
@@ -53,8 +115,8 @@ function loadDynamicMenuIntoSidebar() {}
 async function renderMenuScreen() {
     document.getElementById('appContainer').innerHTML = `
         ${getHeaderTemplate()}
-        <div class="flex items-center mb-4 flex-shrink-0">
-            <h2 class="text-sm sm:text-base font-bold text-base-content">القائمة</h2>
+        <div class="s3-hd flex-shrink-0">
+            <h2 class="s3-title">القائمة</h2>
         </div>
         <div id="menuPageContent" class="flex-1 p-1">
             <div class="text-center text-base-content/50 text-sm py-8"><span class="loading loading-dots loading-sm"></span></div>
@@ -150,11 +212,13 @@ function renderAccountScreen() {
     document.getElementById('appContainer').innerHTML = `
         ${getHeaderTemplate()}
         <div class="flex-1 p-1 flex flex-col items-center gap-4 pt-2">
-            <button type="button" class="user-avatar-btn user-avatar-lg" onclick="openProfilePhotoSheet()" aria-label="عرض الصورة الشخصية">${avatar}</button>
-            <div class="text-center">
-                <div class="font-bold text-lg acct-name" dir="auto">${escapeHtmlValue(currentUserName)}</div>
-                ${currentUserRole ? `<div class="text-sm acct-meta text-base-content/70" dir="auto">${escapeHtmlValue(currentUserRole)}</div>` : ''}
-                ${currentUserPhone ? `<div class="text-sm acct-meta text-base-content/70" dir="ltr">${escapeHtmlValue(currentUserPhone)}</div>` : ''}
+            <div class="s3-acct">
+                <button type="button" class="user-avatar-btn user-avatar-lg" onclick="openProfilePhotoSheet()" aria-label="عرض الصورة الشخصية">${avatar}</button>
+                <div class="text-center">
+                    <div class="font-bold text-lg acct-name" dir="auto">${escapeHtmlValue(currentUserName)}</div>
+                    ${currentUserRole ? `<div class="text-sm acct-meta" dir="auto">${escapeHtmlValue(currentUserRole)}</div>` : ''}
+                    ${currentUserPhone ? `<div class="text-sm acct-meta" dir="ltr">${escapeHtmlValue(currentUserPhone)}</div>` : ''}
+                </div>
             </div>
             <div id="accountSettingsContainer" class="w-full flex flex-col gap-3 pb-4">
                 <div class="text-center text-base-content/50 text-sm py-4"><span class="loading loading-dots loading-sm"></span></div>
@@ -164,10 +228,11 @@ function renderAccountScreen() {
     loadAccountSettingsCards();
 }
 
-// ================= الشريط السفلي: الرئيسية | القائمة | حسابي (الإعدادات جوه حسابي) =================
+// ================= الشريط السفلي: الرئيسية | القائمة | الأصدقاء | حسابي =================
 function renderBottomNav() {
     const nav = document.querySelector('.bottom-nav');
     if (!nav) return;
+    layoutInjectStyles();
     const loggedIn = !!(currentUserId && currentUserName);
     const avatar = loggedIn
         ? (typeof profileAvatarHtml === 'function' ? profileAvatarHtml() : uiIcon('user', 'w-6 h-6'))
@@ -189,7 +254,8 @@ function renderBottomNav() {
             <span class="user-avatar-btn">${avatar}</span>
             <span class="bottom-nav-label">حسابي</span>
         </button>
-    `;}
+    `;
+}
 function filterSideMenu(q) {
     q = (q || '').trim();
     document.querySelectorAll('#sidebarContent .side-item').forEach(el => {
