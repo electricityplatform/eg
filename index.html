@@ -9,25 +9,6 @@
     <link rel="apple-touch-icon" href="favicon.png">
     <title>ELECTRICITY</title>
     <script>
-        /* DEBUG-BANNER (مؤقت): بيعرض أي خطأ جافاسكريبت على الشاشة بشريط أحمر. الضغط عليه بيقفله. امسح البلوك ده كله بعد ما نظبط المشكلة */
-        (function () {
-            var shown = 0;
-            function show(msg) {
-                if (shown >= 3) return; shown++;
-                var d = document.createElement('div');
-                d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#b00020;color:#fff;font:12px/1.5 monospace;padding:8px 10px;direction:ltr;text-align:left;white-space:pre-wrap;word-break:break-all;max-height:45vh;overflow:auto';
-                d.textContent = msg;
-                d.onclick = function () { d.remove(); };
-                (document.body || document.documentElement).appendChild(d);
-            }
-            window.addEventListener('error', function (e) {
-                if (e.target && e.target !== window && (e.target.src || e.target.href)) { show('LOAD FAILED: ' + (e.target.src || e.target.href)); return; }
-                show('ERROR: ' + e.message + '\n' + (e.filename || '') + ':' + e.lineno + ':' + e.colno);
-            }, true);
-            window.addEventListener('unhandledrejection', function (e) { show('PROMISE: ' + ((e.reason && e.reason.stack) || e.reason)); });
-        })();
-    </script>
-    <script>
         (function () {
             var t = 'system';
             try { t = localStorage.getItem('theme') || 'system'; } catch (e) {}
@@ -134,11 +115,11 @@
     <!-- ملفات الجافاسكريبت (الترتيب مهم) -->
     <script src="config.js?v=20261101-1"></script>
     <script src="utils.js?v=20261120-1"></script>
-    <script src="layout.js?v=20261203-2"></script>
+    <script src="layout.js?v=20261120-2"></script>
     <script src="app-device.js?v=20261108-1"></script>
     <script src="auth.js?v=20261108-14"></script>
-    <script src="dashboard.js?v=20261203-2"></script>
-    <script src="hero.js?v=20261203-2"></script>
+    <script src="dashboard.js?v=20261120-2"></script>
+    <script src="hero.js?v=20261104-2"></script>
     <script src="phone3d.js?v=20261107-16"></script>
     <script src="welcome.js?v=20261107-8"></script>
     <script src="account-settings.js?v=20261108-5"></script>
