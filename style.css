@@ -1,6 +1,8 @@
 /* =====================================================================
-   3S: ملف التصميم الكامل (أسود + ليموني + أصفر)
-   نفس أسماء الكلاسات القديمة، فالكود ما يتغيرش. استبدل بيه ملف الـ CSS القديم كله.
+   3S — style.css
+   الملف الأساسي: الخطوط، التخطيط، أحجام العناصر، المسافات والمكونات.
+   نحافظ على أسماء الكلاسات والعناصر حتى لا تتأثر وظائف التطبيق.
+   الألوان الأساسية معرفة هنا، وتفاصيل الثيمات في theme.css.
    ===================================================================== */
 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800&display=swap');
 
@@ -12,6 +14,17 @@
     --glow: rgba(255, 212, 0, .55);
     --bt: #6F8A00;                                   /* لون النص البراند على خلفية فاتحة */
 
+    /* ألوان 3S المشتركة */
+    --ink: #0B0B0B;
+    --muted: #666666;
+    --page: #FFFFFF;
+    --surface: #FFFFFF;
+    --surface-2: #F7F9EF;
+    --line: #E4E8D8;
+    --dark-page: #0A0A0A;
+    --dark-surface: #1E1E1E;
+    --dark-line: #2A2A2A;
+
     /* جدول الإكسل (فاتح) */
     --sh-bg: #ffffff;
     --sh-line: #DDE6B8;
@@ -22,6 +35,12 @@
     --sh-focus-ring: #8FB000;
 }
 html.dark, [data-theme="electricity-dark"] {
+    --ink: #F5F5F5;
+    --muted: #A3A3A3;
+    --page: #0A0A0A;
+    --surface: #1E1E1E;
+    --surface-2: #161616;
+    --line: #2A2A2A;
     --bt: #C8F000;
     --glow: rgba(200, 240, 0, .35);
     --sh-bg: #0A0A0A;
@@ -391,3 +410,4 @@ html, body { height:100%; overflow:hidden; overscroll-behavior-y:none; }
 @media (prefers-reduced-motion: reduce) {
     .splash-logo, .splash-brand, .live-dot::before, .ptr-indicator.ptr-loading svg { animation:none; }
 }
+
