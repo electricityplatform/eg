@@ -18,7 +18,7 @@ html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-the
 .s3-tg .sn{display:none}html.dark .s3-tg .mn,html.dk .s3-tg .mn{display:none}html.dark .s3-tg .sn,html.dk .s3-tg .sn{display:block}
 /* ---- شريط البحث (نفس صندوق 3S) ---- */
 /* --s3-bleed: قد إيه من الشريط يطلع برّه حواف الشاشة (0 = الحواف البيضاوية كاملة، رقم أكبر = بيختفي منها أكتر) */
-.app-search-bar.s3-search{display:flex;align-items:center;gap:10px;padding:6px 0 14px;margin-inline:auto;width:88%;max-width:420px}
+.app-search-bar.s3-search{display:flex;align-items:center;gap:10px;padding:6px 0 14px;margin-inline:calc(14px - var(--s3-pad))}
 .app-search-bar .s3-sbox{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:50px;min-height:50px;padding:0 18px;border-radius:9999px;border:1px solid var(--s3-line);background:var(--s3-bar);color:var(--s3-sub);box-shadow:0 18px 40px -12px rgba(0,0,0,.4);outline:0}
 .app-search-bar .s3-sbox:focus-within{border-color:var(--s3-g);outline:0;box-shadow:0 0 0 3px rgba(200,240,0,.28),0 18px 40px -12px rgba(0,0,0,.4)}
 .app-search-bar .s3-sbox svg{width:21px;height:21px;flex:none;opacity:1;color:var(--s3-sub)}
