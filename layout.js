@@ -1,8 +1,8 @@
 // ================= ستايل 3S للهيدر والبحث والشريط السفلي (بيتحقن مرة واحدة) =================
 // الكلاسات الأصلية (app-topbar / app-search-bar / bottom-nav / bottom-nav-item) محفوظة لأن كود التمرير والتنقل بيعتمد عليها.
 const S3L_CSS = `
-:root{--s3-g:#C8F000;--s3-y:#FFD400;--s3-grad:linear-gradient(135deg,#C8F000,#FFD400);--s3-on:#0B0B0B;--s3-ink:#111111;--s3-sub:#6B6B60;--s3-line:#E8E8E0;--s3-card:#F7F7F2;--s3-t:#6F8A00;--s3-soft:#F6FADB;--s3-fld:#FFFFFF}
-html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-theme="dim"],html[data-theme="electricity-dark"]{--s3-ink:#F5F5F5;--s3-sub:#9A9A9A;--s3-line:#2A2A2A;--s3-card:#161616;--s3-t:#C8F000;--s3-soft:#26260F;--s3-fld:#1E1E1E}
+:root{--s3-g:#C8F000;--s3-y:#FFD400;--s3-grad:linear-gradient(135deg,#C8F000,#FFD400);--s3-on:#0B0B0B;--s3-ink:#111111;--s3-sub:#6B6B60;--s3-line:#E8E8E0;--s3-card:#F7F7F2;--s3-t:#6F8A00;--s3-soft:#F6FADB;--s3-fld:#FFFFFF;--s3-bar:rgba(255,255,255,.97)}
+html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-theme="dim"],html[data-theme="electricity-dark"]{--s3-ink:#F5F5F5;--s3-sub:#9A9A9A;--s3-line:#2A2A2A;--s3-card:#161616;--s3-t:#C8F000;--s3-soft:#26260F;--s3-fld:#1E1E1E;--s3-bar:rgba(18,18,18,.97)}
 /* ---- أبعاد الموقع زي 3S: عمود أقصاه 520px في النص ---- */
 @media (min-width:600px){html body main{max-width:520px;margin-inline:auto}}
 /* ---- الهيدر (نفس عناصر الهيدر الأصلية، الشكل بالـ CSS بس) ---- */
@@ -16,14 +16,14 @@ html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-the
 .s3-tg svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .s3-tg .sn{display:none}html.dark .s3-tg .mn,html.dk .s3-tg .mn{display:none}html.dark .s3-tg .sn,html.dk .s3-tg .sn{display:block}
 /* ---- شريط البحث (نفس صندوق 3S) ---- */
-.app-search-bar.s3-search{display:flex;align-items:center;gap:10px;padding:6px 0 12px}
-.app-search-bar .s3-sbox{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:46px;min-height:46px;padding:0 16px;border-radius:17px;border:1.5px solid var(--s3-line);background:var(--s3-fld);color:var(--s3-sub);box-shadow:0 10px 24px -16px rgba(0,0,0,.4);outline:0}
-.app-search-bar .s3-sbox:focus-within{border-color:var(--s3-g);outline:0;box-shadow:0 0 0 3px rgba(200,240,0,.25),0 10px 24px -16px rgba(0,0,0,.4)}
+.app-search-bar.s3-search{display:flex;align-items:center;gap:10px;padding:6px 0 14px}
+.app-search-bar .s3-sbox{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:50px;min-height:50px;padding:0 20px;border-radius:9999px;border:1px solid var(--s3-line);background:var(--s3-bar);color:var(--s3-sub);box-shadow:0 18px 40px -12px rgba(0,0,0,.4);outline:0}
+.app-search-bar .s3-sbox:focus-within{border-color:var(--s3-g);outline:0;box-shadow:0 0 0 3px rgba(200,240,0,.28),0 18px 40px -12px rgba(0,0,0,.4)}
 .app-search-bar .s3-sbox svg{width:21px;height:21px;flex:none;opacity:1;color:var(--s3-sub)}
 .app-search-bar .s3-sbox input{flex:1;min-width:0;width:auto;height:auto;border:0;outline:0;background:none;font:600 .95rem Cairo,Amiri,sans-serif;color:var(--s3-ink);padding:0}
 .app-search-bar .s3-mic.btn{width:54px;height:46px;min-height:46px;padding:0;flex:none;border:0;border-radius:17px;background:var(--s3-grad);color:#0B0B0B;display:grid;place-items:center;box-shadow:0 12px 22px -10px rgba(255,212,0,.7)}
 .app-search-bar .s3-mic.btn:active{transform:scale(.96)}
-.s3-sres{margin:-4px 0 12px;border:1px solid var(--s3-line);background:var(--s3-fld);border-radius:18px;overflow:hidden;box-shadow:0 14px 30px -18px rgba(0,0,0,.45)}
+.s3-sres{margin:-4px 0 12px;border:1px solid var(--s3-line);background:var(--s3-bar);border-radius:24px;overflow:hidden;box-shadow:0 18px 40px -12px rgba(0,0,0,.4)}
 .s3-sres[hidden]{display:none}
 .s3-sres button{display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:0;border-bottom:1px solid var(--s3-line);background:none;color:var(--s3-ink);text-align:start;cursor:pointer;font-weight:700;font-size:.9rem}
 .s3-sres button:last-child{border-bottom:0}.s3-sres button:active{background:var(--s3-soft)}
