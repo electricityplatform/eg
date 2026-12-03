@@ -1,8 +1,10 @@
 // ================= ستايل 3S للهيدر والبحث والشريط السفلي (بيتحقن مرة واحدة) =================
 // الكلاسات الأصلية (app-topbar / app-search-bar / bottom-nav / bottom-nav-item) محفوظة لأن كود التمرير والتنقل بيعتمد عليها.
 const S3L_CSS = `
-:root{--s3-g:#C8F000;--s3-y:#FFD400;--s3-grad:linear-gradient(135deg,#C8F000,#FFD400);--s3-on:#0B0B0B;--s3-ink:#111111;--s3-sub:#6B6B60;--s3-line:#E8E8E0;--s3-card:#F7F7F2;--s3-t:#6F8A00;--s3-soft:#F6FADB}
-html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-theme="dim"],html[data-theme="electricity-dark"]{--s3-ink:#F5F5F5;--s3-sub:#9A9A9A;--s3-line:#2A2A2A;--s3-card:#161616;--s3-t:#C8F000;--s3-soft:#26260F}
+:root{--s3-g:#C8F000;--s3-y:#FFD400;--s3-grad:linear-gradient(135deg,#C8F000,#FFD400);--s3-on:#0B0B0B;--s3-ink:#111111;--s3-sub:#6B6B60;--s3-line:#E8E8E0;--s3-card:#F7F7F2;--s3-t:#6F8A00;--s3-soft:#F6FADB;--s3-fld:#FFFFFF}
+html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-theme="dim"],html[data-theme="electricity-dark"]{--s3-ink:#F5F5F5;--s3-sub:#9A9A9A;--s3-line:#2A2A2A;--s3-card:#161616;--s3-t:#C8F000;--s3-soft:#26260F;--s3-fld:#1E1E1E}
+/* ---- أبعاد الموقع زي 3S: عمود أقصاه 520px في النص ---- */
+html body main{max-width:520px;margin-inline:auto}
 /* ---- الهيدر (نفس عناصر الهيدر الأصلية، الشكل بالـ CSS بس) ---- */
 #appContainer .app-topbar.s3-top{background:transparent;border:0;box-shadow:none;padding:calc(4px + env(safe-area-inset-top,0px)) 0 10px;min-height:0}
 #appContainer .app-topbar.s3-top .navbar{position:relative;min-height:42px;justify-content:center}
@@ -13,20 +15,24 @@ html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-the
 .s3-tg{position:absolute;left:0;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:12px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);display:grid;place-items:center;cursor:pointer}
 .s3-tg svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .s3-tg .sn{display:none}html.dark .s3-tg .mn,html.dk .s3-tg .mn{display:none}html.dark .s3-tg .sn,html.dk .s3-tg .sn{display:block}
-/* ---- شريط البحث ---- */
-.app-search-bar.s3-search{display:flex;align-items:center;gap:10px;padding:6px 0 8px}
-.app-search-bar .s3-sbox{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:46px;padding:0 16px;border-radius:17px;border:1.5px solid var(--s3-line);background:var(--s3-card);color:var(--s3-sub);box-shadow:0 10px 24px -16px rgba(0,0,0,.4)}
-.s3-sbox:focus-within{border-color:var(--s3-g)}
-.s3-sbox input{flex:1;min-width:0;border:0;outline:0;background:none;font:600 .95rem inherit;font-family:inherit;color:var(--s3-ink)}
-.app-search-bar .s3-mic.btn{width:54px;height:46px;min-height:46px;padding:0;flex:none;border:0;border-radius:17px;background:var(--s3-grad);color:var(--s3-on);display:grid;place-items:center;cursor:pointer;box-shadow:0 12px 22px -10px rgba(255,212,0,.7)}
-.s3-mic:active{transform:scale(.96)}
-/* ---- الشريط السفلي ---- */
-html body nav.bottom-nav{margin:0 14px calc(8px + env(safe-area-inset-bottom,0px));padding:5px 4px;border-radius:26px;background:rgba(255,255,255,.97);border:1px solid var(--s3-line);box-shadow:0 18px 40px -12px rgba(0,0,0,.4);justify-content:space-around;align-items:center}
+/* ---- شريط البحث (نفس صندوق 3S) ---- */
+.app-search-bar.s3-search{display:flex;align-items:center;gap:10px;padding:6px 0 12px}
+.app-search-bar .s3-sbox{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:46px;min-height:46px;padding:0 16px;border-radius:17px;border:1.5px solid var(--s3-line);background:var(--s3-fld);color:var(--s3-sub);box-shadow:0 10px 24px -16px rgba(0,0,0,.4);outline:0}
+.app-search-bar .s3-sbox:focus-within{border-color:var(--s3-g);outline:0;box-shadow:0 0 0 3px rgba(200,240,0,.25),0 10px 24px -16px rgba(0,0,0,.4)}
+.app-search-bar .s3-sbox svg{width:21px;height:21px;flex:none;opacity:1;color:var(--s3-sub)}
+.app-search-bar .s3-sbox input{flex:1;min-width:0;width:auto;height:auto;border:0;outline:0;background:none;font:600 .95rem Cairo,Amiri,sans-serif;color:var(--s3-ink);padding:0}
+.app-search-bar .s3-mic.btn{width:54px;height:46px;min-height:46px;padding:0;flex:none;border:0;border-radius:17px;background:var(--s3-grad);color:#0B0B0B;display:grid;place-items:center;box-shadow:0 12px 22px -10px rgba(255,212,0,.7)}
+.app-search-bar .s3-mic.btn:active{transform:scale(.96)}
+/* ---- الشريط السفلي (نفس شريط 3S العائم + زر البحث المرتفع في النص) ---- */
+html body nav.bottom-nav{position:relative;z-index:30;align-self:center;width:min(calc(100% - 28px),492px);margin:0 0 calc(12px + env(safe-area-inset-bottom,0px));padding:5px 4px;border-radius:26px;background:rgba(255,255,255,.97);border:1px solid var(--s3-line);box-shadow:0 18px 40px -12px rgba(0,0,0,.4);justify-content:space-around;align-items:center}
 html.dark body nav.bottom-nav,html.dk body nav.bottom-nav,html[data-theme="electricity-dark"] body nav.bottom-nav{background:rgba(18,18,18,.97)}
-html body nav.bottom-nav .bottom-nav-item{display:grid;justify-items:center;align-content:center;gap:1px;min-width:60px;padding:6px 10px;border:0;border-radius:18px;background:transparent;color:var(--s3-sub);font-weight:700;cursor:pointer;transition:.2s}
+html body nav.bottom-nav .bottom-nav-item{display:grid;justify-items:center;align-content:center;gap:1px;min-width:52px;padding:5px 10px;border:0;border-radius:18px;background:transparent;color:var(--s3-sub);font-weight:700;cursor:pointer;transition:.2s}
 html body nav.bottom-nav .bottom-nav-label{font-size:.62rem;font-weight:700;line-height:1.3;color:inherit}
 html body nav.bottom-nav .bottom-nav-item.active,html body nav.bottom-nav .bottom-nav-item.is-active,html body nav.bottom-nav .bottom-nav-item.on,html body nav.bottom-nav .bottom-nav-item[aria-current="page"]{color:var(--s3-t);background:var(--s3-soft)}
 html body nav.bottom-nav .bottom-nav-item:active{transform:scale(.95)}
+html body nav.bottom-nav .s3-mid{flex:none;width:48px;height:48px;border-radius:18px;margin-top:-24px;padding:0;border:4px solid #fff;border-color:oklch(var(--b1));background:var(--s3-grad);color:#0B0B0B;display:grid;place-items:center;box-shadow:0 14px 24px -8px rgba(255,212,0,.7);cursor:pointer}
+html body nav.bottom-nav .s3-mid:active{transform:scale(.94)}
+html body nav.bottom-nav .s3-mid svg{width:24px;height:24px}
 /* ---- عناوين وشاشة الحساب ---- */
 .s3-hd{display:flex;align-items:center;justify-content:space-between;margin:2px 4px 12px}
 .s3-title{font-size:1.02rem;font-weight:800;color:var(--s3-ink);line-height:1.4}
@@ -228,7 +234,20 @@ function renderAccountScreen() {
     loadAccountSettingsCards();
 }
 
-// ================= الشريط السفلي: الرئيسية | القائمة | الأصدقاء | حسابي =================
+
+// زر البحث اللي في نص الشريط السفلي: لو في شريط بحث قدامك بيركّز عليه، وإلا بيفتح رحلة شراء قطع الغيار (فيها البحث)
+function s3NavSearch() {
+    const inp = document.querySelector('#appContainer .app-search-bar input');
+    if (inp) {
+        try { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+        inp.focus();
+        return;
+    }
+    if (typeof startBuyFlow === 'function') startBuyFlow();
+    else if (typeof renderMainDashboard === 'function') renderMainDashboard();
+}
+
+// ================= الشريط السفلي: الرئيسية | القائمة | [بحث] | الأصدقاء | حسابي =================
 function renderBottomNav() {
     const nav = document.querySelector('.bottom-nav');
     if (!nav) return;
@@ -245,6 +264,9 @@ function renderBottomNav() {
         <button type="button" onclick="renderMenuScreen()" class="bottom-nav-item" aria-label="القائمة">
             ${uiIcon('menu', 'w-6 h-6')}
             <span class="bottom-nav-label">القائمة</span>
+        </button>
+        <button type="button" onclick="s3NavSearch()" class="s3-mid" aria-label="بحث">
+            ${uiIcon('search', 'w-6 h-6')}
         </button>
         <button type="button" onclick="openFriendsScreen()" class="bottom-nav-item" aria-label="الأصدقاء">
             ${uiIcon('users', 'w-6 h-6')}
