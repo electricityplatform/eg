@@ -1142,7 +1142,34 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
     const fmt = v => (v === undefined || v === null || v === '') ? '—' : Number(v).toLocaleString('en-US');
     const rpc = async (fn, args) => { const r = await supabaseClient.rpc(fn, args); if (r.error) throw r.error; return parse(r.data); };
     const isAdmin = () => typeof isDataCenterRowManager === 'function' && isDataCenterRowManager();
+// الترتيب: الماركة ← الشاشات الأول ← أبجدي بالموديل
+const isScreen = it => /شاش|screen|lcd/i.test(String(it.part_label || it.part || ''));
+const sortItems = arr => (arr || []).slice().sort((a, b) =>
+    String(ar(a.brand_label || a.brand)).localeCompare(String(ar(b.brand_label || b.brand)), 'ar')
+    || (isScreen(b) - isScreen(a))
+    || String(a.model_name || '').localeCompare(String(b.model_name || ''), 'ar', { numeric: true }));
 
+function basketText(items, owner) {
+    const g = {};
+    sortItems(items).forEach(it => { const b = ar(it.brand_label || it.brand); (g[b] = g[b] || []).push(it); });
+    return '🧺 ' + (owner ? 'نواقص ' + owner : 'سلة النواقص') + '\n'
+        + Object.keys(g).map(b => '\n' + b + '\n' + g[b].map(it =>
+            '- ' + ar(it.part_label || it.part) + ' ' + it.model_name
+            + (it.price_type ? ' (' + it.price_type + ')' : '') + ' × ' + it.qty
+            + (it.note ? ' — ' + it.note : '')).join('\n')).join('\n');
+}
+async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) {
+        const t = document.createElement('textarea');
+        t.value = text; t.style.cssText = 'position:fixed;opacity:0';
+        document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
+    }
+    toast('تم نسخ السلة ✓');
+}
+window.nkCopyMine = () => copyText(basketText(basket));
+window.__nkAdminBaskets = [];
+window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyText(basketText(b.items, b.owner_name)); };
     let tab = 'cart';
     let basket = [];
     let badge = { in: 0, out: 0 };
