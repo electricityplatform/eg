@@ -127,8 +127,26 @@ function s3Norm(t) {
         .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632))
         .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776))
         .replace(/[\u064B-\u0652\u0640]/g, '')
-        .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+        .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
         .replace(/\s+/g, ' ').trim();
+}
+
+// مسافة التعديل بين كلمتين (حرف زيادة/ناقص/غلط، أو حرفين متبدّلين = تعديل واحد)
+function s3Dist(a, b) {
+    const m = a.length, n = b.length;
+    if (!m) return n;
+    if (!n) return m;
+    const d = [];
+    for (let i = 0; i <= m; i++) d[i] = [i];
+    for (let j = 0; j <= n; j++) d[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+            const c = a[i - 1] === b[j - 1] ? 0 : 1;
+            d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+        }
+    }
+    return d[m][n];
 }
 
 async function s3LoadSearchData() {
@@ -159,20 +177,54 @@ async function s3SearchInput(q) {
     const syn = { 'سامسونج': 'samsung', 'سامسونغ': 'samsung', 'ايفون': 'iphone', 'ابل': 'apple', 'شاومي': 'xiaomi', 'هواوي': 'huawei',
         'اوبو': 'oppo', 'ريلمي': 'realme', 'فيفو': 'vivo', 'نوكيا': 'nokia', 'انفينكس': 'infinix', 'تكنو': 'tecno',
         'شاشه': 'screen', 'بطاريه': 'battery', 'كاميرا': 'camera', 'سماعه': 'speaker', 'شاحن': 'charger' };
+    const synKeys = Object.keys(syn).map(k => [s3Norm(k), syn[k]]);
+    // الغلطات المسموحة: كلمة قصيرة (3-5 حروف) غلطة واحدة، والأطول غلطتين
+    const thr = n => n <= 2 ? 0 : (n <= 5 ? 1 : 2);
     const toks = nq.split(' ').filter(Boolean);
-    const match = item => {
-        const h = s3Norm(item);
-        return toks.every(t => h.includes(t) || (syn[t] && h.includes(syn[t])));
+    // بدائل كل كلمة: هي نفسها + اسمها الإنجليزي لو كلمة شائعة (حتى لو متكتبة غلط)
+    const alts = toks.map(t => {
+        const a = [t];
+        for (const [k, v] of synKeys) {
+            if (k === t || (t.length >= 3 && s3Dist(t, k) <= thr(k.length))) { a.push(v); break; }
+        }
+        return a;
+    });
+    const wordsOf = item => s3Norm(item).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const tokScore = (t, ws) => {
+        let best = Infinity;
+        const th = thr(t.length);
+        for (const w of ws) {
+            if (w.includes(t)) return 0;                                    // مطابقة تامة أو جزء من الكلمة
+            if (th > 0) {
+                const d = Math.min(s3Dist(t, w), s3Dist(t, w.slice(0, t.length)));   // كلمة كاملة أو بداية كلمة بغلطة
+                if (d <= th && d < best) best = d;
+            }
+        }
+        return best;
     };
-    const res = [].concat(
-        data.brands.filter(match).map(x => ['brand', x]),
-        data.parts.filter(match).map(x => ['part', x])
-    ).slice(0, 8);
+    const scoreItem = item => {
+        const ws = wordsOf(item);
+        let total = 0;
+        for (const a of alts) {
+            let b = Infinity;
+            for (const t of a) b = Math.min(b, tokScore(t, ws));
+            if (b === Infinity) return Infinity;
+            total += b;
+        }
+        return total;
+    };
+    const rank = (arr, kind) => arr.map((x, i) => ({ kind, x, i, sc: scoreItem(x) })).filter(o => o.sc !== Infinity);
+    const all = rank(data.brands, 'brand').concat(rank(data.parts, 'part'))
+        .sort((p, q) => p.sc - q.sc || (p.kind === q.kind ? p.i - q.i : (p.kind === 'brand' ? -1 : 1)))
+        .slice(0, 8);
+    const res = all.map(o => [o.kind, o.x]);
+    const fuzzyOnly = all.length > 0 && all.every(o => o.sc > 0);
     window.__s3Res = res;
     const label = x => (typeof bilingualLabelHtml === 'function') ? bilingualLabelHtml(x) : escapeHtmlValue(x);
     box.hidden = false;
+    const note = fuzzyOnly ? '<div class="s3-sn" style="padding:8px 14px 2px;font-size:.72rem;text-align:start">نتائج قريبة من كلامك…</div>' : '';
     box.innerHTML = res.length
-        ? res.map((r, i) => `<button type="button" onclick="s3PickSearch(${i})"><span class="s3-sb">${r[0] === 'brand' ? 'ماركة' : 'قطعة'}</span><span class="s3-st" dir="auto">${label(r[1])}</span></button>`).join('')
+        ? note + res.map((r, i) => `<button type="button" onclick="s3PickSearch(${i})"><span class="s3-sb">${r[0] === 'brand' ? 'ماركة' : 'قطعة'}</span><span class="s3-st" dir="auto">${label(r[1])}</span></button>`).join('')
         : '<div class="s3-sn">لا توجد نتائج مطابقة. جرّب اسم الماركة أو القطعة.</div>';
 }
 
