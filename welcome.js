@@ -94,6 +94,7 @@ function renderWelcomeScreen() {
                 <div class="flex flex-col items-center gap-3">
                     <button type="button" class="btn btn-primary w-64" onclick="showLoginFromWelcome()">دخول</button>
                     <button type="button" class="btn btn-outline btn-primary w-64" onclick="loginAsVisitor()">الدخول كزائر</button>
+                <button type="button" class="btn btn-primary w-64" onclick="renderSignupScreen()">إنشاء حساب جديد</button>
                 </div>
                 <div class="auth-foot"onclick="renderSignupScreen()">ليس لديك حساب؟ إنشاء حساب</div>
             </div>
