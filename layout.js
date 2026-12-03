@@ -581,7 +581,7 @@ function filterSideMenu(q) {
         data.slice(0, 8).forEach(function (m) {
             const idx = res.length;
             res.push(['model', m]);
-            const code = m.model_code ? ' (' + escapeHtmlValue(m.model_code) + ')' : '';
+            const code = (m.model_code ? ' (' + escapeHtmlValue(m.model_code) + ')' : '') + (m.battery_code ? ' 🔋 ' + escapeHtmlValue(m.battery_code) : '');
             html += '<button type="button" onclick="s3PickSearch(' + idx + ')">'
                 + '<span class="s3-sb">موديل</span>'
                 + '<span class="s3-st" dir="auto">' + escapeHtmlValue(m.brand) + ' ' + escapeHtmlValue(m.model_name) + code + '</span>'
