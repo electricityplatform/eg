@@ -23,6 +23,15 @@ html body main{max-width:520px;margin-inline:auto}
 .app-search-bar .s3-sbox input{flex:1;min-width:0;width:auto;height:auto;border:0;outline:0;background:none;font:600 .95rem Cairo,Amiri,sans-serif;color:var(--s3-ink);padding:0}
 .app-search-bar .s3-mic.btn{width:54px;height:46px;min-height:46px;padding:0;flex:none;border:0;border-radius:17px;background:var(--s3-grad);color:#0B0B0B;display:grid;place-items:center;box-shadow:0 12px 22px -10px rgba(255,212,0,.7)}
 .app-search-bar .s3-mic.btn:active{transform:scale(.96)}
+.s3-sres{margin:-4px 0 12px;border:1px solid var(--s3-line);background:var(--s3-fld);border-radius:18px;overflow:hidden;box-shadow:0 14px 30px -18px rgba(0,0,0,.45)}
+.s3-sres[hidden]{display:none}
+.s3-sres button{display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:0;border-bottom:1px solid var(--s3-line);background:none;color:var(--s3-ink);text-align:start;cursor:pointer;font-weight:700;font-size:.9rem}
+.s3-sres button:last-child{border-bottom:0}.s3-sres button:active{background:var(--s3-soft)}
+.s3-sres .s3-sb{flex:none;font-size:.64rem;font-weight:800;padding:2px 9px;border-radius:20px;background:var(--s3-grad);color:#0B0B0B}
+.s3-sres .s3-st{flex:1;min-width:0}
+.s3-sres .s3-sn{padding:14px;text-align:center;color:var(--s3-sub);font-size:.82rem}
+.app-search-bar .s3-mic.btn.listening{animation:s3mic 1s ease-in-out infinite}
+@keyframes s3mic{0%,100%{box-shadow:0 0 0 0 rgba(255,212,0,.7)}50%{box-shadow:0 0 0 10px rgba(255,212,0,0)}}
 /* ---- الشريط السفلي (نفس شريط 3S العائم + زر البحث المرتفع في النص) ---- */
 html body nav.bottom-nav{position:relative;z-index:30;align-self:center;width:min(calc(100% - 28px),492px);margin:0 0 calc(12px + env(safe-area-inset-bottom,0px));padding:5px 4px;border-radius:26px;background:rgba(255,255,255,.97);border:1px solid var(--s3-line);box-shadow:0 18px 40px -12px rgba(0,0,0,.4);justify-content:space-around;align-items:center}
 html.dark body nav.bottom-nav,html.dk body nav.bottom-nav,html[data-theme="electricity-dark"] body nav.bottom-nav{background:rgba(18,18,18,.97)}
@@ -92,13 +101,113 @@ function getSearchBarHtml() {
             <div class="app-search-bar s3-search">
                 <label class="input input-bordered flex items-center gap-2 flex-1 min-w-0 bg-base-100 s3-sbox">
                     ${uiIcon('search', 'w-5 h-5')}
-                    <input type="text" class="grow w-0 min-w-0" placeholder="ابحث عن قطعة أو موديل" aria-label="ابحث">
+                    <input type="text" class="grow w-0 min-w-0" placeholder="ابحث عن قطعة أو موديل" aria-label="ابحث" autocomplete="off" oninput="s3SearchInput(this.value)">
                 </label>
-                <button type="button" onclick="alert('جارِ الاستماع للصوت...فعل ميكروفون المتصفح')" class="btn btn-outline btn-square s3-mic" title="بحث صوتي" aria-label="بحث صوتي">
+                <button type="button" onclick="s3VoiceSearch()" class="btn btn-outline btn-square s3-mic" title="بحث صوتي" aria-label="بحث صوتي">
                     ${uiIcon('mic', 'w-5 h-5')}
                 </button>
             </div>
+            <div id="s3SearchResults" class="s3-sres" hidden></div>
     `;
+}
+
+
+// ================= البحث (كتابة / صوت): ماركات وقطع غيار =================
+// بيستعمل نفس دوال الموقع الحالية (get_brands / get_spare_parts) من غير أي تعديل في قاعدة البيانات.
+function s3Norm(t) {
+    return String(t || '').toLowerCase()
+        .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632))
+        .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776))
+        .replace(/[\u064B-\u0652\u0640]/g, '')
+        .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+        .replace(/\s+/g, ' ').trim();
+}
+
+async function s3LoadSearchData() {
+    if (window.__s3Data) return window.__s3Data;
+    const toArr = d => {
+        if (Array.isArray(d)) return d;
+        if (typeof d === 'string') { try { const p = JSON.parse(d); return Array.isArray(p) ? p : []; } catch (e) { return []; } }
+        return [];
+    };
+    const [b, p] = await Promise.all([supabaseClient.rpc('get_brands'), supabaseClient.rpc('get_spare_parts')]);
+    window.__s3Data = { brands: toArr(b && b.data).map(String), parts: toArr(p && p.data).map(String) };
+    return window.__s3Data;
+}
+
+async function s3SearchInput(q) {
+    const nq = s3Norm(q);
+    let box = document.getElementById('s3SearchResults');
+    if (!box) return;
+    if (!nq) { box.hidden = true; box.innerHTML = ''; return; }
+    let data;
+    try { data = await s3LoadSearchData(); } catch (e) { console.error('Search data error:', e); return; }
+    // الشاشة أو النص ممكن يكونوا اتغيّروا أثناء الجلب
+    box = document.getElementById('s3SearchResults');
+    const cur = document.querySelector('#appContainer .app-search-bar input');
+    if (!box || (cur && s3Norm(cur.value) !== nq)) return;
+
+    // كلمات شائعة بالعربي بتقابل الاسم الإنجليزي (بعد التطبيع)
+    const syn = { 'سامسونج': 'samsung', 'سامسونغ': 'samsung', 'ايفون': 'iphone', 'ابل': 'apple', 'شاومي': 'xiaomi', 'هواوي': 'huawei',
+        'اوبو': 'oppo', 'ريلمي': 'realme', 'فيفو': 'vivo', 'نوكيا': 'nokia', 'انفينكس': 'infinix', 'تكنو': 'tecno',
+        'شاشه': 'screen', 'بطاريه': 'battery', 'كاميرا': 'camera', 'سماعه': 'speaker', 'شاحن': 'charger' };
+    const toks = nq.split(' ').filter(Boolean);
+    const match = item => {
+        const h = s3Norm(item);
+        return toks.every(t => h.includes(t) || (syn[t] && h.includes(syn[t])));
+    };
+    const res = [].concat(
+        data.brands.filter(match).map(x => ['brand', x]),
+        data.parts.filter(match).map(x => ['part', x])
+    ).slice(0, 8);
+    window.__s3Res = res;
+    const label = x => (typeof bilingualLabelHtml === 'function') ? bilingualLabelHtml(x) : escapeHtmlValue(x);
+    box.hidden = false;
+    box.innerHTML = res.length
+        ? res.map((r, i) => `<button type="button" onclick="s3PickSearch(${i})"><span class="s3-sb">${r[0] === 'brand' ? 'ماركة' : 'قطعة'}</span><span class="s3-st" dir="auto">${label(r[1])}</span></button>`).join('')
+        : '<div class="s3-sn">لا توجد نتائج مطابقة. جرّب اسم الماركة أو القطعة.</div>';
+}
+
+function s3PickSearch(i) {
+    const r = (window.__s3Res || [])[i];
+    if (!r) return;
+    if (r[0] === 'brand' && typeof renderModelsScreen === 'function') renderModelsScreen(r[1]);
+    else if (r[0] === 'part' && typeof selectFlowPart === 'function') selectFlowPart(r[1]);
+}
+
+// البحث الصوتي: بيستخدم SpeechRecognition بتاع المتصفح (عربي مصري) وبيكتب الكلام في خانة البحث
+function s3VoiceSearch() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { alert('البحث الصوتي غير مدعوم في هذا المتصفح. جرّب Chrome.'); return; }
+    if (window.isSecureContext === false) { alert('البحث الصوتي يحتاج اتصال آمن (HTTPS).'); return; }
+    const inp = document.querySelector('#appContainer .app-search-bar input');
+    const mic = document.querySelector('#appContainer .app-search-bar .s3-mic');
+    if (!inp) return;
+    if (window.__s3Rec) { try { window.__s3Rec.stop(); } catch (e) {} return; }   // ضغطة تانية = إيقاف
+    let rec;
+    try { rec = new SR(); } catch (e) { alert('تعذر تشغيل البحث الصوتي.'); return; }
+    rec.lang = 'ar-EG';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    window.__s3Rec = rec;
+    if (mic) mic.classList.add('listening');
+    rec.onresult = function (e) {
+        let t = '';
+        for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+        inp.value = t;
+        s3SearchInput(t);
+    };
+    rec.onerror = function (e) {
+        if (e && (e.error === 'not-allowed' || e.error === 'service-not-allowed')) {
+            alert('لازم تسمح للموقع باستخدام الميكروفون من إعدادات المتصفح.');
+        }
+    };
+    rec.onend = function () {
+        window.__s3Rec = null;
+        if (mic) mic.classList.remove('listening');
+    };
+    try { rec.start(); } catch (e) { window.__s3Rec = null; if (mic) mic.classList.remove('listening'); }
 }
 
 // ================= أيقونة عنصر القائمة الجانبية =================
