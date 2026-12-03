@@ -39,10 +39,20 @@ html body nav.bottom-nav .bottom-nav-item{display:grid;justify-items:center;alig
 html body nav.bottom-nav .bottom-nav-label{font-size:.62rem;font-weight:700;line-height:1.3;color:inherit}
 html body nav.bottom-nav .bottom-nav-item.active,html body nav.bottom-nav .bottom-nav-item.is-active,html body nav.bottom-nav .bottom-nav-item.on,html body nav.bottom-nav .bottom-nav-item[aria-current="page"]{color:var(--s3-t);background:var(--s3-soft)}
 html body nav.bottom-nav .bottom-nav-item:active{transform:scale(.95)}
-html body nav.bottom-nav .s3-mid{flex:none;width:48px;height:48px;border-radius:18px;margin-top:-24px;padding:0;border:4px solid #fff;border-color:oklch(var(--b1));background:var(--s3-grad);color:#0B0B0B;display:grid;place-items:center;box-shadow:0 14px 24px -8px rgba(255,212,0,.7);cursor:pointer}
-html body nav.bottom-nav .s3-mid:active{transform:scale(.94)}
-html body nav.bottom-nav .s3-mid.listening{animation:s3mic 1s ease-in-out infinite}
-html body nav.bottom-nav .s3-mid svg{width:24px;height:24px}
+html body nav.bottom-nav .s3-mid{position:relative;flex:none;width:48px;height:48px;border-radius:18px;margin-top:-24px;padding:0;border:4px solid #fff;border-color:oklch(var(--b1));background:#0B0B0B;color:#fff;display:grid;place-items:center;box-shadow:0 14px 24px -8px rgba(0,0,0,.55),inset 0 0 0 2px #C8F000;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .18s}
+html body nav.bottom-nav .s3-mid svg{width:24px;height:24px;color:#fff;transition:transform .2s}
+html body nav.bottom-nav .s3-mid:before,html body nav.bottom-nav .s3-mid:after{content:"";position:absolute;inset:-2px;border-radius:20px;border:2px solid #C8F000;opacity:0;pointer-events:none}
+html body nav.bottom-nav .s3-mid:active{transform:scale(.9)}
+html body nav.bottom-nav .s3-mid.pressed{animation:s3pop .55s cubic-bezier(.2,.9,.3,1.4)}
+html body nav.bottom-nav .s3-mid.pressed:before{animation:s3ring .6s ease-out}
+html body nav.bottom-nav .s3-mid.listening{box-shadow:0 14px 24px -8px rgba(0,0,0,.55),inset 0 0 0 2px #FFD400}
+html body nav.bottom-nav .s3-mid.listening:before{animation:s3ring 1.4s ease-out infinite}
+html body nav.bottom-nav .s3-mid.listening:after{animation:s3ring 1.4s ease-out .7s infinite}
+html body nav.bottom-nav .s3-mid.listening svg{animation:s3wave .9s ease-in-out infinite}
+@keyframes s3pop{0%{transform:scale(.82)}55%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes s3ring{0%{transform:scale(1);opacity:.75}100%{transform:scale(1.9);opacity:0}}
+@keyframes s3wave{0%,100%{transform:scale(1)}50%{transform:scale(1.2)}}
+@media (prefers-reduced-motion:reduce){html body nav.bottom-nav .s3-mid,html body nav.bottom-nav .s3-mid *,html body nav.bottom-nav .s3-mid:before,html body nav.bottom-nav .s3-mid:after{animation:none!important;transition:none!important}}
 /* ---- عناوين وشاشة الحساب ---- */
 .s3-hd{display:flex;align-items:center;justify-content:space-between;margin:2px 4px 12px}
 .s3-title{font-size:1.02rem;font-weight:800;color:var(--s3-ink);line-height:1.4}
@@ -204,7 +214,7 @@ function s3VoiceSearch() {
     };
     rec.onend = function () {
         window.__s3Rec = null;
-        if (mic) mic.classList.remove('listening');
+        document.querySelectorAll('nav.bottom-nav .s3-mid').forEach(function (b) { b.classList.remove('listening'); });
     };
     try { rec.start(); } catch (e) { window.__s3Rec = null; if (mic) mic.classList.remove('listening'); }
 }
@@ -348,6 +358,15 @@ function s3NavMic() {
     if (!document.querySelector('#appContainer .app-search-bar input') && typeof renderMainDashboard === 'function') {
         renderMainDashboard();   // بترسم الشاشة (وفيها شريط البحث) قبل أول انتظار، فنقدر نبدأ الصوت على طول
     }
+    // حركة الضغط (بنجيب الزر بعد الرسم لأن الشريط السفلي بيتعاد بناؤه مع الشاشة)
+    const m = document.querySelector('nav.bottom-nav .s3-mid');
+    if (m) {
+        m.classList.remove('pressed');
+        void m.offsetWidth;
+        m.classList.add('pressed');
+        setTimeout(function () { m.classList.remove('pressed'); }, 650);
+    }
+    try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) {}
     s3VoiceSearch();
 }
 
