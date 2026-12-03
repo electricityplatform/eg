@@ -541,3 +541,57 @@ function filterSideMenu(q) {
     if (host) new MutationObserver(schedule).observe(host, { childList: true });
     schedule();
 })();
+// ================= البحث في الموديلات (إضافة فوق البحث الحالي) =================
+(function () {
+    const origInput = s3SearchInput;
+    const origPick = s3PickSearch;
+
+    async function addModels(q) {
+        const clean = String(q || '').replace(/[%_\\]/g, '').trim();
+        if (clean.length < 2) return;
+        let data;
+        try {
+            const r = await supabaseClient.rpc('search_models', { p_q: clean });
+            data = r && r.data;
+            if (typeof data === 'string') data = JSON.parse(data);
+        } catch (e) { console.error('Model search error:', e); return; }
+        if (!Array.isArray(data) || !data.length) return;
+
+        // نتأكد إن المستخدم لسه ما غيّرش الكلام
+        const cur = document.querySelector('#appContainer .app-search-bar input');
+        if (!cur || s3Norm(cur.value) !== s3Norm(q)) return;
+        const box = document.getElementById('s3SearchResults');
+        if (!box) return;
+
+        // لو كانت رسالة "لا توجد نتائج" ظاهرة نشيلها
+        if (!box.querySelector('button')) box.innerHTML = '';
+        box.hidden = false;
+
+        const res = window.__s3Res = window.__s3Res || [];
+        let html = '';
+        data.forEach(function (m) {
+            const idx = res.length;
+            res.push(['model', m]);
+            const code = m.model_code ? ' (' + escapeHtmlValue(m.model_code) + ')' : '';
+            html += '<button type="button" onclick="s3PickSearch(' + idx + ')">'
+                + '<span class="s3-sb">موديل</span>'
+                + '<span class="s3-st" dir="auto">' + escapeHtmlValue(m.brand) + ' ' + escapeHtmlValue(m.model_name) + code + '</span>'
+                + '</button>';
+        });
+        box.insertAdjacentHTML('beforeend', html);
+    }
+
+    window.s3SearchInput = async function (q) {
+        await origInput(q);
+        await addModels(q);
+    };
+
+    window.s3PickSearch = function (i) {
+        const r = (window.__s3Res || [])[i];
+        if (r && r[0] === 'model') {
+            if (typeof renderModelsScreen === 'function') renderModelsScreen(r[1].brand);
+            return;
+        }
+        origPick(i);
+    };
+})();
