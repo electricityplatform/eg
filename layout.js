@@ -1604,20 +1604,22 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
     };
 
     // ---------- شاشات المدير (قراءة فقط) ----------
-    async function renderAdminBaskets(my) {
-        const d = await rpc('get_all_shortage_baskets', { p_user_id: currentUserId });
-        const body = document.getElementById('nkBody');
-        if (!body || tab !== my) return;
-        if (!d || d.success === false) { body.innerHTML = '<div class="s3-errt">' + esc((d && d.message) || 'غير مسموح') + '</div>'; return; }
-        const list = d.baskets || [];
-        body.innerHTML = list.length ? list.map(b => '<details class="s3-sec nk-seller nk-det"><summary><span dir="auto">' + esc(b.owner_name)
-            + (b.phone_number ? ' <small dir="ltr">' + esc(b.phone_number) + '</small>' : '') + '</span><span class="s3-count">' + b.items_count + '</span></summary>'
-            + (b.items || []).map(it => '<div class="nk-line"><span class="nk-ln" dir="auto">' + esc(ar(it.part_label)) + ' — ' + esc(it.model_name)
-                + (it.price_type ? ' (' + esc(it.price_type) + ')' : '') + ' <small>' + esc(ar(it.brand_label)) + '</small>'
-                + (it.note ? '<br><small>📝 ' + esc(it.note) + '</small>' : '') + '</span><span class="nk-pr" dir="ltr">× ' + esc(it.qty) + '</span></div>').join('')
-            + '</details>').join('')
-            : '<div class="s3-empty">لا توجد سلات نواقص حالياً</div>';
-    }
+   async function renderAdminBaskets(my) {
+    const d = await rpc('get_all_shortage_baskets', { p_user_id: currentUserId });
+    const body = document.getElementById('nkBody');
+    if (!body || tab !== my) return;
+    if (!d || d.success === false) { body.innerHTML = '<div class="s3-errt">' + esc((d && d.message) || 'غير مسموح') + '</div>'; return; }
+    const list = d.baskets || [];
+    window.__nkAdminBaskets = list;
+    body.innerHTML = list.length ? list.map((b, i) => '<details class="s3-sec nk-seller nk-det"><summary><span dir="auto">' + esc(b.owner_name)
+        + (b.phone_number ? ' <small dir="ltr">' + esc(b.phone_number) + '</small>' : '') + '</span><span class="s3-count">' + b.items_count + '</span></summary>'
+        + sortItems(b.items).map(it => '<div class="nk-line"><span class="nk-ln" dir="auto">' + esc(ar(it.part_label)) + ' — ' + esc(it.model_name)
+            + (it.price_type ? ' (' + esc(it.price_type) + ')' : '') + ' <small>' + esc(ar(it.brand_label)) + '</small>'
+            + (it.note ? '<br><small>📝 ' + esc(it.note) + '</small>' : '') + '</span><span class="nk-pr" dir="ltr">× ' + esc(it.qty) + '</span></div>').join('')
+        + '<button type="button" class="nk-btn alt block" onclick="nkCopyAdmin(' + i + ')">📋 نسخ سلة ' + esc(b.owner_name) + '</button>'
+        + '</details>').join('')
+        : '<div class="s3-empty">لا توجد سلات نواقص حالياً</div>';
+}
     async function renderAdminOrders(my) {
         const d = await rpc('get_all_shortage_orders', { p_user_id: currentUserId });
         const body = document.getElementById('nkBody');
