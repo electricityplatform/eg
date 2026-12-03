@@ -1,7 +1,8 @@
 // ================= ستايل 3S للهيدر والبحث والشريط السفلي (بيتحقن مرة واحدة) =================
 // الكلاسات الأصلية (app-topbar / app-search-bar / bottom-nav / bottom-nav-item) محفوظة لأن كود التمرير والتنقل بيعتمد عليها.
 const S3L_CSS = `
-:root{--s3-g:#C8F000;--s3-y:#FFD400;--s3-grad:linear-gradient(135deg,#C8F000,#FFD400);--s3-on:#0B0B0B;--s3-ink:#111111;--s3-sub:#6B6B60;--s3-line:#E8E8E0;--s3-card:#F7F7F2;--s3-t:#6F8A00;--s3-soft:#F6FADB;--s3-fld:#FFFFFF;--s3-bar:rgba(255,255,255,.97)}
+:root{--s3-g:#C8F000;--s3-y:#FFD400;--s3-grad:linear-gradient(135deg,#C8F000,#FFD400);--s3-on:#0B0B0B;--s3-ink:#111111;--s3-sub:#6B6B60;--s3-line:#E8E8E0;--s3-card:#F7F7F2;--s3-t:#6F8A00;--s3-soft:#F6FADB;--s3-fld:#FFFFFF;--s3-bar:rgba(255,255,255,.97);--s3-pad:16px}
+@media (min-width:640px){:root{--s3-pad:24px}}
 html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-theme="dim"],html[data-theme="electricity-dark"]{--s3-ink:#F5F5F5;--s3-sub:#9A9A9A;--s3-line:#2A2A2A;--s3-card:#161616;--s3-t:#C8F000;--s3-soft:#26260F;--s3-fld:#1E1E1E;--s3-bar:rgba(18,18,18,.97)}
 /* ---- أبعاد الموقع زي 3S: عمود أقصاه 520px في النص ---- */
 @media (min-width:600px){html body main{max-width:520px;margin-inline:auto}}
@@ -16,8 +17,9 @@ html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-the
 .s3-tg svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .s3-tg .sn{display:none}html.dark .s3-tg .mn,html.dk .s3-tg .mn{display:none}html.dark .s3-tg .sn,html.dk .s3-tg .sn{display:block}
 /* ---- شريط البحث (نفس صندوق 3S) ---- */
-.app-search-bar.s3-search{display:flex;align-items:center;gap:10px;padding:6px 0 14px}
-.app-search-bar .s3-sbox{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:50px;min-height:50px;padding:0 20px;border-radius:9999px;border:1px solid var(--s3-line);background:var(--s3-bar);color:var(--s3-sub);box-shadow:0 18px 40px -12px rgba(0,0,0,.4);outline:0}
+/* --s3-bleed: قد إيه من الشريط يطلع برّه حواف الشاشة (0 = الحواف البيضاوية كاملة، رقم أكبر = بيختفي منها أكتر) */
+.app-search-bar.s3-search{--s3-bleed:18px;display:flex;align-items:center;gap:10px;padding:6px 0 14px;margin-inline:calc(-1 * (var(--s3-pad) + var(--s3-bleed)))}
+.app-search-bar .s3-sbox{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:50px;min-height:50px;padding:0 calc(var(--s3-bleed) + var(--s3-pad));border-radius:9999px;border:1px solid var(--s3-line);background:var(--s3-bar);color:var(--s3-sub);box-shadow:0 18px 40px -12px rgba(0,0,0,.4);outline:0}
 .app-search-bar .s3-sbox:focus-within{border-color:var(--s3-g);outline:0;box-shadow:0 0 0 3px rgba(200,240,0,.28),0 18px 40px -12px rgba(0,0,0,.4)}
 .app-search-bar .s3-sbox svg{width:21px;height:21px;flex:none;opacity:1;color:var(--s3-sub)}
 .app-search-bar .s3-sbox input{flex:1;min-width:0;width:auto;height:auto;border:0;outline:0;background:none;font:600 .95rem Cairo,Amiri,sans-serif;color:var(--s3-ink);padding:0}
@@ -32,6 +34,7 @@ html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-the
 .s3-sres .s3-sn{padding:14px;text-align:center;color:var(--s3-sub);font-size:.82rem}
 .app-search-bar .s3-mic.btn.listening{animation:s3mic 1s ease-in-out infinite}
 @keyframes s3mic{0%,100%{box-shadow:0 0 0 0 rgba(255,212,0,.7)}50%{box-shadow:0 0 0 10px rgba(255,212,0,0)}}
+.s3-scroll.home-scroll{margin-inline:calc(-1 * var(--s3-pad));padding-inline:var(--s3-pad);overflow-x:hidden}
 /* ---- الشريط السفلي (نفس شريط 3S العائم + زر البحث المرتفع في النص) ---- */
 html body nav.bottom-nav{position:relative;z-index:30;align-self:center;width:min(calc(100% - 28px),492px);margin:0 0 calc(12px + env(safe-area-inset-bottom,0px));padding:5px 4px;border-radius:26px;background:rgba(255,255,255,.97);border:1px solid var(--s3-line);box-shadow:0 18px 40px -12px rgba(0,0,0,.4);justify-content:space-around;align-items:center}
 html.dark body nav.bottom-nav,html.dk body nav.bottom-nav,html[data-theme="electricity-dark"] body nav.bottom-nav{background:rgba(18,18,18,.97)}
