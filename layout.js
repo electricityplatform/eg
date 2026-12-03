@@ -697,60 +697,54 @@ function filterSideMenu(q) {
     // تحميل مسبق للموديلات عشان أول بحث يبقى فوري
     setTimeout(function () { try { loadModels().catch(function () {}); } catch (e) {} }, 3000);
 })();
-// ================= ربط نتيجة البحث ببقية الرحلة (شراء قطعة لموديل محدد) =================
+// ================= البحث يختصر الرحلة الأصلية (من غير شاشات جديدة) =================
 (function () {
-    const esc = x => escapeHtmlValue(String(x == null ? '' : x));
+    window.__s3Pending = null;   // موديل مختار من البحث وبانتظار اختيار القطعة
 
-    // نسجّل الموديل بنفس المتغيرات اللي بتسجّلها الرحلة العادية
-    function setModelContext(it) {
+    function jumpToFinal(it, part) {
         currentFlow = 'buy';
         selectedBrand = it.brand;
-        selectedModel = it.name;
-        selectedModelCode = it.code || '';
-        currentScreenCompatibility = '';
-        currentBatteryModel = it.batt || '';
+        selectedPart = part;
+        // نفس اللي بيحصل لما تدوس على الموديل في الرحلة العادية
+        renderPartsScreenAfterModel(it.name, encodeURIComponent(it.code || ''), '', encodeURIComponent(it.batt || ''));
     }
 
-    // شاشة اختيار القطعة (لما المستخدم يختار موديل من غير ما يقول قطعة)
-    window.s3ChoosePartScreen = async function (it) {
-        let parts = [];
-        try { parts = (await s3LoadSearchData()).parts; } catch (e) { console.error(e); }
-        const mapped = (typeof sdcPartSuffix === 'function') ? parts.filter(p => sdcPartSuffix(p)) : parts;
-        const list = mapped.length ? mapped : parts;
-        window.__s3PartList = list;
-
-        const bEn = String(it.brand || '').split('-').pop().trim();
-        document.getElementById('appContainer').innerHTML = `
-            ${getHeaderTemplate(true)}
-            ${s3BarHtml('renderMainDashboard()', 'اختر القطعة <span style="color:var(--s3-t)">(' + esc(bEn) + ' ' + esc(it.name) + ')</span>')}
-            <div class="s3-scroll">
-                ${list.length
-                    ? '<div class="s3-grid">' + list.map((p, i) => `
-                        <button type="button" onclick="s3ChoosePart(${i})" class="s3-tile">
-                            <div class="s3-ci">${uiIcon('cog', 'w-6 h-6')}</div>
-                            <h3>${bilingualLabelHtml(p)}</h3>
-                        </button>`).join('') + '</div>'
-                    : '<div class="s3-empty">لا توجد قطع غيار متاحة حالياً</div>'}
-            </div>
-        `;
-    };
-
-    window.s3ChoosePart = function (i) {
-        const p = (window.__s3PartList || [])[i];
-        if (!p) return;
-        selectedPart = p;
-        renderPartDetailsFinal(p);
-    };
-
-    // فتح نتيجة الموديل: لو القطعة معروفة نروح للأسعار مباشرة، وإلا نسأل عن القطعة
     window.s3OpenModel = function (it) {
-        if (!it) return;
-        setModelContext(it);
-        if (it.part) {
-            selectedPart = it.part;
-            renderPartDetailsFinal(it.part);
-        } else {
-            window.s3ChoosePartScreen(it);
+        try {
+            if (!it) return;
+            if (it.part) {
+                window.__s3Pending = null;
+                jumpToFinal(it, it.part);
+            } else {
+                // نفتح شاشة قطع الغيار الأصلية، وأول اختيار يروح للأسعار مباشرة
+                window.__s3Pending = it;
+                currentFlow = 'buy';
+                selectedPart = '';
+                renderFlowPartsScreen();
+            }
+        } catch (e) {
+            console.error(e);
+            alert('خطأ في فتح النتيجة: ' + (e && e.message ? e.message : e));
         }
     };
+
+    window.addEventListener('load', function () {
+        // لو الموديل مختار من البحث: اختيار القطعة يفتح الأسعار مباشرة
+        const origSelect = window.selectFlowPart;
+        window.selectFlowPart = function (part) {
+            const p = window.__s3Pending;
+            if (p) {
+                window.__s3Pending = null;
+                try { return jumpToFinal(p, part); }
+                catch (e) { console.error(e); alert('خطأ: ' + (e && e.message ? e.message : e)); return; }
+            }
+            return origSelect(part);
+        };
+        // أي بداية رحلة عادية تلغي الاختيار المعلّق
+        ['renderMainDashboard', 'startBuyFlow', 'startMaintenanceAlertsFlow', 'startCompatFlow'].forEach(function (n) {
+            const f = window[n];
+            if (typeof f !== 'function') return;
+            window[n] = function () { window.__s3Pending = null; return f.apply(this, arguments); };
+        });
+    });
 })();
