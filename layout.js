@@ -41,6 +41,7 @@ html body nav.bottom-nav .bottom-nav-item.active,html body nav.bottom-nav .botto
 html body nav.bottom-nav .bottom-nav-item:active{transform:scale(.95)}
 html body nav.bottom-nav .s3-mid{flex:none;width:48px;height:48px;border-radius:18px;margin-top:-24px;padding:0;border:4px solid #fff;border-color:oklch(var(--b1));background:var(--s3-grad);color:#0B0B0B;display:grid;place-items:center;box-shadow:0 14px 24px -8px rgba(255,212,0,.7);cursor:pointer}
 html body nav.bottom-nav .s3-mid:active{transform:scale(.94)}
+html body nav.bottom-nav .s3-mid.listening{animation:s3mic 1s ease-in-out infinite}
 html body nav.bottom-nav .s3-mid svg{width:24px;height:24px}
 /* ---- عناوين وشاشة الحساب ---- */
 .s3-hd{display:flex;align-items:center;justify-content:space-between;margin:2px 4px 12px}
@@ -103,9 +104,6 @@ function getSearchBarHtml() {
                     ${uiIcon('search', 'w-5 h-5')}
                     <input type="text" class="grow w-0 min-w-0" placeholder="ابحث عن قطعة أو موديل" aria-label="ابحث" autocomplete="off" oninput="s3SearchInput(this.value)">
                 </label>
-                <button type="button" onclick="s3VoiceSearch()" class="btn btn-outline btn-square s3-mic" title="بحث صوتي" aria-label="بحث صوتي">
-                    ${uiIcon('mic', 'w-5 h-5')}
-                </button>
             </div>
             <div id="s3SearchResults" class="s3-sres" hidden></div>
     `;
@@ -181,7 +179,7 @@ function s3VoiceSearch() {
     if (!SR) { alert('البحث الصوتي غير مدعوم في هذا المتصفح. جرّب Chrome.'); return; }
     if (window.isSecureContext === false) { alert('البحث الصوتي يحتاج اتصال آمن (HTTPS).'); return; }
     const inp = document.querySelector('#appContainer .app-search-bar input');
-    const mic = document.querySelector('#appContainer .app-search-bar .s3-mic');
+    const mic = document.querySelector('nav.bottom-nav .s3-mid');
     if (!inp) return;
     if (window.__s3Rec) { try { window.__s3Rec.stop(); } catch (e) {} return; }   // ضغطة تانية = إيقاف
     let rec;
@@ -192,6 +190,7 @@ function s3VoiceSearch() {
     rec.maxAlternatives = 1;
     window.__s3Rec = rec;
     if (mic) mic.classList.add('listening');
+    try { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
     rec.onresult = function (e) {
         let t = '';
         for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
@@ -344,19 +343,15 @@ function renderAccountScreen() {
 }
 
 
-// زر البحث اللي في نص الشريط السفلي: لو في شريط بحث قدامك بيركّز عليه، وإلا بيفتح رحلة شراء قطع الغيار (فيها البحث)
-function s3NavSearch() {
-    const inp = document.querySelector('#appContainer .app-search-bar input');
-    if (inp) {
-        try { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
-        inp.focus();
-        return;
+// زر الميكروفون اللي في نص الشريط السفلي: لو مفيش شريط بحث في الشاشة بيفتح الرئيسية الأول (فيها البحث) وبعدين يبدأ يسمع
+function s3NavMic() {
+    if (!document.querySelector('#appContainer .app-search-bar input') && typeof renderMainDashboard === 'function') {
+        renderMainDashboard();   // بترسم الشاشة (وفيها شريط البحث) قبل أول انتظار، فنقدر نبدأ الصوت على طول
     }
-    if (typeof startBuyFlow === 'function') startBuyFlow();
-    else if (typeof renderMainDashboard === 'function') renderMainDashboard();
+    s3VoiceSearch();
 }
 
-// ================= الشريط السفلي: الرئيسية | القائمة | [بحث] | الأصدقاء | حسابي =================
+// ================= الشريط السفلي: الرئيسية | القائمة | [ميكروفون] | الأصدقاء | حسابي =================
 function renderBottomNav() {
     const nav = document.querySelector('.bottom-nav');
     if (!nav) return;
@@ -374,8 +369,8 @@ function renderBottomNav() {
             ${uiIcon('menu', 'w-6 h-6')}
             <span class="bottom-nav-label">القائمة</span>
         </button>
-        <button type="button" onclick="s3NavSearch()" class="s3-mid" aria-label="بحث">
-            ${uiIcon('search', 'w-6 h-6')}
+        <button type="button" onclick="s3NavMic()" class="s3-mid" aria-label="بحث صوتي">
+            ${uiIcon('mic', 'w-6 h-6')}
         </button>
         <button type="button" onclick="openFriendsScreen()" class="bottom-nav-item" aria-label="الأصدقاء">
             ${uiIcon('users', 'w-6 h-6')}
