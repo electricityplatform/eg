@@ -1055,3 +1055,82 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         renderOrders();
     };
 })();
+// ================= عرض وصف كل نوع سعر في كارت التاجر =================
+(function () {
+    const esc = x => escapeHtmlValue(String(x == null ? '' : x));
+    const fmt = v => (v === undefined || v === null) ? '—' : Number(v).toLocaleString('en-US');
+    window.__s3Buy = window.__s3Buy || [];
+
+    const st = document.createElement('style');
+    st.textContent = '.s3-pdesc{grid-column:1/-1;margin:0;padding:2px 0 4px;font-size:.76rem;line-height:1.7;color:var(--s3-sub)}';
+    document.head.appendChild(st);
+
+    function rowsOf(prices) {
+        const types = [], map = {};
+        let hasW = false;
+        (prices || []).forEach(function (p) {
+            const m = String(p.label).match(/^\s*سعر\s*(.*?)\s*"(جملة|قطاعى)"\s*$/);
+            const type = m ? m[1].trim() : String(p.label);
+            const kind = m ? m[2] : 'سعر';
+            if (kind === 'جملة') hasW = true;
+            if (!(type in map)) { map[type] = {}; types.push(type); }
+            map[type][kind] = p.value;
+        });
+        return { types: types, map: map, hasW: hasW };
+    }
+
+    function sellerCard(seller, groupBased) {
+        const canBuy = typeof window.s3Buy === 'function';
+        const mine = !!currentUserId && String(seller.seller_id) === String(currentUserId);
+        const items = (seller.items || []).map(function (it) {
+            const R = rowsOf(it.prices);
+            const dmap = {};
+            (it.descs || []).forEach(function (d) { dmap[d.label] = d.value; });
+            const cols = (R.hasW ? '1.5fr 1fr 1fr' : '1.5fr 1fr') + (canBuy ? ' auto' : '');
+            const cell = function (v, span) { return '<div class="v" ' + (span ? 'style="grid-column:span 2"' : '') + ' dir="ltr">' + esc(fmt(v)) + '</div>'; };
+            const rows = R.types.map(function (type) {
+                const r = R.map[type];
+                const desc = dmap[type ? 'وصف ' + type : 'الوصف'] || dmap['الوصف'] || '';
+                let cells, info;
+                if (r['سعر'] !== undefined) {
+                    cells = cell(r['سعر'], R.hasW);
+                    info = fmt(r['سعر']);
+                } else {
+                    cells = (R.hasW ? cell(r['جملة']) : '') + cell(r['قطاعى']);
+                    const a = [];
+                    if (R.hasW && r['جملة'] !== undefined) a.push('جملة ' + fmt(r['جملة']));
+                    if (r['قطاعى'] !== undefined) a.push('قطاعى ' + fmt(r['قطاعى']));
+                    info = a.join(' / ');
+                }
+                let btn = '';
+                if (canBuy) {
+                    btn = '<div></div>';
+                    if (!mine) {
+                        const idx = window.__s3Buy.push({
+                            seller_id: seller.seller_id,
+                            seller_name: seller.seller_name,
+                            type: [groupBased && it.key ? it.key : '', type, desc ? '(' + desc + ')' : ''].filter(Boolean).join(' - '),
+                            info: info
+                        }) - 1;
+                        btn = '<button type="button" class="s3-buy" onclick="s3Buy(' + idx + ',this)">اشتري</button>';
+                    }
+                }
+                return '<div class="s3-pr" style="grid-template-columns:' + cols + '">'
+                    + '<div class="n" dir="auto">' + esc(type || 'السعر') + '</div>' + cells + btn
+                    + (desc ? '<div class="s3-pdesc" dir="auto">📝 ' + esc(desc) + '</div>' : '')
+                    + '</div>';
+            }).join('');
+            const head = '<div class="s3-ph" style="grid-template-columns:' + cols + '"><div>النوع</div>'
+                + (R.hasW ? '<div class="c">جملة</div>' : '') + '<div class="c">قطاعى</div>' + (canBuy ? '<div></div>' : '') + '</div>';
+            return '<div class="s3-item">'
+                + (groupBased && it.key ? '<div class="s3-chips">' + mprChipHtml(it.key) + '</div>' : '')
+                + head + rows + '</div>';
+        }).join('');
+        return '<div class="s3-seller"><div class="s3-seller-h">'
+            + '<i><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M5 10v10h14V10M4 10l1-6h14l1 6"></path></svg></i>'
+            + '<b dir="auto">' + esc(seller.seller_name) + '</b></div>' + items + '</div>';
+    }
+
+    // dashboard.js بيتحمّل بعد layout.js، فنبدّل الدالة بعد تحميل الصفحة كلها
+    window.addEventListener('load', function () { window.mprSellerCardHtml = sellerCard; });
+})();
