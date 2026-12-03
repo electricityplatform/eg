@@ -80,15 +80,27 @@
     <link rel="stylesheet" href="style.css?v=20261107-12">
     <link rel="stylesheet" href="theme.css?v=20261120-85">
     <link rel="stylesheet" href="assistant.css?v=20261110-3">
-    <style>
-        /* عرض الموقع على الكمبيوتر: أقصى عرض 1100px وفي نص الشاشة */
-        html body > main {
-            max-width: 1100px;
-            margin-inline: auto;
-            box-shadow: 0 0 40px rgba(0, 0, 0, .25);
-        }
-        @media (min-width: 1100px) {
+      <style>
+        /* ===== تخطيط الكمبيوتر (شاشات 1024px فأكتر) ===== */
+        @media (min-width: 1024px) {
+            html body main { max-width: 1180px !important; margin-inline: auto; box-shadow: 0 0 40px rgba(0, 0, 0, .18); }
             html body { background-color: oklch(var(--b2)); }
+
+            /* 1) أول الشاشة: الكارت الأصفر + البحث بحجم متناسق في النص */
+            html body #appContainer .s3h { max-width: 860px; margin: 2px auto 14px; }
+            html body #appContainer .app-search-bar.s3-search { max-width: 860px; margin-inline: auto; }
+            html body #appContainer .s3-sres { max-width: 860px; margin-inline: auto; }
+
+            /* 2) التليفون ثلاثي الأبعاد لوحده في شاشة كاملة */
+            html body #appContainer .phone-stage { min-height: calc(100dvh - 150px); display: flex; flex-direction: column; justify-content: center; margin: 0 0 1.5rem; }
+            html body #appContainer .hero-phone { height: min(68dvh, 44rem); }
+
+            /* 3) الأقسام في الآخر: 4 مربعات في الصف */
+            html body #appContainer .s3-bento { grid-template-columns: repeat(4, 1fr); gap: 14px; }
+            html body #appContainer .s3-hd { margin-inline: 0; }
+
+            /* الشريط السفلي أعرض شوية */
+            html body nav.bottom-nav { width: min(calc(100% - 28px), 640px) !important; }
         }
     </style>
 </head>
