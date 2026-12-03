@@ -4,7 +4,7 @@ const S3L_CSS = `
 :root{--s3-g:#C8F000;--s3-y:#FFD400;--s3-grad:linear-gradient(135deg,#C8F000,#FFD400);--s3-on:#0B0B0B;--s3-ink:#111111;--s3-sub:#6B6B60;--s3-line:#E8E8E0;--s3-card:#F7F7F2;--s3-t:#6F8A00;--s3-soft:#F6FADB;--s3-fld:#FFFFFF}
 html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-theme="dim"],html[data-theme="electricity-dark"]{--s3-ink:#F5F5F5;--s3-sub:#9A9A9A;--s3-line:#2A2A2A;--s3-card:#161616;--s3-t:#C8F000;--s3-soft:#26260F;--s3-fld:#1E1E1E}
 /* ---- أبعاد الموقع زي 3S: عمود أقصاه 520px في النص ---- */
-html body main{max-width:520px;margin-inline:auto}
+@media (min-width:600px){html body main{max-width:520px;margin-inline:auto}}
 /* ---- الهيدر (نفس عناصر الهيدر الأصلية، الشكل بالـ CSS بس) ---- */
 #appContainer .app-topbar.s3-top{background:transparent;border:0;box-shadow:none;padding:calc(4px + env(safe-area-inset-top,0px)) 0 10px;min-height:0}
 #appContainer .app-topbar.s3-top .navbar{position:relative;min-height:42px;justify-content:center}
@@ -217,12 +217,40 @@ async function s3SearchInput(q) {
     const all = rank(data.brands, 'brand').concat(rank(data.parts, 'part'))
         .sort((p, q) => p.sc - q.sc || (p.kind === q.kind ? p.i - q.i : (p.kind === 'brand' ? -1 : 1)))
         .slice(0, 8);
-    const res = all.map(o => [o.kind, o.x]);
-    const fuzzyOnly = all.length > 0 && all.every(o => o.sc > 0);
+    let list = all;
+    let nearMode = false;
+    if (!list.length) {
+        // مفيش تطابق (ولا حتى بغلطة): نجيب أقرب الأسماء شبهًا بكلامك
+        const simTok = (t, ws) => {
+            let best = 0;
+            for (const w of ws) {
+                let cp = 0;
+                while (cp < t.length && cp < w.length && t[cp] === w[cp]) cp++;   // الحروف المتطابقة من أول الكلمة
+                const full = 1 - s3Dist(t, w) / Math.max(t.length, w.length) + cp * 0.03;
+                const pre = w.length > t.length ? (1 - s3Dist(t, w.slice(0, t.length)) / t.length) * 0.95 : 0;
+                best = Math.max(best, Math.min(1, full), pre);
+            }
+            return Math.max(0, best);
+        };
+        const near = (arr, kind) => arr.map((x, i) => {
+            const ws = wordsOf(x);
+            let tot = 0;
+            for (const a of alts) { let b = 0; for (const t of a) b = Math.max(b, simTok(t, ws)); tot += b; }
+            return { kind, x, i, sim: tot / alts.length };
+        });
+        list = near(data.brands, 'brand').concat(near(data.parts, 'part'))
+            .filter(o => o.sim >= 0.2)
+            .sort((p, q) => q.sim - p.sim)
+            .slice(0, 3);
+        nearMode = list.length > 0;
+    }
+    const res = list.map(o => [o.kind, o.x]);
+    const fuzzyOnly = !nearMode && list.length > 0 && list.every(o => o.sc > 0);
     window.__s3Res = res;
     const label = x => (typeof bilingualLabelHtml === 'function') ? bilingualLabelHtml(x) : escapeHtmlValue(x);
     box.hidden = false;
-    const note = fuzzyOnly ? '<div class="s3-sn" style="padding:8px 14px 2px;font-size:.72rem;text-align:start">نتائج قريبة من كلامك…</div>' : '';
+    const noteTxt = nearMode ? 'مفيش تطابق تام، دي أقرب النتائج لكلامك:' : (fuzzyOnly ? 'نتائج قريبة من كلامك…' : '');
+    const note = noteTxt ? '<div class="s3-sn" style="padding:8px 14px 2px;font-size:.72rem;text-align:start">' + noteTxt + '</div>' : '';
     box.innerHTML = res.length
         ? note + res.map((r, i) => `<button type="button" onclick="s3PickSearch(${i})"><span class="s3-sb">${r[0] === 'brand' ? 'ماركة' : 'قطعة'}</span><span class="s3-st" dir="auto">${label(r[1])}</span></button>`).join('')
         : '<div class="s3-sn">لا توجد نتائج مطابقة. جرّب اسم الماركة أو القطعة.</div>';
