@@ -25,6 +25,7 @@ function renderLoginScreen() {
                     </label>
                     <button type="submit" class="btn btn-primary w-40 mx-auto">دخول</button>
                     <button type="button" onclick="loginAsVisitor()" class="btn btn-ghost btn-sm text-primary mx-auto mt-1">الدخول كزائر</button>
+                <button type="button" onclick="renderSignupScreen()" class="btn btn-outline btn-primary w-40 mx-auto mt-2">إنشاء حساب جديد</button>
                 </form>
               <div class="auth-foot" onclick="renderSignupScreen()">ليس لديك حساب؟ إنشاء حساب</div>
             </div>
