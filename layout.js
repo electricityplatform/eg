@@ -748,3 +748,310 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         });
     });
 })();
+// ================= طلبات الشراء: معلق ← تأكيد التاجر ← إشعار للمشتري =================
+(function () {
+    const esc = x => escapeHtmlValue(String(x == null ? '' : x));
+    const ar = x => String(x || '').split(/\s+[-–—]\s+/)[0].trim();
+    const fmt = v => (v === undefined || v === null) ? '—' : Number(v).toLocaleString('en-US');
+    const parse = d => { if (typeof d === 'string') { try { return JSON.parse(d); } catch (e) { return null; } } return d; };
+    window.__s3Buy = [];
+    window.__s3Badge = { seller: 0, buyer: 0 };
+    let tab = 'out';
+    let badgeInit = false;
+
+    const st = document.createElement('style');
+    st.textContent = `
+.s3-buy{flex:none;font:800 .72rem Cairo,sans-serif;padding:7px 13px;border-radius:12px;border:0;background:var(--s3-g);color:#0B0B0B;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
+.s3-buy:active{transform:scale(.95)}.s3-buy[disabled]{opacity:.7;cursor:default}
+.s3-buy.alt{background:var(--s3-soft);color:var(--s3-t);border:1px solid var(--s3-line)}
+.s3-buy.no{background:var(--s3-redbg);color:var(--s3-red)}
+.s3-bell{position:absolute;right:0;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:12px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);display:grid;place-items:center;cursor:pointer}
+.s3-bell b{position:absolute;top:-6px;left:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#D93025;color:#fff;font-size:.65rem;display:grid;place-items:center}
+.s3-bell b[hidden]{display:none}
+.s3-tabs{display:flex;gap:8px;margin-bottom:12px}
+.s3-tab{flex:1;padding:10px 6px;border-radius:14px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);font:800 .85rem Cairo,sans-serif;cursor:pointer;position:relative}
+.s3-tab.on{background:var(--s3-g);color:#0B0B0B;border-color:transparent}
+.s3-tab i{position:absolute;top:-5px;left:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#D93025;color:#fff;font-size:.62rem;font-style:normal;display:grid;place-items:center}
+.s3-req{margin-bottom:10px}
+.s3-req.new{border-color:var(--s3-g);box-shadow:0 0 0 1px var(--s3-g)}
+.s3-req-t{font-size:.88rem;line-height:1.8;color:var(--s3-ink)}
+.s3-req-d{font-size:.76rem;color:var(--s3-sub);margin-top:2px;line-height:1.7}
+.s3-req-m{font-size:.7rem;color:var(--s3-sub);margin-top:6px}
+.s3-req-a{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.s3-ok{margin-top:8px;padding:9px 12px;border-radius:14px;background:var(--s3-soft);color:var(--s3-t);font-weight:800;font-size:.84rem}
+.s3-bad{margin-top:8px;padding:9px 12px;border-radius:14px;background:var(--s3-redbg);color:var(--s3-red);font-weight:800;font-size:.84rem}
+.s3-wait{margin-top:8px;padding:9px 12px;border-radius:14px;background:var(--s3-card);border:1px dashed var(--s3-line);color:var(--s3-sub);font-weight:800;font-size:.84rem}
+.s3-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:100;background:#0B0B0B;color:#C8F000;padding:10px 18px;border-radius:16px;font-weight:800;font-size:.85rem;box-shadow:0 12px 30px -10px rgba(0,0,0,.6);max-width:88vw;text-align:center}`;
+    document.head.appendChild(st);
+
+    function toast(msg) {
+        const t = document.createElement('div');
+        t.className = 's3-toast'; t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(function () { t.remove(); }, 4000);
+    }
+
+    // ---------- كارت التاجر في شاشة الشراء + زرار "اشتري" جنب كل سعر ----------
+    function rowsOf(prices) {
+        const types = [], map = {};
+        let hasW = false;
+        (prices || []).forEach(function (p) {
+            const m = String(p.label).match(/^\s*سعر\s*(.*?)\s*"(جملة|قطاعى)"\s*$/);
+            const type = m ? m[1].trim() : String(p.label);
+            const kind = m ? m[2] : 'سعر';
+            if (kind === 'جملة') hasW = true;
+            if (!(type in map)) { map[type] = {}; types.push(type); }
+            map[type][kind] = p.value;
+        });
+        return { types: types, map: map, hasW: hasW };
+    }
+
+    function sellerCard(seller, groupBased) {
+        const mine = !!currentUserId && String(seller.seller_id) === String(currentUserId);
+        const items = (seller.items || []).map(function (it) {
+            const R = rowsOf(it.prices);
+            const cols = (R.hasW ? '1.5fr 1fr 1fr' : '1.5fr 1fr') + ' auto';
+            const cell = function (v, span) { return '<div class="v" ' + (span ? 'style="grid-column:span 2"' : '') + ' dir="ltr">' + esc(fmt(v)) + '</div>'; };
+            const rows = R.types.map(function (type) {
+                const r = R.map[type];
+                let cells, info;
+                if (r['سعر'] !== undefined) {
+                    cells = cell(r['سعر'], R.hasW);
+                    info = fmt(r['سعر']);
+                } else {
+                    cells = (R.hasW ? cell(r['جملة']) : '') + cell(r['قطاعى']);
+                    const a = [];
+                    if (R.hasW && r['جملة'] !== undefined) a.push('جملة ' + fmt(r['جملة']));
+                    if (r['قطاعى'] !== undefined) a.push('قطاعى ' + fmt(r['قطاعى']));
+                    info = a.join(' / ');
+                }
+                let btn = '<div></div>';
+                if (!mine) {
+                    const idx = window.__s3Buy.push({
+                        seller_id: seller.seller_id,
+                        seller_name: seller.seller_name,
+                        type: [groupBased && it.key ? it.key : '', type].filter(Boolean).join(' - '),
+                        info: info
+                    }) - 1;
+                    btn = '<button type="button" class="s3-buy" onclick="s3Buy(' + idx + ',this)">اشتري</button>';
+                }
+                return '<div class="s3-pr" style="grid-template-columns:' + cols + '">'
+                    + '<div class="n" dir="auto">' + esc(type || 'السعر') + '</div>' + cells + btn + '</div>';
+            }).join('');
+            const head = '<div class="s3-ph" style="grid-template-columns:' + cols + '"><div>النوع</div>'
+                + (R.hasW ? '<div class="c">جملة</div>' : '') + '<div class="c">قطاعى</div><div></div></div>';
+            return '<div class="s3-item">'
+                + (groupBased && it.key ? '<div class="s3-chips">' + mprChipHtml(it.key) + '</div>' : '')
+                + head + rows + '</div>';
+        }).join('');
+        return '<div class="s3-seller"><div class="s3-seller-h">'
+            + '<i><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M5 10v10h14V10M4 10l1-6h14l1 6"></path></svg></i>'
+            + '<b dir="auto">' + esc(seller.seller_name) + '</b></div>' + items + '</div>';
+    }
+
+    // dashboard.js بيتحمّل بعد layout.js، فنبدّل الدالة بعد تحميل الصفحة كلها
+    window.addEventListener('load', function () { window.mprSellerCardHtml = sellerCard; });
+
+    // ---------- المشتري يدوس "اشتري" ----------
+    window.s3Buy = async function (i, btn) {
+        const it = window.__s3Buy[i];
+        if (!it) return;
+        if (!currentUserId) { alert('سجّل دخولك أولاً'); return; }
+        const msg = 'تأكيد طلب الشراء من ' + it.seller_name + '؟\n\n'
+            + 'القطعة: ' + ar(selectedPart) + '\nالموديل: ' + selectedModel
+            + (it.type ? '\nالنوع: ' + it.type : '') + (it.info ? '\nالسعر: ' + it.info : '')
+            + '\n\nالطلب هيفضل معلق لحد ما التاجر يأكده.';
+        if (!confirm(msg)) return;
+        btn.disabled = true;
+        try {
+            const r = await supabaseClient.rpc('create_purchase_request', {
+                p_buyer_id: currentUserId,
+                p_seller_id: it.seller_id,
+                p_brand: selectedBrand || '',
+                p_model_name: selectedModel || '',
+                p_part: selectedPart || '',
+                p_price_type: it.type || '',
+                p_price_info: it.info || ''
+            });
+            if (r.error) throw r.error;
+            const d = parse(r.data);
+            if (d && d.success === false) { alert(d.message || 'تعذر إرسال الطلب'); btn.disabled = false; return; }
+            btn.textContent = 'الطلب معلق ⏳';
+            btn.className = 's3-buy alt';
+            toast(d && d.duplicate ? 'طلبك معلق بالفعل في انتظار تأكيد التاجر' : 'تم إرسال طلبك، في انتظار تأكيد التاجر');
+        } catch (e) {
+            console.error(e);
+            alert('تعذر إرسال الطلب: ' + (e && e.message ? e.message : e));
+            btn.disabled = false;
+        }
+    };
+
+    // ---------- جرس الإشعارات في الهيدر ----------
+    function setBadge() {
+        const b = document.querySelector('.s3-bell b');
+        if (!b) return;
+        const n = (window.__s3Badge.seller || 0) + (window.__s3Badge.buyer || 0);
+        b.textContent = n > 99 ? '99+' : String(n);
+        b.hidden = !n;
+    }
+
+    function ensureBell() {
+        const nav = document.querySelector('#appContainer .app-topbar .navbar');
+        if (!nav || !currentUserId || nav.querySelector('.s3-bell')) return;
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 's3-bell';
+        b.setAttribute('aria-label', 'الطلبات');
+        b.onclick = function () { window.s3OpenOrders(); };
+        b.innerHTML = uiIcon('bell', 'w-5 h-5') + '<b hidden></b>';
+        nav.appendChild(b);
+        setBadge();
+    }
+    const host = document.getElementById('appContainer');
+    if (host) new MutationObserver(ensureBell).observe(host, { childList: true });
+
+    async function refreshBadge() {
+        if (!currentUserId || document.hidden) return;
+        try {
+            const r = await supabaseClient.rpc('get_orders_badge', { p_user_id: currentUserId });
+            if (r.error) return;
+            const d = parse(r.data) || {};
+            const nb = { seller: Number(d.seller) || 0, buyer: Number(d.buyer) || 0 };
+            if (badgeInit) {
+                if (nb.seller > window.__s3Badge.seller) toast('وصلك طلب شراء جديد 🔔');
+                else if (nb.buyer > window.__s3Badge.buyer) toast('فيه تحديث على طلبك 🔔');
+            }
+            window.__s3Badge = nb; badgeInit = true;
+            setBadge();
+        } catch (e) {}
+    }
+    window.s3RefreshBadge = refreshBadge;
+    setInterval(refreshBadge, 20000);
+    setTimeout(refreshBadge, 2500);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshBadge(); });
+
+    // ---------- شاشة الطلبات ----------
+    function waLink(n, text) {
+        let d = String(n || '').replace(/\D/g, '');
+        if (d.indexOf('00') === 0) d = d.slice(2);
+        else if (d.charAt(0) === '0') d = '20' + d.slice(1);
+        return d ? 'https://wa.me/' + d + '?text=' + encodeURIComponent(text) : '';
+    }
+    function when(t) {
+        try { return t ? new Date(t).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : ''; } catch (e) { return ''; }
+    }
+    function statusChip(s) {
+        if (s === 'confirmed') return '<span class="s3-count">مؤكد ✓</span>';
+        if (s === 'rejected') return '<span class="s3-chip">مرفوض</span>';
+        return '<span class="s3-chip">معلق ⏳</span>';
+    }
+    function details(r) {
+        const a = [];
+        if (r.price_type) a.push(esc(r.price_type));
+        if (r.price_info) a.push('السعر: ' + esc(r.price_info));
+        return a.length ? '<div class="s3-req-d" dir="auto">' + a.join(' • ') + '</div>' : '';
+    }
+    function contactBtns(phone, wa, text) {
+        const w = waLink(wa || phone, text);
+        return (phone ? '<a class="s3-buy" href="tel:' + esc(phone) + '">اتصال</a>' : '')
+            + (w ? '<a class="s3-buy alt" href="' + esc(w) + '" target="_blank" rel="noopener">واتساب</a>' : '');
+    }
+
+    // طلب وارد للتاجر
+    function inCard(r) {
+        const what = ar(r.part) + ' لموديل ' + r.model_name;
+        let foot = '';
+        if (r.status === 'pending') {
+            foot = '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3Respond(' + r.id + ',\'confirm\',this)">تأكيد الطلب</button>'
+                + '<button type="button" class="s3-buy no" onclick="s3Respond(' + r.id + ',\'reject\',this)">رفض</button></div>';
+        } else if (r.status === 'confirmed') {
+            foot = '<div class="s3-ok">أكدت الطلب، المشتري اتبلغ إنه في الطريق</div>'
+                + '<div class="s3-req-a">' + contactBtns(r.buyer_phone, r.buyer_whatsapp, 'أهلاً ' + (r.buyer_name || '') + '، بخصوص طلبك: ' + what) + '</div>';
+        } else {
+            foot = '<div class="s3-bad">رفضت هذا الطلب</div>';
+        }
+        return '<div class="s3-sec s3-req' + (!r.seller_seen ? ' new' : '') + '">'
+            + '<div class="s3-sec-h"><b dir="auto">' + esc(r.buyer_name || 'مشتري') + '</b>' + statusChip(r.status) + '</div>'
+            + '<div class="s3-req-t" dir="auto">' + esc(r.buyer_name || 'مشتري') + ' طلب منك ' + esc(what) + '</div>'
+            + details(r) + '<div class="s3-req-m">' + esc(when(r.created_at)) + '</div>' + foot + '</div>';
+    }
+
+    // طلب المشتري
+    function outCard(r) {
+        const what = ar(r.part) + ' لموديل ' + r.model_name;
+        let foot = '';
+        if (r.status === 'pending') {
+            foot = '<div class="s3-wait">طلبك معلق في انتظار تأكيد التاجر ⏳</div>';
+        } else if (r.status === 'confirmed') {
+            foot = '<div class="s3-ok">تم تأكيد طلبك، هو الآن في الطريق 🚚</div>'
+                + '<div class="s3-req-a">' + contactBtns(r.seller_phone, r.seller_whatsapp, 'أهلاً، بخصوص طلبي: ' + what) + '</div>';
+        } else {
+            foot = '<div class="s3-bad">عذراً، التاجر لم يتمكن من تنفيذ هذا الطلب</div>';
+        }
+        return '<div class="s3-sec s3-req' + (!r.buyer_seen ? ' new' : '') + '">'
+            + '<div class="s3-sec-h"><b dir="auto">' + esc(r.seller_name || 'تاجر') + '</b>' + statusChip(r.status) + '</div>'
+            + '<div class="s3-req-t" dir="auto">' + esc(what) + '</div>'
+            + details(r) + '<div class="s3-req-m">' + esc(when(r.created_at)) + '</div>' + foot + '</div>';
+    }
+
+    async function renderOrders() {
+        if (!currentUserId) { if (typeof renderLoginScreen === 'function') renderLoginScreen(); return; }
+        const tabBtn = function (key, label, n) {
+            return '<button type="button" class="s3-tab' + (tab === key ? ' on' : '') + '" onclick="s3OpenOrders(\'' + key + '\')">' + label
+                + (n ? '<i>' + n + '</i>' : '') + '</button>';
+        };
+        document.getElementById('appContainer').innerHTML = getHeaderTemplate()
+            + s3BarHtml('renderMainDashboard()', 'الطلبات')
+            + '<div class="s3-scroll"><div class="s3-tabs">'
+            + tabBtn('out', 'طلباتي', window.__s3Badge.buyer) + tabBtn('in', 'طلبات واردة', window.__s3Badge.seller)
+            + '</div><div id="s3OrdersBody"><div class="s3-empty">جاري التحميل...</div></div></div>';
+
+        const role = tab === 'in' ? 'seller' : 'buyer';
+        let list = [], err = '';
+        try {
+            const r = await supabaseClient.rpc(tab === 'in' ? 'get_my_purchase_requests' : 'get_my_orders', { p_user_id: currentUserId });
+            if (r.error) throw r.error;
+            const d = parse(r.data);
+            list = Array.isArray(d) ? d : [];
+        } catch (e) { err = e && e.message ? e.message : String(e); }
+
+        const box = document.getElementById('s3OrdersBody');
+        if (!box || tab !== (role === 'seller' ? 'in' : 'out')) return;
+        if (err) { box.innerHTML = '<div class="s3-errt">تعذر تحميل الطلبات: ' + esc(err) + '</div>'; return; }
+        box.innerHTML = list.length
+            ? list.map(tab === 'in' ? inCard : outCard).join('')
+            : '<div class="s3-empty">' + (tab === 'in' ? 'لا توجد طلبات واردة حتى الآن' : 'لم تطلب أي قطعة حتى الآن') + '</div>';
+
+        // الإشعارات اتشافت: نصفّر العدّاد
+        try { await supabaseClient.rpc('mark_orders_seen', { p_user_id: currentUserId, p_role: role }); } catch (e) {}
+        window.__s3Badge[role === 'seller' ? 'seller' : 'buyer'] = 0;
+        setBadge();
+        const cur = document.querySelector('.s3-tab.on i');
+        if (cur) cur.remove();
+    }
+
+    window.s3OpenOrders = function (which) {
+        if (which) tab = which;
+        else if ((window.__s3Badge.seller || 0) > 0) tab = 'in';
+        else if ((window.__s3Badge.buyer || 0) > 0) tab = 'out';
+        renderOrders();
+    };
+
+    // التاجر يأكد أو يرفض
+    window.s3Respond = async function (id, action, btn) {
+        if (action === 'reject' && !confirm('تأكيد رفض الطلب؟')) return;
+        if (action === 'confirm' && !confirm('تأكيد الطلب؟ المشتري هيتبلغ إن الطلب في الطريق.')) return;
+        if (btn) btn.disabled = true;
+        try {
+            const r = await supabaseClient.rpc('respond_to_purchase_request', { p_user_id: currentUserId, p_id: id, p_action: action });
+            if (r.error) throw r.error;
+            const d = parse(r.data);
+            if (d && d.success === false) { alert(d.message || 'تعذر تنفيذ الإجراء'); }
+            else toast(action === 'confirm' ? 'تم تأكيد الطلب وإبلاغ المشتري ✓' : 'تم رفض الطلب');
+        } catch (e) {
+            console.error(e);
+            alert('حدث خطأ: ' + (e && e.message ? e.message : e));
+        }
+        tab = 'in';
+        renderOrders();
+    };
+})();
