@@ -1415,18 +1415,19 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
             + '<div class="nk-row nk-ctl"><div class="nk-step"><button type="button" onclick="nkQty(' + it.id + ',-1)">−</button><span id="nk-q-' + it.id + '">' + it.qty + '</span><button type="button" onclick="nkQty(' + it.id + ',1)">+</button></div>'
             + '<input class="nk-in" maxlength="300" placeholder="ملاحظة" value="' + esc(it.note || '') + '" onchange="nkNote(' + it.id + ',this.value)"></div></div>';
     }
-    async function renderCart(my) {
-        const d = await rpc('get_my_shortage_items', { p_user_id: currentUserId });
-        basket = Array.isArray(d) ? d : [];
-        const body = document.getElementById('nkBody');
-        if (!body || tab !== my) return;
-        if (!basket.length) {
-            body.innerHTML = '<div class="s3-empty">سلة النواقص فاضية.<br>افتح أي قطعة من «شراء قطع الغيار» واضغط «أضف للنواقص».</div>';
-            return;
-        }
-        body.innerHTML = basket.map(itemCard).join('')
-            + '<button type="button" class="nk-btn block" onclick="nkChoose()">اطلب النواقص من تاجر (' + basket.length + ' صنف)</button>';
+  async function renderCart(my) {
+    const d = await rpc('get_my_shortage_items', { p_user_id: currentUserId });
+    basket = sortItems(Array.isArray(d) ? d : []);
+    const body = document.getElementById('nkBody');
+    if (!body || tab !== my) return;
+    if (!basket.length) {
+        body.innerHTML = '<div class="s3-empty">سلة النواقص فاضية.<br>افتح أي قطعة من «شراء قطع الغيار» واضغط «أضف للنواقص».</div>';
+        return;
     }
+    body.innerHTML = basket.map(itemCard).join('')
+        + '<button type="button" class="nk-btn alt block" onclick="nkCopyMine()">📋 نسخ سلة النواقص</button>'
+        + '<button type="button" class="nk-btn block" onclick="nkChoose()">اطلب النواقص من تاجر (' + basket.length + ' صنف)</button>';
+}
     async function saveItem(it) {
         try { await rpc('update_shortage_item', { p_user_id: currentUserId, p_id: it.id, p_qty: it.qty, p_note: it.note || null }); }
         catch (e) { console.error(e); alert('تعذر حفظ التعديل'); }
