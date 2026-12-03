@@ -1599,3 +1599,30 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         body.innerHTML = list.length ? list.map(o => orderCard(o, 'admin')).join('') : '<div class="s3-empty">لا توجد طلبات نواقص بين التجار بعد</div>';
     }
 })();
+// ================= مربع التجار: سكرول داخلي بدل ما الكروت تاخد الشاشة كلها =================
+(function () {
+    const st = document.createElement('style');
+    st.textContent = '.s3-sellers-box{max-height:min(62vh,460px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;'
+        + 'padding:8px;margin-bottom:12px;border:1px solid var(--s3-line);border-radius:20px;background:var(--s3-card)}'
+        + '.s3-sellers-box>*:last-child{margin-bottom:0}';
+    document.head.appendChild(st);
+
+    const SEL = '.s3-seller, .nk-seller';
+    let queued = false;
+    function wrap() {
+        queued = false;
+        document.querySelectorAll('#appContainer ' + SEL.split(',').join(', #appContainer ')).forEach(function (s) {
+            if (s.closest('.s3-sellers-box') || s.closest('details')) return;
+            const box = document.createElement('div');
+            box.className = 's3-sellers-box';
+            s.parentNode.insertBefore(box, s);
+            let n = s;
+            while (n && n.matches && n.matches(SEL)) { const nx = n.nextElementSibling; box.appendChild(n); n = nx; }
+        });
+    }
+    const host = document.getElementById('appContainer');
+    if (host) new MutationObserver(function () {
+        if (!queued) { queued = true; requestAnimationFrame(wrap); }
+    }).observe(host, { childList: true, subtree: true });
+    wrap();
+})();
