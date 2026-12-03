@@ -546,30 +546,39 @@ function filterSideMenu(q) {
     const origInput = s3SearchInput;
     const origPick = s3PickSearch;
 
+    function note(box, txt) {
+        box.hidden = false;
+        box.insertAdjacentHTML('beforeend', '<div class="s3-sn" style="padding:6px 14px;font-size:.7rem;text-align:start">' + txt + '</div>');
+    }
+
     async function addModels(q) {
         const clean = String(q || '').replace(/[%_\\]/g, '').trim();
         if (clean.length < 2) return;
-        let data;
+        let data, err;
         try {
             const r = await supabaseClient.rpc('search_models', { p_q: clean });
+            err = r && r.error;
             data = r && r.data;
             if (typeof data === 'string') data = JSON.parse(data);
-        } catch (e) { console.error('Model search error:', e); return; }
-        if (!Array.isArray(data) || !data.length) return;
+        } catch (e) { err = e; }
 
-        // نتأكد إن المستخدم لسه ما غيّرش الكلام
         const cur = document.querySelector('#appContainer .app-search-bar input');
         if (!cur || s3Norm(cur.value) !== s3Norm(q)) return;
         const box = document.getElementById('s3SearchResults');
         if (!box) return;
 
-        // لو كانت رسالة "لا توجد نتائج" ظاهرة نشيلها
+        if (err) { note(box, 'خطأ في بحث الموديلات: ' + escapeHtmlValue(String(err.message || err))); return; }
+        if (!Array.isArray(data) || !data.length) {
+            if (box.querySelector('button')) return;      // فيه نتايج تانية، مفيش داعي لرسالة
+            return;
+        }
+
         if (!box.querySelector('button')) box.innerHTML = '';
         box.hidden = false;
 
         const res = window.__s3Res = window.__s3Res || [];
         let html = '';
-        data.forEach(function (m) {
+        data.slice(0, 8).forEach(function (m) {
             const idx = res.length;
             res.push(['model', m]);
             const code = m.model_code ? ' (' + escapeHtmlValue(m.model_code) + ')' : '';
