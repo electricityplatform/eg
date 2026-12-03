@@ -541,66 +541,159 @@ function filterSideMenu(q) {
     if (host) new MutationObserver(schedule).observe(host, { childList: true });
     schedule();
 })();
-// ================= البحث في الموديلات (إضافة فوق البحث الحالي) =================
+// ================= البحث الذكي: قطعة + ماركة + موديل (كتابة وصوت) =================
 (function () {
     const origInput = s3SearchInput;
     const origPick = s3PickSearch;
 
-    function note(box, txt) {
-        box.hidden = false;
-        box.insertAdjacentHTML('beforeend', '<div class="s3-sn" style="padding:6px 14px;font-size:.7rem;text-align:start">' + txt + '</div>');
+    // أسماء الحروف والأرقام زي ما بتتقال بالصوت
+    const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f','جي':'g','اتش':'h','جاي':'j','كي':'k','ام':'m','ان':'n','كيو':'q','ار':'r','اس':'s','تي':'t','يو':'u','في':'v','اكس':'x','واي':'y','زد':'z' };
+    const WORDS = { 'صفر':'0','واحد':'1','اتنين':'2','اثنين':'2','تلاته':'3','ثلاثه':'3','اربعه':'4','خمسه':'5','سته':'6','سبعه':'7','تمانيه':'8','ثمانيه':'8','تسعه':'9','عشره':'10','عشرين':'20','تلاتين':'30','ثلاثين':'30','اربعين':'40','خمسين':'50','ستين':'60','سبعين':'70','تمانين':'80','ثمانين':'80','تسعين':'90','ميه':'100','مئه':'100',
+        'جالكسي':'galaxy','جالاكسي':'galaxy','جلاكسي':'galaxy','ايفون':'iphone','نوت':'note','برو':'pro','ماكس':'max','بلس':'plus','الترا':'ultra','لايت':'lite','بوكو':'poco','سبارك':'spark','ميت':'mate','نوفا':'nova','هوت':'hot','سمارت':'smart','كاميون':'camon','فانتوم':'phantom' };
+
+    const cmp = t => s3Norm(t).replace(/[^\p{L}\p{N}]/gu, '');
+    const wordsOf = s => s3Norm(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const esc = x => escapeHtmlValue(String(x == null ? '' : x));
+
+    // الكلمة تطابق اسم ماركة/قطعة؟ (كلمة كاملة، أو بداية كلمة، أو غلطة واحدة في الكلمات الطويلة)
+    function tokHit(t, ws) {
+        for (const w of ws) {
+            if (w === t) return true;
+            if (t.length >= 4 && w.startsWith(t)) return true;
+            if (t.length >= 5 && s3Dist(t, w) <= 1) return true;
+        }
+        return false;
     }
 
-    async function addModels(q) {
-        const clean = String(q || '').replace(/[%_\\]/g, '').trim();
-        if (clean.length < 2) return;
-        let data, err;
-        try {
-            const r = await supabaseClient.rpc('search_models', { p_q: clean });
-            err = r && r.error;
-            data = r && r.data;
-            if (typeof data === 'string') data = JSON.parse(data);
-        } catch (e) { err = e; }
-
-        const cur = document.querySelector('#appContainer .app-search-bar input');
-        if (!cur || s3Norm(cur.value) !== s3Norm(q)) return;
-        const box = document.getElementById('s3SearchResults');
-        if (!box) return;
-
-        if (err) { note(box, 'خطأ في بحث الموديلات: ' + escapeHtmlValue(String(err.message || err))); return; }
-        if (!Array.isArray(data) || !data.length) {
-            if (box.querySelector('button')) return;      // فيه نتايج تانية، مفيش داعي لرسالة
-            return;
+    async function loadModels() {
+        if (window.__s3Models) return window.__s3Models;
+        if (!window.__s3ModelsP) {
+            window.__s3ModelsP = (async function () {
+                const r = await supabaseClient.rpc('get_all_models');
+                if (r.error) throw r.error;
+                let d = r.data;
+                if (typeof d === 'string') d = JSON.parse(d);
+                window.__s3Models = (Array.isArray(d) ? d : []).map(function (a) {
+                    return { brand: String(a[0] || ''), name: a[1] || '', code: a[2] || '', batt: a[3] || '',
+                             keys: [cmp(a[1]), cmp(a[2]), cmp(a[3])] };
+                });
+                return window.__s3Models;
+            })().catch(function (e) { window.__s3ModelsP = null; throw e; });
         }
+        return window.__s3ModelsP;
+    }
 
-        if (!box.querySelector('button')) box.innerHTML = '';
+    function matchModels(models, q, brands) {
+        function run(list) {
+            const ex = [];
+            for (const m of list) {
+                let s = Infinity;
+                for (const k of m.keys) {
+                    if (!k) continue;
+                    const i = k.indexOf(q);
+                    if (i >= 0) s = Math.min(s, (k.length - q.length) * 0.01 + i * 0.001);
+                }
+                if (s !== Infinity) ex.push([s, m]);
+            }
+            if (ex.length || q.length < 4) return ex;
+            // مفيش تطابق تام: نسمح بغلطة (أو اتنين في الكلمات الطويلة)
+            const th = q.length >= 7 ? 2 : 1;
+            const fz = [];
+            for (const m of list) {
+                let best = Infinity;
+                for (const k of m.keys) {
+                    if (!k) continue;
+                    const last = Math.max(0, k.length - q.length);
+                    for (let i = 0; i <= last; i++) {
+                        const d = s3Dist(q, k.substr(i, q.length));
+                        if (d < best) best = d;
+                    }
+                }
+                if (best <= th) fz.push([1 + best, m]);
+            }
+            return fz;
+        }
+        let out = brands.size ? run(models.filter(m => brands.has(m.brand))) : run(models);
+        if (!out.length && brands.size) out = run(models);
+        return out.sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    }
+
+    function showItems(box, items, replace) {
+        if (replace || !box.querySelector('button')) box.innerHTML = '';
         box.hidden = false;
-
-        const res = window.__s3Res = window.__s3Res || [];
+        const res = window.__s3Res = replace ? [] : (window.__s3Res || []);
         let html = '';
-        data.slice(0, 8).forEach(function (m) {
+        items.forEach(function (it) {
             const idx = res.length;
-            res.push(['model', m]);
-            const code = (m.model_code ? ' (' + escapeHtmlValue(m.model_code) + ')' : '') + (m.battery_code ? ' 🔋 ' + escapeHtmlValue(m.battery_code) : '');
+            res.push(['model', it]);
+            const bEn = it.brand.split('-').pop().trim();
+            const lead = it.part ? esc(it.part.split('-')[0].trim()) + ' • ' : '';
+            const code = it.code ? ' (' + esc(it.code) + ')' : '';
+            const batt = it.batt ? ' 🔋 ' + esc(it.batt) : '';
             html += '<button type="button" onclick="s3PickSearch(' + idx + ')">'
-                + '<span class="s3-sb">موديل</span>'
-                + '<span class="s3-st" dir="auto">' + escapeHtmlValue(m.brand) + ' ' + escapeHtmlValue(m.model_name) + code + '</span>'
-                + '</button>';
+                + '<span class="s3-sb">' + (it.part ? 'قطعة' : 'موديل') + '</span>'
+                + '<span class="s3-st" dir="auto">' + lead + esc(bEn) + ' ' + esc(it.name) + code + batt + '</span></button>';
         });
         box.insertAdjacentHTML('beforeend', html);
     }
 
     window.s3SearchInput = async function (q) {
-        await origInput(q);
-        await addModels(q);
+        const nq = s3Norm(q);
+        if (!nq) return origInput(q);
+        const stale = function () {
+            const c = document.querySelector('#appContainer .app-search-bar input');
+            return !c || s3Norm(c.value) !== nq;
+        };
+
+        let base;
+        try { base = await s3LoadSearchData(); } catch (e) { return origInput(q); }
+
+        // نفصل الجملة: ماركة / قطعة / الباقي = الموديل
+        const toks = nq.replace(/(\d)(\D)/g, '$1 $2').replace(/(\D)(\d)/g, '$1 $2').split(' ').filter(Boolean);
+        const brandHits = new Set(), partHits = [], rest = [];
+        for (const t of toks) {
+            if (t.length >= 3) {
+                const bs = base.brands.filter(b => tokHit(t, wordsOf(b)));
+                if (bs.length) { bs.forEach(b => brandHits.add(b)); continue; }
+                const ps = base.parts.filter(p => tokHit(t, wordsOf(p)));
+                if (ps.length) { ps.forEach(p => partHits.push(p)); continue; }
+            }
+            rest.push(t);
+        }
+        const mq = rest.map(t => LET[t] || WORDS[t] || t).join('').replace(/[^\p{L}\p{N}]/gu, '');
+        if (mq.length < 2) return origInput(q);          // ماركة أو قطعة بس: البحث العادي
+
+        let models;
+        try { models = await loadModels(); }
+        catch (e) { console.error('Models load error:', e); return origInput(q); }
+        if (stale()) return;
+
+        const found = matchModels(models, mq, brandHits);
+        if (!found.length) return origInput(q);          // مفيش موديل: ماركات/قطع قريبة
+
+        const box = document.getElementById('s3SearchResults');
+        if (!box) return;
+        const hasCtx = brandHits.size > 0 || partHits.length > 0;
+        if (!hasCtx) {
+            await origInput(q);                          // ماركات وقطع أولاً ثم الموديلات
+            if (stale()) return;
+            return showItems(box, found.slice(0, 6).map(m => Object.assign({ part: '' }, m)), false);
+        }
+        const part = partHits.length ? partHits.slice().sort((a, b) => wordsOf(a).length - wordsOf(b).length)[0] : '';
+        showItems(box, found.slice(0, 8).map(m => Object.assign({ part: part }, m)), true);
+    };
+
+    // فتح النتيجة: دلوقتي بيفتح موديلات الماركة. (ربطه بشاشة السعر مباشرة محتاج ملف الرحلة)
+    window.s3OpenModel = function (it) {
+        if (typeof renderModelsScreen === 'function') renderModelsScreen(it.brand);
     };
 
     window.s3PickSearch = function (i) {
         const r = (window.__s3Res || [])[i];
-        if (r && r[0] === 'model') {
-            if (typeof renderModelsScreen === 'function') renderModelsScreen(r[1].brand);
-            return;
-        }
+        if (r && r[0] === 'model') return window.s3OpenModel(r[1]);
         origPick(i);
     };
+
+    // تحميل مسبق للموديلات عشان أول بحث يبقى فوري
+    setTimeout(function () { try { loadModels().catch(function () {}); } catch (e) {} }, 3000);
 })();
