@@ -1439,7 +1439,7 @@ window.nkAdd = async function (el) {
     async function render() {
         if (!currentUserId) { if (typeof renderLoginScreen === 'function') renderLoginScreen(); return; }
         const tabs = [['cart', 'السلة'], ['out', 'طلباتي'], ['in', 'واردة']];
-        if (isAdmin()) tabs.push(['ab', 'سلات التجار'], ['ao', 'كل الطلبات']);
+                if (isAdmin()) tabs.push(['ab', 'سلات التجار'], ['ac', 'سجل النسخ'], ['ao', 'كل الطلبات']);
         if (!tabs.some(t => t[0] === tab)) tab = 'cart';
         const my = tab;
         document.getElementById('appContainer').innerHTML = getHeaderTemplate()
