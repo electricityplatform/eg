@@ -1656,3 +1656,98 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
     }).observe(host, { childList: true, subtree: true });
     wrap();
 })();
+// ================= الميك: اضغط وكلّم، سيب = يبحث (Push-to-talk) =================
+(function () {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let rec = null, held = false, finalTxt = '', startT = 0, sid = 0;
+
+    const st = document.createElement('style');
+    st.textContent = 'nav.bottom-nav .s3-mid{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}'
+        + 'nav.bottom-nav .s3-mid.held{transform:scale(1.18);transition:transform .12s}';
+    document.head.appendChild(st);
+
+    const getInp = () => document.querySelector('#appContainer .app-search-bar input');
+    const getMic = () => document.querySelector('nav.bottom-nav .s3-mid');
+    const setUi = on => { const m = getMic(); if (m) { m.classList.toggle('listening', on); m.classList.toggle('held', on); } };
+
+    function hint(msg) {
+        const t = document.createElement('div');
+        t.className = 's3-toast'; t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), 1800);
+    }
+
+    function show(txt) {
+        const i = getInp();
+        if (!i) return;
+        i.value = txt;
+        if (typeof s3SearchInput === 'function') s3SearchInput(txt);
+    }
+
+    function startRec(mySid) {
+        let r;
+        try { r = new SR(); } catch (e) { return; }
+        rec = r;
+        r.lang = 'ar-EG';
+        r.continuous = true;        // ما يقفلش لما تسكت ثانية وانت ضاغط
+        r.interimResults = true;
+        r.maxAlternatives = 1;
+        r.onresult = function (e) {
+            let interim = '';
+            for (let i = e.resultIndex; i < e.results.length; i++) {
+                const tr = e.results[i][0].transcript;
+                if (e.results[i].isFinal) finalTxt += tr + ' '; else interim += tr;
+            }
+            show((finalTxt + interim).trim());
+        };
+        r.onerror = function (e) {
+            if (e && (e.error === 'not-allowed' || e.error === 'service-not-allowed')) {
+                held = false;
+                alert('لازم تسمح للموقع باستخدام الميكروفون من إعدادات المتصفح.');
+            }
+        };
+        r.onend = function () {
+            if (held && mySid === sid) {            // المتصفح قفل لوحده وانت لسه ضاغط: كمّل
+                try { startRec(mySid); return; } catch (e) {}
+            }
+            if (mySid === sid) { rec = null; setUi(false); }
+        };
+        try { r.start(); } catch (e) { rec = null; }
+    }
+
+    function begin(e) {
+        const btn = e.target.closest && e.target.closest('nav.bottom-nav .s3-mid');
+        if (!btn) return;
+        e.preventDefault();
+        if (!SR) { alert('البحث الصوتي غير مدعوم في هذا المتصفح. جرّب Chrome.'); return; }
+        if (window.isSecureContext === false) { alert('البحث الصوتي يحتاج اتصال آمن (HTTPS).'); return; }
+        if (held) return;
+        held = true; startT = Date.now(); finalTxt = ''; sid++;
+        if (!getInp() && typeof renderMainDashboard === 'function') renderMainDashboard();
+        setUi(true);
+        try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) {}
+        const inp = getInp();
+        if (inp) { inp.value = ''; try { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) {} }
+        startRec(sid);
+    }
+
+    function end() {
+        if (!held) return;
+        held = false;
+        setUi(false);
+        try { if (navigator.vibrate) navigator.vibrate(8); } catch (x) {}
+        if (Date.now() - startT < 300) hint('اضغط مع الاستمرار وكلّم 🎤');
+        if (rec) { try { rec.stop(); } catch (x) {} }   // stop (مش abort) عشان آخر كلمة تتسجل
+    }
+
+    document.addEventListener('pointerdown', begin, true);
+    window.addEventListener('pointerup', end, true);
+    window.addEventListener('pointercancel', end, true);
+    window.addEventListener('blur', end);
+    document.addEventListener('contextmenu', function (e) {
+        if (e.target.closest && e.target.closest('nav.bottom-nav .s3-mid')) e.preventDefault();
+    });
+
+    // الضغطة العادية (onclick القديم) تبقى بدون أثر
+    window.s3NavMic = function () {};
+})();
