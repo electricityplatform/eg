@@ -1149,14 +1149,28 @@ const sortItems = arr => (arr || []).slice().sort((a, b) =>
     || (isScreen(b) - isScreen(a))
     || String(a.model_name || '').localeCompare(String(b.model_name || ''), 'ar', { numeric: true }));
 
+let nkBrand = null;
+function groupParts(items) {
+    const g = {};
+    items.forEach(it => { const p = ar(it.part_label || it.part); (g[p] = g[p] || []).push(it); });
+    return Object.keys(g)
+        .sort((a, b) => (isScreen({ part_label: b }) - isScreen({ part_label: a })) || a.localeCompare(b, 'ar'))
+        .map(p => [p, g[p].slice().sort((x, y) => String(x.model_name || '').localeCompare(String(y.model_name || ''), 'ar', { numeric: true }))]);
+}
 function basketText(items, owner) {
     const g = {};
     sortItems(items).forEach(it => { const b = ar(it.brand_label || it.brand); (g[b] = g[b] || []).push(it); });
-    return '🧺 ' + (owner ? 'نواقص ' + owner : 'سلة النواقص') + '\n'
-        + Object.keys(g).map(b => '\n' + b + '\n' + g[b].map(it =>
-            '- ' + ar(it.part_label || it.part) + ' ' + it.model_name
-            + (it.price_type ? ' (' + it.price_type + ')' : '') + ' × ' + it.qty
-            + (it.note ? ' — ' + it.note : '')).join('\n')).join('\n');
+    let out = '🧺 ' + (owner ? 'نواقص ' + owner : 'سلة النواقص');
+    Object.keys(g).forEach(b => {
+        out += '\n\n━━ ' + b + ' ━━\nالموديل | النوع | العداد | الجودة';
+        groupParts(g[b]).forEach(pp => {
+            out += '\n\n' + pp[0];
+            pp[1].forEach(it => {
+                out += '\n' + it.model_name + ' | ' + ar(it.part_label || it.part) + ' | ' + it.qty + ' | ' + (it.price_type || '—') + (it.note ? ' | ' + it.note : '');
+            });
+        });
+    });
+    return out;
 }
 async function copyText(text) {
     try { await navigator.clipboard.writeText(text); }
@@ -1167,7 +1181,22 @@ async function copyText(text) {
     }
     toast('تم نسخ السلة ✓');
 }
-window.nkCopyMine = () => copyText(basketText(basket));
+window.nkCopyMine = async function (brand) {
+    const list = brand ? basket.filter(x => ar(x.brand_label || x.brand) === brand) : basket;
+    if (!list.length) return;
+    await copyText(basketText(list));
+    try {
+        await rpc('log_shortage_copy', {
+            p_user_id: String(currentUserId),
+            p_owner_name: String(currentUserName || ''),
+            p_phone: String((typeof currentUserPhone !== 'undefined' && currentUserPhone) || ''),
+            p_brand: brand || '',
+            p_items: list.length,
+            p_pieces: list.reduce((s, x) => s + (Number(x.qty) || 0), 0)
+        });
+    } catch (e) { console.error('copy log error', e); }
+};
+window.nkCopyBrand = () => window.nkCopyMine(nkBrand);
 window.__nkAdminBaskets = [];
 window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyText(basketText(b.items, b.owner_name)); };
     let tab = 'cart';
