@@ -2648,3 +2648,404 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
         ov.scrollTop = 0;
     };
 })();
+// ================= لوحة إعلانات التجار في الرئيسية (نفس فكرة اللوحة اللي فوق في 3S__4_.html) =================
+// حطها في آخر layout.js. بتظهر تحت الهيدر في الشاشة الرئيسية بس (اللي فيها #partitionsContainer).
+// الإعلانات بتتجاب من get_active_ads، ولو الدالة مش موجودة أو مفيش إعلانات بتظهر كروت "مثال".
+(function () {
+    const esc = x => escapeHtmlValue(String(x == null ? '' : x));
+    const parse = d => { if (typeof d === 'string') { try { return JSON.parse(d); } catch (e) { return null; } } return d; };
+
+    const CATS = [
+        ['screen', 'الشاشات', '📱'], ['battery', 'البطاريات', '🔋'], ['board', 'البوردات', '🧩'],
+        ['cam', 'الكاميرات', '📷'], ['port', 'منافذ الشحن', '🔌'], ['back', 'الأغطية الخلفية', '🛡️']
+    ];
+    const PLACES = ['الواجهة الرئيسية', 'داخل القسم', 'الاتنين'];
+    const DURS = ['3 أيام', 'أسبوع', 'شهر'];
+    const DEMO = [
+        { demo: true, store_name: 'اسم المتجر', headline: 'شاشات أصلية بضمان', sub: 'مساحة لعرض التاجر: وصف قصير للعرض.', category: 'screen' },
+        { demo: true, store_name: 'اسم المتجر', headline: 'بطاريات بجودة عالية', sub: 'مساحة لعرض التاجر: وصف قصير للعرض.', category: 'battery' }
+    ];
+    const catIcon = c => (CATS.find(x => x[0] === c) || CATS[0])[2];
+
+    // ---------- ستايل ----------
+    const st = document.createElement('style');
+    st.textContent = `
+.s3-hero{position:relative;isolation:isolate;margin:2px 0 14px;padding:14px 0 12px;border-radius:30px;background:var(--s3-grad);color:#0B0B0B;overflow:hidden;box-shadow:0 18px 36px -22px rgba(255,212,0,.8)}
+.s3-hero:before{content:"";position:absolute;z-index:-1;width:220px;height:220px;left:-70px;bottom:-100px;border-radius:50%;background:rgba(255,255,255,.16)}
+.s3-hero-h{display:flex;align-items:center;justify-content:space-between;padding:0 14px;margin-bottom:10px}
+.s3-hero-h h3{font-size:1.02rem;font-weight:800;color:#0B0B0B}
+.s3-adl{border:0;background:#111;color:#C8F000;font:800 .74rem Cairo,sans-serif;padding:6px 14px;border-radius:14px;cursor:pointer}
+.s3-ads{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:0 14px 4px;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.s3-ads::-webkit-scrollbar{display:none}
+.s3-adc{flex:0 0 80%;scroll-snap-align:center;border-radius:24px;background:var(--s3-card);border:1px solid var(--s3-line);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 14px 28px -20px rgba(0,0,0,.5);color:var(--s3-ink)}
+.s3-adc .am{height:112px;display:grid;place-items:center;background:linear-gradient(135deg,#F6FADB,#FFF8CC);position:relative;overflow:hidden;font-size:3.2rem}
+html.dark .s3-adc .am,html.dk .s3-adc .am{background:linear-gradient(135deg,#1A1A12,#14140C)}
+.s3-adc .am img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.s3-adb{position:absolute;top:10px;right:10px;background:var(--s3-fld);color:var(--s3-t);font-size:.62rem;font-weight:800;padding:2px 9px;border-radius:20px;border:1px solid var(--s3-line);z-index:1}
+.s3-ex{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.6);color:#fff;font-style:normal;font-size:.6rem;font-weight:700;padding:2px 8px;border-radius:20px;z-index:1}
+.s3-adt{padding:12px 13px 13px}
+.s3-ast{display:flex;align-items:center;gap:8px;font-size:.72rem;font-weight:700;color:var(--s3-sub)}
+.s3-ast i{width:24px;height:24px;border-radius:8px;background:var(--s3-grad);color:#0B0B0B;display:grid;place-items:center;font-style:normal;font-size:.72rem}
+.s3-adt h4{font-size:.95rem;font-weight:800;margin:8px 0 2px;color:var(--s3-ink)}
+.s3-adt p{font-size:.74rem;color:var(--s3-sub);line-height:1.5;margin:0}
+.s3-acts{display:flex;gap:8px;margin-top:10px}
+.s3-acts button{flex:1;height:38px;border-radius:12px;border:0;background:var(--s3-grad);color:#0B0B0B;font:800 .8rem Cairo,sans-serif;cursor:pointer}
+.s3-acts .wa{flex:0 0 42px;background:#25D366}
+.s3-adn{flex:0 0 80%;scroll-snap-align:center;border-radius:24px;border:2px dashed rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px;text-align:center;min-height:230px;cursor:pointer;color:#0B0B0B}
+.s3-adn .pl{width:52px;height:52px;border-radius:18px;background:#111;color:#C8F000;display:grid;place-items:center;font-size:1.8rem}
+.s3-adn b{font-size:1rem}.s3-adn small{color:rgba(0,0,0,.75);font-size:.74rem;line-height:1.6}
+.s3-adn .go{margin-top:4px;background:#111;color:#C8F000;font-weight:800;font-size:.8rem;padding:8px 20px;border-radius:13px}
+.s3-dots{display:flex;gap:6px;justify-content:center;margin-top:10px}
+.s3-dots i{width:7px;height:7px;border-radius:9px;background:rgba(0,0,0,.3);transition:.3s}
+.s3-dots i.on{width:22px;background:#111}
+/* شاشة "أعلن هنا" */
+.s3-aov{position:fixed;inset:0;z-index:90;background:#fff;overflow-y:auto;opacity:0;pointer-events:none;transform:translateY(24px);transition:.35s}
+html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
+.s3-aov.on{opacity:1;pointer-events:auto;transform:none}
+.s3-aovh{background:var(--s3-grad);color:#0B0B0B;display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 16px;font-size:1.1rem;font-weight:800}
+.s3-aovh button{width:40px;height:40px;border-radius:14px;border:0;background:rgba(0,0,0,.14);color:#0B0B0B;font-size:1.6rem;line-height:1;cursor:pointer}
+.s3-aovh span{width:40px}
+.s3-aovc{max-width:520px;margin:auto;padding:16px 18px 60px;color:var(--s3-ink)}
+.s3-aovc h4{font-size:1.2rem;font-weight:800;margin-bottom:6px}
+.s3-fl{display:block;font-size:.78rem;font-weight:800;margin:14px 0 6px}
+.s3-fi{width:100%;height:46px;border-radius:15px;border:1.5px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);padding:0 14px;font:600 .9rem Cairo,sans-serif;outline:0}
+.s3-fi:focus{border-color:var(--s3-g)}.s3-fi.err{border-color:#E5484D}
+.s3-cs{display:flex;flex-wrap:wrap;gap:8px}
+.s3-cs button{border:1.5px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);border-radius:14px;padding:8px 14px;font:700 .8rem Cairo,sans-serif;cursor:pointer}
+.s3-cs button.on{background:var(--s3-grad);color:#0B0B0B;border-color:transparent}
+.s3-up{display:flex;align-items:center;justify-content:center;gap:8px;height:46px;margin-top:16px;border-radius:15px;border:1.5px dashed var(--s3-t);color:var(--s3-t);font-weight:800;font-size:.85rem;cursor:pointer}
+.s3-pvh{margin:22px 0 10px}
+.s3-pvc .s3-adc{flex:auto}
+.s3-sb2{width:100%;height:50px;margin-top:18px;border:0;border-radius:17px;background:var(--s3-grad);color:#0B0B0B;font:800 .95rem Cairo,sans-serif;box-shadow:0 12px 22px -10px rgba(255,212,0,.7);cursor:pointer}
+.s3-sb2[disabled]{opacity:.6}
+.s3-done{display:none;text-align:center;padding-top:50px}.s3-done.on{display:block}
+.s3-done .ck{width:72px;height:72px;border-radius:50%;background:var(--s3-grad);color:#0B0B0B;display:grid;place-items:center;font-size:2rem;margin:0 auto 14px}
+.s3-done p{color:var(--s3-sub);font-size:.85rem;margin:6px 0}
+@media (min-width:900px){.s3-adc,.s3-adn{flex-basis:46%}}`;
+    document.head.appendChild(st);
+
+    function toast(msg) {
+        const t = document.createElement('div');
+        t.className = 's3-toast'; t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(function () { t.remove(); }, 3000);
+    }
+    function waLink(n, text) {
+        let d = String(n || '').replace(/\D/g, '');
+        if (d.indexOf('00') === 0) d = d.slice(2);
+        else if (d.charAt(0) === '0') d = '20' + d.slice(1);
+        return d ? 'https://wa.me/' + d + '?text=' + encodeURIComponent(text) : '';
+    }
+
+    // ---------- جلب الإعلانات ----------
+    let cache = null, cacheT = 0;
+    async function loadAds() {
+        if (cache && Date.now() - cacheT < 60000) return cache;
+        let list = [];
+        try {
+            const r = await supabaseClient.rpc('get_active_ads', { p_placement: 'home' });
+            if (!r.error) { const d = parse(r.data); if (Array.isArray(d)) list = d; }
+        } catch (e) { console.error('Ads load error:', e); }
+        cache = list.length ? list : DEMO;
+        cacheT = Date.now();
+        return cache;
+    }
+
+    window.s3AdsReset = function () { cache = null; };   // المدير بيستعملها بعد الموافقة/الترتيب عشان الرئيسية تتحدّث
+
+    // ---------- كارت إعلان ----------
+    window.__s3Ads = [];
+    function cardHtml(ad, preview) {
+        const idx = preview ? -1 : window.__s3Ads.push(ad) - 1;
+        const name = String(ad.store_name || '');
+        const media = ad.image ? '<img src="' + esc(ad.image) + '" alt="">' : esc(catIcon(ad.category));
+        return '<div class="s3-adc"><div class="am">' + media + '<span class="s3-adb">إعلان</span>'
+            + (ad.demo ? '<i class="s3-ex">مثال</i>' : '') + '</div>'
+            + '<div class="s3-adt"><div class="s3-ast"><i>' + esc(name.trim().charAt(0) || 'م') + '</i><span dir="auto">' + esc(name || 'اسم متجرك') + '</span></div>'
+            + '<h4 dir="auto">' + esc(ad.headline || 'عنوان إعلانك') + '</h4>'
+            + '<p dir="auto">' + esc(ad.sub || 'وصف قصير يظهر هنا') + '</p>'
+            + '<div class="s3-acts"><button type="button" onclick="s3AdOrder(' + idx + ')">اطلب الآن</button>'
+            + '<button type="button" class="wa" aria-label="واتساب" onclick="s3AdOrder(' + idx + ')">💬</button></div></div></div>';
+    }
+    window.s3AdOrder = function (i) {
+        const ad = window.__s3Ads[i];
+        if (!ad || ad.demo) { toast('ده إعلان تجريبي. اضغط «أعلن هنا» لإضافة إعلانك'); return; }
+        const w = waLink(ad.whatsapp, 'أهلاً، شفت إعلانك على 3S: ' + (ad.headline || ''));
+        if (w) window.open(w, '_blank', 'noopener');
+        else toast('التاجر لم يضف رقم واتساب');
+    };
+
+    function railHtml(list) {
+        window.__s3Ads = [];
+        return list.map(a => cardHtml(a, false)).join('')
+            + '<div class="s3-adn" onclick="s3OpenAdForm()"><span class="pl">+</span><b>أعلن هنا</b>'
+            + '<small>اعرض قطعك قدام الفنيين وأصحاب المحلات</small><span class="go">ابدأ إعلانك</span></div>';
+    }
+    function fillHero(hero, list) {
+        const rail = hero.querySelector('.s3-ads'), dots = hero.querySelector('.s3-dots');
+        rail.innerHTML = railHtml(list);
+        const n = rail.children.length;
+        dots.innerHTML = Array.from({ length: n }, (_, i) => '<i' + (i === 0 ? ' class="on"' : '') + '></i>').join('');
+        rail.onscroll = function () {
+            const c = rail.children[0], step = c ? c.offsetWidth + 12 : 1;
+            const i = Math.min(n - 1, Math.round(Math.abs(rail.scrollLeft) / step));
+            Array.from(dots.children).forEach((d, k) => d.classList.toggle('on', k === i));
+        };
+    }
+
+    // ---------- تركيب اللوحة تحت الهيدر في الرئيسية ----------
+    let busy = false;
+    async function mount() {
+        const host = document.getElementById('appContainer');
+        if (!host || !host.querySelector('#partitionsContainer') || host.querySelector('.s3-hero')) return;
+        const bar = host.querySelector('.app-topbar');
+        if (!bar) return;
+        const hero = document.createElement('section');
+        hero.className = 's3-hero';
+        hero.innerHTML = '<div class="s3-hero-h"><h3>إعلانات التجار</h3><button type="button" class="s3-adl" onclick="s3OpenAdForm()">+ أعلن هنا</button></div>'
+            + '<div class="s3-ads"></div><div class="s3-dots"></div>';
+        bar.insertAdjacentElement('afterend', hero);
+        fillHero(hero, cache || DEMO);
+        if (busy) return;
+        busy = true;
+        try {
+            const list = await loadAds();
+            if (hero.isConnected) fillHero(hero, list);
+        } finally { busy = false; }
+    }
+    const appHost = document.getElementById('appContainer');
+    if (appHost) new MutationObserver(function () { requestAnimationFrame(mount); }).observe(appHost, { childList: true });
+    mount();
+
+    // ---------- شاشة "أعلن هنا" ----------
+    const F = { cat: 'screen', place: PLACES[0], dur: DURS[0], image: '' };
+
+    function chipsHtml(id, list) {
+        return '<div class="s3-cs" id="' + id + '">' + list.map((x, i) =>
+            '<button type="button" data-v="' + esc(Array.isArray(x) ? x[0] : x) + '"' + (i === 0 ? ' class="on"' : '') + '>' + esc(Array.isArray(x) ? x[1] : x) + '</button>').join('') + '</div>';
+    }
+    function buildOverlay() {
+        if (document.getElementById('s3AdOv')) return;
+        const ov = document.createElement('div');
+        ov.className = 's3-aov'; ov.id = 's3AdOv';
+        ov.innerHTML = '<div class="s3-aovh"><button type="button" id="s3AdBack" aria-label="رجوع">›</button><b>إعلان جديد</b><span></span></div>'
+            + '<div class="s3-aovc"><div id="s3AdForm"><h4>جهّز إعلانك</h4>'
+            + '<label class="s3-fl">اسم المتجر</label><input class="s3-fi" id="s3f-name" placeholder="اسم متجرك">'
+            + '<label class="s3-fl">عنوان الإعلان</label><input class="s3-fi" id="s3f-head" placeholder="مثال: شاشات أصلية بضمان">'
+            + '<label class="s3-fl">وصف قصير</label><input class="s3-fi" id="s3f-sub" placeholder="سطر واحد يوضح العرض">'
+            + '<label class="s3-fl">رقم الواتساب</label><input class="s3-fi" id="s3f-wa" type="tel" dir="ltr" placeholder="01xxxxxxxxx">'
+            + '<label class="s3-fl">القسم</label>' + chipsHtml('s3f-cat', CATS)
+            + '<label class="s3-fl">مكان الظهور</label>' + chipsHtml('s3f-pl', PLACES)
+            + '<label class="s3-fl">مدة الإعلان</label>' + chipsHtml('s3f-du', DURS)
+            + '<label class="s3-up" for="s3f-img">📷 ارفع صورة الإعلان</label><input type="file" id="s3f-img" accept="image/*" hidden>'
+            + '<h4 class="s3-pvh">معاينة إعلانك</h4><div class="s3-pvc" id="s3Pv"></div>'
+            + '<button type="button" class="s3-sb2" id="s3f-go">أرسل الإعلان للمراجعة</button></div>'
+            + '<div class="s3-done" id="s3AdDone"><div class="ck">✓</div><h4>تم إرسال إعلانك</h4>'
+            + '<p>هيظهر في الواجهة بعد المراجعة والموافقة عليه.</p><button type="button" class="s3-sb2" id="s3f-close">تمام</button></div></div>';
+        document.body.appendChild(ov);
+
+        const $ = id => document.getElementById(id);
+        const refresh = function () {
+            $('s3Pv').innerHTML = cardHtml({
+                store_name: $('s3f-name').value.trim(), headline: $('s3f-head').value.trim(),
+                sub: $('s3f-sub').value.trim(), category: F.cat, image: F.image
+            }, true);
+        };
+        ['s3f-name', 's3f-head', 's3f-sub'].forEach(function (id) {
+            $(id).addEventListener('input', function () { $(id).classList.remove('err'); refresh(); });
+        });
+        [['s3f-cat', 'cat'], ['s3f-pl', 'place'], ['s3f-du', 'dur']].forEach(function (p) {
+            const g = $(p[0]);
+            g.querySelectorAll('button').forEach(function (b) {
+                b.onclick = function () {
+                    g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+                    F[p[1]] = b.dataset.v; refresh();
+                };
+            });
+        });
+        // تصغير الصورة قبل الإرسال عشان ما تتقلش
+        $('s3f-img').addEventListener('change', function (e) {
+            const f = e.target.files[0];
+            if (!f) return;
+            const rd = new FileReader();
+            rd.onload = function () {
+                const im = new Image();
+                im.onload = function () {
+                    const w = Math.min(640, im.width), h = Math.round(im.height * w / im.width);
+                    const c = document.createElement('canvas');
+                    c.width = w; c.height = h;
+                    c.getContext('2d').drawImage(im, 0, 0, w, h);
+                    F.image = c.toDataURL('image/jpeg', 0.72);
+                    refresh();
+                };
+                im.src = rd.result;
+            };
+            rd.readAsDataURL(f);
+        });
+        $('s3AdBack').onclick = $('s3f-close').onclick = function () { ov.classList.remove('on'); };
+        $('s3f-go').onclick = async function () {
+            const n = $('s3f-name'), h = $('s3f-head');
+            let bad = false;
+            [n, h].forEach(function (x) { if (!x.value.trim()) { x.classList.add('err'); bad = true; } });
+            if (bad) { (n.value.trim() ? h : n).focus(); return; }
+            const btn = $('s3f-go');
+            btn.disabled = true;
+            try {
+                const r = await supabaseClient.rpc('create_ad', {
+                    p_user_id: String(currentUserId),
+                    p_store_name: n.value.trim(), p_headline: h.value.trim(),
+                    p_sub: $('s3f-sub').value.trim(), p_whatsapp: $('s3f-wa').value.trim(),
+                    p_category: F.cat, p_placement: F.place, p_duration: F.dur, p_image: F.image || null
+                });
+                if (r.error) throw r.error;
+                const d = parse(r.data);
+                if (d && d.success === false) throw new Error(d.message || 'تعذر إرسال الإعلان');
+                $('s3AdForm').style.display = 'none';
+                $('s3AdDone').classList.add('on');
+                ov.scrollTop = 0;
+            } catch (e) {
+                console.error(e);
+                alert('تعذر إرسال الإعلان: ' + (e && e.message ? e.message : e));
+            }
+            btn.disabled = false;
+        };
+        ov._refresh = refresh;
+    }
+
+    window.s3OpenAdForm = function () {
+        if (!currentUserId) { if (typeof renderLoginScreen === 'function') renderLoginScreen(); return; }
+        buildOverlay();
+        const ov = document.getElementById('s3AdOv');
+        document.getElementById('s3AdForm').style.display = '';
+        document.getElementById('s3AdDone').classList.remove('on');
+        ov._refresh();
+        ov.classList.add('on');
+        ov.scrollTop = 0;
+    };
+})();
+// ================= إدارة الإعلانات (للمدير): قبول / رفض / ترتيب العرض =================
+// حطه في آخر layout.js بعد s3-ads-hero.js. بيظهر كارت "إدارة الإعلانات" في القائمة للمدير بس.
+(function () {
+    const esc = x => escapeHtmlValue(String(x == null ? '' : x));
+    const parse = d => { if (typeof d === 'string') { try { return JSON.parse(d); } catch (e) { return null; } } return d; };
+    const rpc = async (fn, args) => { const r = await supabaseClient.rpc(fn, args); if (r.error) throw r.error; return parse(r.data); };
+    const isAdmin = () => typeof isDataCenterRowManager === 'function' && isDataCenterRowManager();
+    const ICON = { screen: '📱', battery: '🔋', board: '🧩', cam: '📷', port: '🔌', back: '🛡️' };
+    const reqDays = d => /شهر/.test(d || '') ? 30 : (/أسبوع/.test(d || '') ? 7 : 3);
+    const when = t => { try { return t ? new Date(t).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : ''; } catch (e) { return ''; } };
+    let tab = 'pending', list = [];
+
+    function toast(msg) {
+        const t = document.createElement('div');
+        t.className = 's3-toast'; t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(function () { t.remove(); }, 3000);
+    }
+    const approved = () => list.filter(a => a.status === 'approved')
+        .sort((a, b) => (a.sort_order == null) - (b.sort_order == null) || a.sort_order - b.sort_order || new Date(b.created_at) - new Date(a.created_at));
+
+    function card(a, pos, total) {
+        const media = a.image ? '<img src="' + esc(a.image) + '" alt="" style="width:100%;height:110px;object-fit:cover;border-radius:14px;margin-bottom:8px">'
+            : '<div style="font-size:2.4rem;text-align:center;margin-bottom:4px">' + (ICON[a.category] || '📱') + '</div>';
+        const expired = a.status === 'approved' && a.expires_at && new Date(a.expires_at) < new Date();
+        const chip = a.status === 'approved' ? '<span class="s3-count">' + (expired ? 'منتهي' : 'معروض #' + (pos + 1)) + '</span>'
+            : (a.status === 'rejected' ? '<span class="s3-chip">مرفوض</span>' : '<span class="s3-chip">معلق ⏳</span>');
+        let acts = '';
+        if (a.status === 'approved') {
+            acts = '<div class="s3-req-a">'
+                + '<button type="button" class="s3-buy alt"' + (pos === 0 ? ' disabled' : '') + ' onclick="s3AdmMove(' + a.id + ',-1)">▲ قدّم</button>'
+                + '<button type="button" class="s3-buy alt"' + (pos === total - 1 ? ' disabled' : '') + ' onclick="s3AdmMove(' + a.id + ',1)">▼ أخّر</button>'
+                + '<button type="button" class="s3-buy no" onclick="s3AdmReject(' + a.id + ')">إيقاف</button></div>'
+                + '<div class="s3-req-m">ينتهي: ' + esc(when(a.expires_at) || 'بدون انتهاء') + '</div>';
+        } else {
+            const d0 = reqDays(a.duration);
+            acts = '<div class="s3-req-a"><select id="adm-d-' + a.id + '" class="nk-in" style="flex:none;min-width:0;width:auto">'
+                + [3, 7, 30].map(d => '<option value="' + d + '"' + (d === d0 ? ' selected' : '') + '>' + (d === 3 ? '3 أيام' : d === 7 ? 'أسبوع' : 'شهر') + '</option>').join('') + '</select>'
+                + '<button type="button" class="s3-buy" onclick="s3AdmApprove(' + a.id + ')">قبول وعرض</button>'
+                + (a.status === 'pending' ? '<button type="button" class="s3-buy no" onclick="s3AdmReject(' + a.id + ')">رفض</button>' : '')
+                + '<button type="button" class="s3-buy no" onclick="s3AdmDel(' + a.id + ')">حذف</button></div>';
+        }
+        const wa = a.whatsapp ? ' • <span dir="ltr">' + esc(a.whatsapp) + '</span>' : '';
+        return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b dir="auto">' + esc(a.store_name) + '</b>' + chip + '</div>' + media
+            + '<div class="s3-req-t" dir="auto"><b>' + esc(a.headline) + '</b></div>'
+            + (a.sub ? '<div class="s3-req-d" dir="auto">' + esc(a.sub) + '</div>' : '')
+            + '<div class="s3-req-m">المطلوب: ' + esc(a.placement || '') + ' • ' + esc(a.duration || '') + wa + ' • ' + esc(when(a.created_at)) + '</div>' + acts + '</div>';
+    }
+
+    function draw() {
+        const body = document.getElementById('s3AdmBody'), tabs = document.getElementById('s3AdmTabs');
+        if (!body || !tabs) return;
+        const pend = list.filter(a => a.status === 'pending');
+        const appr = approved();
+        const rest = list.filter(a => a.status === 'rejected');
+        const T = [['pending', 'معلقة', pend.length], ['approved', 'معروضة', appr.length], ['rejected', 'مرفوضة', rest.length]];
+        tabs.innerHTML = T.map(t => '<button type="button" class="s3-tab' + (tab === t[0] ? ' on' : '') + '" onclick="s3AdmOpen(\'' + t[0] + '\')">' + t[1] + ' (' + t[2] + ')</button>').join('');
+        const cur = tab === 'pending' ? pend : (tab === 'approved' ? appr : rest);
+        body.innerHTML = cur.length ? cur.map((a, i) => card(a, i, cur.length)).join('')
+            : '<div class="s3-empty">لا توجد إعلانات هنا</div>';
+    }
+
+    async function load() {
+        const d = await rpc('get_all_ads', { p_user_id: String(currentUserId) });
+        if (!d || d.success === false) throw new Error((d && d.message) || 'غير مسموح');
+        list = Array.isArray(d.ads) ? d.ads : [];
+        draw();
+    }
+
+    async function render() {
+        if (!currentUserId) { if (typeof renderLoginScreen === 'function') renderLoginScreen(); return; }
+        if (!isAdmin()) { alert('غير مسموح'); return; }
+        document.getElementById('appContainer').innerHTML = getHeaderTemplate()
+            + s3BarHtml('renderMenuScreen()', 'إدارة الإعلانات')
+            + '<div class="s3-scroll"><div class="s3-tabs" id="s3AdmTabs"></div><div id="s3AdmBody"><div class="s3-empty">جاري التحميل...</div></div></div>';
+        try { await load(); }
+        catch (e) {
+            const b = document.getElementById('s3AdmBody');
+            if (b) b.innerHTML = '<div class="s3-errt">تعذر التحميل: ' + esc(e && e.message ? e.message : e) + '</div>';
+        }
+    }
+    window.s3AdmOpen = function (t) { if (t) tab = t; if (document.getElementById('s3AdmBody')) draw(); else render(); };
+
+    async function act(fn, args, okMsg) {
+        try {
+            const r = await rpc(fn, Object.assign({ p_user_id: String(currentUserId) }, args));
+            if (r && r.success === false) { alert(r.message || 'تعذر التنفيذ'); return; }
+            if (typeof window.s3AdsReset === 'function') window.s3AdsReset();
+            toast(okMsg);
+            await load();
+        } catch (e) { console.error(e); alert('حدث خطأ: ' + (e && e.message ? e.message : e)); }
+    }
+    window.s3AdmApprove = function (id) {
+        const sel = document.getElementById('adm-d-' + id);
+        act('moderate_ad', { p_id: id, p_action: 'approve', p_days: Number(sel ? sel.value : 3) }, 'تم قبول الإعلان وهو معروض الآن ✓');
+    };
+    window.s3AdmReject = function (id) {
+        if (confirm('إيقاف/رفض الإعلان؟')) act('moderate_ad', { p_id: id, p_action: 'reject', p_days: 0 }, 'تم الإيقاف');
+    };
+    window.s3AdmDel = function (id) {
+        if (confirm('حذف الإعلان نهائيًا؟')) act('moderate_ad', { p_id: id, p_action: 'delete', p_days: 0 }, 'تم الحذف');
+    };
+    window.s3AdmMove = function (id, dir) {
+        const ids = approved().map(a => a.id), i = ids.indexOf(id), j = i + dir;
+        if (i < 0 || j < 0 || j >= ids.length) return;
+        const t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+        act('set_ads_order', { p_ids: ids }, 'تم تعديل الترتيب ✓');
+    };
+
+    // ---------- كارت في القائمة للمدير ----------
+    window.addEventListener('load', function () {
+        const orig = window.renderMenuScreen;
+        if (typeof orig !== 'function' || orig.__s3ads) return;
+        window.renderMenuScreen = async function () {
+            await orig.apply(this, arguments);
+            try {
+                const box = document.getElementById('menuPageContent');
+                if (!box || !currentUserId || !isAdmin() || box.querySelector('[data-s3ads]')) return;
+                let col = box.querySelector('.flex.flex-col');
+                if (!col) { col = document.createElement('div'); col.className = 'flex flex-col gap-3 pb-4'; box.appendChild(col); }
+                col.insertAdjacentHTML('beforeend', '<div data-s3ads class="flex flex-col gap-3">' + menuListCardHtml('إدارة الإعلانات', 's3AdmOpen('pending')') + '</div>');
+            } catch (e) { console.error(e); }
+        };
+        window.renderMenuScreen.__s3ads = true;
+    });
+})();
