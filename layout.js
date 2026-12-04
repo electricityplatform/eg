@@ -661,8 +661,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
             rest.push(t);
         }
         const mq = rest.map(t => LET[t] || WORDS[t] || t).join('').replace(/[^\p{L}\p{N}]/gu, '');
-        if (mq.length < 2) return origInput(q);          // ماركة أو قطعة بس: البحث العادي
-
+                if (!mq || (mq.length < 2 && !brandHits.size)) return origInput(q);
         let models;
         try { models = await loadModels(); }
         catch (e) { console.error('Models load error:', e); return origInput(q); }
