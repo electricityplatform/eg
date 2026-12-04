@@ -1319,7 +1319,8 @@ async function injectAddCard(partName) {
     place();
     new MutationObserver(place).observe(box2, { childList: true, subtree: true });
 }
- window.nkAdd = async function (el) {
+window.nkAdd = async function (el) {
+    if (el.classList.contains('dup')) { toast('القطعة دي موجودة بالفعل في السلة'); return; }
     if (el.classList.contains('busy')) return;
     el.classList.add('busy');
     try {
@@ -1335,8 +1336,9 @@ async function injectAddCard(partName) {
         if (r && r.success === false) alert(r.message || 'تعذر الإضافة');
         else {
             toast('تمت الإضافة لسلة النواقص ✓');
+            el.classList.add('dup');
             const s = el.querySelector('span');
-            if (s) { s.textContent = '✓ تمت الإضافة'; setTimeout(function () { s.textContent = '🧺 أضف لنواقص المحل'; }, 1500); }
+            if (s) s.textContent = '⛔ موجودة بالفعل في سلة النواقص';
         }
     } catch (e) { console.error(e); alert('تعذر الإضافة: ' + (e && e.message ? e.message : e)); }
     el.classList.remove('busy');
