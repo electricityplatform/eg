@@ -331,43 +331,38 @@ async function renderMenuScreen() {
     `;
     const box = document.getElementById('menuPageContent');
 
+    // الخيارات اللي بتتخبى من القائمة (إخفاء من العرض بس)
+    const HIDE_MENU = ['البيع المعلقه', 'الشراء المنتهيه', 'الشراء المعلقه', 'البيع المنتهيه', 'اصدقاء'].map(s3Norm);
+
+    let menuItems = [];
     try {
         const { data, error } = await supabaseClient.rpc('get_main_menu', { p_user_id: currentUserId });
-        if (error) {
-            box.innerHTML = `<div class="text-center text-error text-sm py-4">تعذر تحميل القائمة</div>`;
-            return;
+        if (!error) {
+            if (Array.isArray(data)) menuItems = data;
+            else if (typeof data === 'string') { try { menuItems = JSON.parse(data); } catch (e) {} }
         }
-
-        let menuItems = [];
-        if (Array.isArray(data)) {
-            menuItems = data;
-        } else if (typeof data === 'string') {
-            try { menuItems = JSON.parse(data); } catch (e) {}
-        }
-
-        if (!menuItems || menuItems.length === 0) {
-            box.innerHTML = `<div class="text-center text-base-content/50 text-sm py-4">لا توجد عناصر متاحة</div>`;
-            return;
-        }
-
-        box.innerHTML = `<div class="flex flex-col gap-3 pb-4">` + menuItems.map(item => {
-            let clickAction = `alert(${jsArg(item)})`;
-            if (item.includes('بيانات المستخدمين')) {
-                clickAction = "renderUserProfilesScreen()";
-            } else if (item.includes('مركز البيانات')) {
-                clickAction = "renderDataCenterScreen()";
-            } else if (item.includes('مركز العمليات')) {
-                clickAction = "renderOperationCenterScreen()";
-            } else if (item.includes('المنتجات المعروضة للبيع')) {
-                clickAction = "renderMyProductsScreen()";
-            }
-            return menuListCardHtml(item, clickAction);
-        }).join('') + `</div>`;
     } catch (err) {
         box.innerHTML = `<div class="text-center text-error text-sm py-4">خطأ في الاتصال</div>`;
+        return;
     }
-}
 
+    menuItems = (menuItems || []).filter(item => {
+        const n = s3Norm(item);
+        return !HIDE_MENU.some(h => n.includes(h));
+    });
+
+    box.innerHTML = `<div class="flex flex-col gap-3 pb-4">`
+        + menuListCardHtml('حسابي', 'openAccountScreen()')
+        + menuItems.map(item => {
+            let clickAction = `alert(${jsArg(item)})`;
+            if (item.includes('بيانات المستخدمين')) clickAction = "renderUserProfilesScreen()";
+            else if (item.includes('مركز البيانات')) clickAction = "renderDataCenterScreen()";
+            else if (item.includes('مركز العمليات')) clickAction = "renderOperationCenterScreen()";
+            else if (item.includes('المنتجات المعروضة للبيع')) clickAction = "renderMyProductsScreen()";
+            return menuListCardHtml(item, clickAction);
+        }).join('')
+        + `</div>`;
+}
 // ================= الإعدادات (من الشريط السفلي) =================
 function openSettingsScreen() {
     if (typeof renderGeneralSettingsScreen === 'function') renderGeneralSettingsScreen();
