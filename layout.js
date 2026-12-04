@@ -547,7 +547,7 @@ function filterSideMenu(q) {
     const origPick = s3PickSearch;
 
     // أسماء الحروف والأرقام زي ما بتتقال بالصوت
-    const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f','ايف':'f','جي':'g','جيه':'g','اتش':'h','اش':'h','ايتش':'h','جاي':'j','كي':'k','ال':'l','ايل':'l','ام':'m','ايم':'m','ان':'n','او':'o','اوه':'o','بيه':'p','كيو':'q','ار':'r','اس':'s','ايس':'s','تي':'t','يو':'u','في':'v','دبليو':'w','اكس':'x','ايكس':'x','واي':'y','زد':'z' };
+const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f','ايف':'f','جي':'g','جيه':'g','اتش':'h','اش':'h','ايتش':'h','جاي':'j','كي':'k','ال':'l','ايل':'l','ام':'m','ايم':'m','ان':'n','او':'o','اوه':'o','بيه':'p','كيو':'q','ار':'r','اس':'s','ايس':'s','تي':'t','يو':'u','في':'v','دبليو':'w','اكس':'x','ايكس':'x','واي':'y','زد':'z' };
     const WORDS = { 'صفر':'0','واحد':'1','اتنين':'2','اثنين':'2','تلاته':'3','ثلاثه':'3','اربعه':'4','خمسه':'5','سته':'6','سبعه':'7','تمانيه':'8','ثمانيه':'8','تسعه':'9','عشره':'10','عشرين':'20','تلاتين':'30','ثلاثين':'30','اربعين':'40','خمسين':'50','ستين':'60','سبعين':'70','تمانين':'80','ثمانين':'80','تسعين':'90','ميه':'100','مئه':'100',
         'جالكسي':'galaxy','جالاكسي':'galaxy','جلاكسي':'galaxy','ايفون':'iphone','نوت':'note','برو':'pro','ماكس':'max','بلس':'plus','الترا':'ultra','لايت':'lite','بوكو':'poco','سبارك':'spark','ميت':'mate','نوفا':'nova','هوت':'hot','سمارت':'smart','كاميون':'camon','فانتوم':'phantom' };
 
@@ -1142,36 +1142,34 @@ function filterSideMenu(q) {
     const fmt = v => (v === undefined || v === null || v === '') ? '—' : Number(v).toLocaleString('en-US');
     const rpc = async (fn, args) => { const r = await supabaseClient.rpc(fn, args); if (r.error) throw r.error; return parse(r.data); };
     const isAdmin = () => typeof isDataCenterRowManager === 'function' && isDataCenterRowManager();
+// الترتيب: الماركة ← الشاشات الأول ← أبجدي بالموديل
+const isScreen = it => /شاش|screen|lcd/i.test(String(it.part_label || it.part || ''));
+const sortItems = arr => (arr || []).slice().sort((a, b) =>
+    String(ar(a.brand_label || a.brand)).localeCompare(String(ar(b.brand_label || b.brand)), 'ar')
+    || (isScreen(b) - isScreen(a))
+    || String(a.model_name || '').localeCompare(String(b.model_name || ''), 'ar', { numeric: true }));
 
-    // الترتيب: الماركة ← الشاشات الأول ← أبجدي بالموديل
-    const isScreen = it => /شاش|screen|lcd/i.test(String(it.part_label || it.part || ''));
-    const sortItems = arr => (arr || []).slice().sort((a, b) =>
-        String(ar(a.brand_label || a.brand)).localeCompare(String(ar(b.brand_label || b.brand)), 'ar')
-        || (isScreen(b) - isScreen(a))
-        || String(a.model_name || '').localeCompare(String(b.model_name || ''), 'ar', { numeric: true }));
-
-    function basketText(items, owner) {
-        const g = {};
-        sortItems(items).forEach(it => { const b = ar(it.brand_label || it.brand); (g[b] = g[b] || []).push(it); });
-        return '🧺 ' + (owner ? 'نواقص ' + owner : 'سلة النواقص') + '\n'
-            + Object.keys(g).map(b => '\n' + b + '\n' + g[b].map(it =>
-                '- ' + ar(it.part_label || it.part) + ' ' + it.model_name
-                + (it.price_type ? ' (' + it.price_type + ')' : '') + ' × ' + it.qty
-                + (it.note ? ' — ' + it.note : '')).join('\n')).join('\n');
+function basketText(items, owner) {
+    const g = {};
+    sortItems(items).forEach(it => { const b = ar(it.brand_label || it.brand); (g[b] = g[b] || []).push(it); });
+    return '🧺 ' + (owner ? 'نواقص ' + owner : 'سلة النواقص') + '\n'
+        + Object.keys(g).map(b => '\n' + b + '\n' + g[b].map(it =>
+            '- ' + ar(it.part_label || it.part) + ' ' + it.model_name
+            + (it.price_type ? ' (' + it.price_type + ')' : '') + ' × ' + it.qty
+            + (it.note ? ' — ' + it.note : '')).join('\n')).join('\n');
+}
+async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) {
+        const t = document.createElement('textarea');
+        t.value = text; t.style.cssText = 'position:fixed;opacity:0';
+        document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
     }
-    async function copyText(text) {
-        try { await navigator.clipboard.writeText(text); }
-        catch (e) {
-            const t = document.createElement('textarea');
-            t.value = text; t.style.cssText = 'position:fixed;opacity:0';
-            document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
-        }
-        toast('تم نسخ السلة ✓');
-    }
-    window.nkCopyMine = () => copyText(basketText(basket));
-    window.__nkAdminBaskets = [];
-    window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyText(basketText(b.items, b.owner_name)); };
-
+    toast('تم نسخ السلة ✓');
+}
+window.nkCopyMine = () => copyText(basketText(basket));
+window.__nkAdminBaskets = [];
+window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyText(basketText(b.items, b.owner_name)); };
     let tab = 'cart';
     let basket = [];
     let badge = { in: 0, out: 0 };
@@ -1279,213 +1277,44 @@ function filterSideMenu(q) {
     }
 
     // ---------- كارت "أضف للنواقص" في شاشة القطعة ----------
-    async function injectAddCard(partName) {
-        if (!currentUserId) return;
-        const box = document.getElementById('mprBox');
-        if (!box || box.querySelector('#nkAddCard')) return;
-        const brandSlug = sdcBrandSlug(selectedBrand), partSlug = sdcPartSuffix(partName);
-        if (!brandSlug || !partSlug) return;
-        let types = [];
-        try { types = typesOf(await priceSellers(brandSlug, partSlug, selectedModel)); } catch (e) { console.error(e); }
-        const box2 = document.getElementById('mprBox');
-        if (!box2 || box2.querySelector('#nkAddCard') || selectedPart !== partName) return;
+  async function injectAddCard(partName) {
+    if (!currentUserId) return;
+    const box = document.getElementById('mprBox');
+    if (!box || box.querySelector('#nkAddCard')) return;
+    const brandSlug = sdcBrandSlug(selectedBrand), partSlug = sdcPartSuffix(partName);
+    if (!brandSlug || !partSlug) return;
+    let types = [];
+    try { types = typesOf(await priceSellers(brandSlug, partSlug, selectedModel)); } catch (e) { console.error(e); }
+    const box2 = document.getElementById('mprBox');
+    if (!box2 || box2.querySelector('#nkAddCard') || selectedPart !== partName) return;
 
-        const el = document.createElement('div');
-        el.className = 'nk-add'; el.id = 'nkAddCard';
-        el.innerHTML = '<div class="nk-add-h">🧺 ناقصك القطعة دي؟ ضيفها للسلة</div>'
-            + (types.length > 1
-                ? '<div class="nk-chips">' + types.map(function (t, i) {
-                    return '<button type="button" class="nk-chip' + (i ? '' : ' on') + '" data-v="' + esc(t) + '" onclick="nkPickType(this)">' + esc(t || 'السعر') + '</button>';
-                }).join('') + '</div>' : '')
-            + '<input type="hidden" id="nkType" value="' + esc(types[0] || '') + '">'
-            + '<div class="nk-add-r"><div class="nk-step"><button type="button" onclick="nkAddStep(-1)">−</button>'
-            + '<input id="nkQty" type="number" min="1" max="999" value="1" inputmode="numeric" aria-label="الكمية">'
-            + '<button type="button" onclick="nkAddStep(1)">+</button></div>'
-            + '<button type="button" class="nk-add-go" onclick="nkAdd(this)">أضف للسلة</button></div>'
-            + '<button type="button" class="nk-link" onclick="nkToggleNote(this)">＋ إضافة ملاحظة</button>'
-            + '<input id="nkNote" class="nk-in" type="text" maxlength="300" placeholder="ملاحظة (اختياري)" hidden>';
+    const el = document.createElement('div');
+    el.className = 'nk-add'; el.id = 'nkAddCard';
+    el.innerHTML = '<div class="nk-add-h">🧺 ناقصك القطعة دي؟ ضيفها للسلة</div>'
+        + (types.length > 1
+            ? '<div class="nk-chips">' + types.map(function (t, i) {
+                return '<button type="button" class="nk-chip' + (i ? '' : ' on') + '" data-v="' + esc(t) + '" onclick="nkPickType(this)">' + esc(t || 'السعر') + '</button>';
+            }).join('') + '</div>' : '')
+        + '<input type="hidden" id="nkType" value="' + esc(types[0] || '') + '">'
+        + '<div class="nk-add-r"><div class="nk-step"><button type="button" onclick="nkAddStep(-1)">−</button>'
+        + '<input id="nkQty" type="number" min="1" max="999" value="1" inputmode="numeric" aria-label="الكمية">'
+        + '<button type="button" onclick="nkAddStep(1)">+</button></div>'
+        + '<button type="button" class="nk-add-go" onclick="nkAdd(this)">أضف للسلة</button></div>'
+        + '<button type="button" class="nk-link" onclick="nkToggleNote(this)">＋ إضافة ملاحظة</button>'
+        + '<input id="nkNote" class="nk-in" type="text" maxlength="300" placeholder="ملاحظة (اختياري)" hidden>';
 
-        const place = function () {
-            const secs = Array.from(box2.querySelectorAll('.s3-sec')).filter(function (x) {
-                return x !== el && /توافق|توفيق/.test(x.textContent.slice(0, 80));
-            });
-            const compat = secs[secs.length - 1];
-            if (compat) { if (compat.nextElementSibling !== el) compat.insertAdjacentElement('afterend', el); }
-            else if (box2.lastElementChild !== el) box2.appendChild(el);
-        };
-        box2.appendChild(el);
-        place();
-        new MutationObserver(place).observe(box2, { childList: true, subtree: true });
-    }
-
-    window.nkAdd = async function (btn) {
-        const qty = Math.max(1, Math.min(999, parseInt(document.getElementById('nkQty').value, 10) || 1));
-        btn.disabled = true;
-        try {
-            const r = await rpc('add_shortage_item', {
-                p_user_id: currentUserId,
-                p_brand: sdcBrandSlug(selectedBrand), p_brand_label: selectedBrand,
-                p_model: selectedModel,
-                p_part: sdcPartSuffix(selectedPart), p_part_label: selectedPart,
-                p_price_type: document.getElementById('nkType').value,
-                p_qty: qty,
-                p_note: (document.getElementById('nkNote').value || '').trim() || null
-            });
-            if (r && r.success === false) alert(r.message || 'تعذر الإضافة');
-            else {
-                toast('تمت الإضافة لسلة النواقص ✓');
-                document.getElementById('nkNote').value = '';
-                document.getElementById('nkQty').value = 1;
-            }
-        } catch (e) { console.error(e); alert('تعذر الإضافة: ' + (e && e.message ? e.message : e)); }
-        btn.disabled = false;
-    };
-
-    window.addEventListener('load', function () {
-        const orig = window.renderBuyPartScreen;
-        if (typeof orig === 'function') {
-            window.renderBuyPartScreen = async function (partName) {
-                await orig.apply(this, arguments);
-                try { await injectAddCard(partName); } catch (e) { console.error(e); }
-            };
-        }
-    });
-
-    // ---------- زرار السلة في الهيدر + العدّاد ----------
-    function paintBadge() {
-        const b = document.querySelector('.nk-cartbtn b');
-        if (!b) return;
-        const n = (badge.in || 0) + (badge.out || 0);
-        b.textContent = n > 99 ? '99+' : String(n);
-        b.hidden = !n;
-    }
-    function ensureCartBtn() {
-        const nav = document.querySelector('#appContainer .app-topbar .navbar');
-        if (!nav || !currentUserId || nav.querySelector('.nk-cartbtn')) return;
-        const b = document.createElement('button');
-        b.type = 'button'; b.className = 'nk-cartbtn';
-        b.setAttribute('aria-label', 'سلة النواقص');
-        b.onclick = function () { window.nkOpen(); };
-        b.innerHTML = uiIcon('cart', 'w-5 h-5') + '<b hidden></b>';
-        nav.appendChild(b);
-        paintBadge();
-    }
-    const host = document.getElementById('appContainer');
-    if (host) new MutationObserver(ensureCartBtn).observe(host, { childList: true });
-    ensureCartBtn();
-
-    async function refreshBadge() {
-        if (!currentUserId || document.hidden) return;
-        try {
-            const d = (await rpc('get_shortage_badge', { p_user_id: currentUserId })) || {};
-            const nb = { in: Number(d.in) || 0, out: Number(d.out) || 0 };
-            if (badgeInit) {
-                if (nb.in > badge.in) toast('وصلك طلب نواقص جديد 🔔');
-                else if (nb.out > badge.out) toast('فيه رد على طلب النواقص بتاعك 🔔');
-            }
-            badge = nb; badgeInit = true;
-            paintBadge();
-        } catch (e) {}
-    }
-    setInterval(refreshBadge, 20000);
-    setTimeout(refreshBadge, 3000);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshBadge(); });
-
-    // ---------- الشاشة الرئيسية للسلة ----------
-    async function render() {
-        if (!currentUserId) { if (typeof renderLoginScreen === 'function') renderLoginScreen(); return; }
-        const tabs = [['cart', 'السلة'], ['out', 'طلباتي'], ['in', 'واردة']];
-        if (isAdmin()) tabs.push(['ab', 'سلات التجار'], ['ao', 'كل الطلبات']);
-        if (!tabs.some(t => t[0] === tab)) tab = 'cart';
-        const my = tab;
-        document.getElementById('appContainer').innerHTML = getHeaderTemplate()
-            + s3BarHtml('renderMainDashboard()', 'سلة النواقص')
-            + '<div class="s3-scroll"><div class="nk-tabs">'
-            + tabs.map(t => '<button type="button" class="nk-tab' + (t[0] === my ? ' on' : '') + '" onclick="nkOpen(\'' + t[0] + '\')">' + t[1]
-                + (t[0] === 'in' && badge.in ? '<i>' + badge.in + '</i>' : '')
-                + (t[0] === 'out' && badge.out ? '<i>' + badge.out + '</i>' : '') + '</button>').join('')
-            + '</div><div id="nkBody"><div class="s3-empty">جاري التحميل...</div></div></div>';
-        try {
-            if (my === 'cart') await renderCart(my);
-            else if (my === 'out' || my === 'in') await renderOrders(my);
-            else if (my === 'ab') await renderAdminBaskets(my);
-            else await renderAdminOrders(my);
-        } catch (e) {
-            const b = document.getElementById('nkBody');
-            if (b && tab === my) b.innerHTML = '<div class="s3-errt">تعذر التحميل: ' + esc(e && e.message ? e.message : e) + '</div>';
-        }
-    }
-    window.nkOpen = function (which) {
-        if (which) tab = which;
-        else if (badge.in > 0) tab = 'in';
-        else if (badge.out > 0) tab = 'out';
-        else tab = 'cart';
-        render();
-    };
-
-    // ---------- تاب السلة (الشكل الجديد) ----------
-    function itemCard(it) {
-        return '<div class="nk-card" id="nk-i-' + it.id + '">'
-            + '<div class="nk-c-top"><div><div class="nk-c-part" dir="auto">' + esc(ar(it.part_label || it.part)) + '</div>'
-            + '<div class="nk-c-model" dir="auto">' + esc(it.model_name)
-            + (it.price_type ? '<span class="nk-pill">' + esc(it.price_type) + '</span>' : '') + '</div></div>'
-            + '<button type="button" class="nk-x" onclick="nkDel(' + it.id + ')" aria-label="حذف">✕</button></div>'
-            + '<div class="nk-c-bot"><div class="nk-step"><button type="button" onclick="nkQty(' + it.id + ',-1)">−</button>'
-            + '<span id="nk-q-' + it.id + '">' + it.qty + '</span>'
-            + '<button type="button" onclick="nkQty(' + it.id + ',1)">+</button></div>'
-            + '<input class="nk-in" maxlength="300" placeholder="ملاحظة" value="' + esc(it.note || '') + '" onchange="nkNote(' + it.id + ',this.value)"></div></div>';
-    }
-    async function renderCart(my) {
-        const d = await rpc('get_my_shortage_items', { p_user_id: currentUserId });
-        basket = sortItems(Array.isArray(d) ? d : []);
-        const body = document.getElementById('nkBody');
-        if (!body || tab !== my) return;
-        if (!basket.length) {
-            body.innerHTML = '<div class="s3-empty">سلة النواقص فاضية.<br>افتح أي قطعة من «شراء قطع الغيار» واضغط «أضف للسلة».</div>';
-            return;
-        }
-        const pieces = basket.reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
-        const counts = {};
-        basket.forEach(function (x) { const b = ar(x.brand_label || x.brand); counts[b] = (counts[b] || 0) + 1; });
-        let last = null, html = '';
-        basket.forEach(function (x) {
-            const b = ar(x.brand_label || x.brand);
-            if (b !== last) { html += '<div class="nk-brand"><b dir="auto">' + esc(b) + '</b><span>' + counts[b] + '</span></div>'; last = b; }
-            html += itemCard(x);
+    const place = function () {
+        const secs = Array.from(box2.querySelectorAll('.s3-sec')).filter(function (x) {
+            return x !== el && /توافق|توفيق/.test(x.textContent.slice(0, 80));
         });
-        body.innerHTML = '<div class="nk-sum"><div><b>' + basket.length + '</b>صنف</div><div><b>' + pieces + '</b>قطعة</div></div>'
-            + html
-            + '<div class="nk-bar"><button type="button" class="nk-btn alt" onclick="nkCopyMine()">📋 نسخ</button>'
-            + '<button type="button" class="nk-btn main" onclick="nkChoose()">اطلب من تاجر</button></div>';
-    }
-    async function saveItem(it) {
-        try { await rpc('update_shortage_item', { p_user_id: currentUserId, p_id: it.id, p_qty: it.qty, p_note: it.note || null }); }
-        catch (e) { console.error(e); alert('تعذر حفظ التعديل'); }
-    }
-    window.nkQty = function (id, delta) {
-        const it = basket.find(x => x.id === id);
-        if (!it) return;
-        it.qty = Math.max(1, Math.min(999, (Number(it.qty) || 1) + delta));
-        const s = document.getElementById('nk-q-' + id);
-        if (s) s.textContent = it.qty;
-        saveItem(it);
+        const compat = secs[secs.length - 1];
+        if (compat) { if (compat.nextElementSibling !== el) compat.insertAdjacentElement('afterend', el); }
+        else if (box2.lastElementChild !== el) box2.appendChild(el);
     };
-    window.nkNote = function (id, val) {
-        const it = basket.find(x => x.id === id);
-        if (!it) return;
-        it.note = String(val || '').trim();
-        saveItem(it);
-    };
-    window.nkDel = async function (id) {
-        if (!confirm('حذف الصنف من السلة؟')) return;
-        try {
-            await rpc('delete_shortage_item', { p_user_id: currentUserId, p_id: id });
-            basket = basket.filter(x => x.id !== id);
-            const el = document.getElementById('nk-i-' + id);
-            if (el) el.remove();
-            if (!basket.length) render();
-        } catch (e) { console.error(e); alert('تعذر الحذف'); }
-    };
+    box2.appendChild(el);
+    place();
+    new MutationObserver(place).observe(box2, { childList: true, subtree: true });
+}
 
     // ---------- اختيار التاجر (السعر قدام كل صنف: جملة للتاجر، قطاعى للفني) ----------
     window.nkChoose = async function () {
@@ -1634,22 +1463,22 @@ function filterSideMenu(q) {
     };
 
     // ---------- شاشات المدير (قراءة فقط) ----------
-    async function renderAdminBaskets(my) {
-        const d = await rpc('get_all_shortage_baskets', { p_user_id: currentUserId });
-        const body = document.getElementById('nkBody');
-        if (!body || tab !== my) return;
-        if (!d || d.success === false) { body.innerHTML = '<div class="s3-errt">' + esc((d && d.message) || 'غير مسموح') + '</div>'; return; }
-        const list = d.baskets || [];
-        window.__nkAdminBaskets = list;
-        body.innerHTML = list.length ? list.map((b, i) => '<details class="s3-sec nk-seller nk-det"><summary><span dir="auto">' + esc(b.owner_name)
-            + (b.phone_number ? ' <small dir="ltr">' + esc(b.phone_number) + '</small>' : '') + '</span><span class="s3-count">' + b.items_count + '</span></summary>'
-            + sortItems(b.items).map(it => '<div class="nk-line"><span class="nk-ln" dir="auto">' + esc(ar(it.part_label)) + ' — ' + esc(it.model_name)
-                + (it.price_type ? ' (' + esc(it.price_type) + ')' : '') + ' <small>' + esc(ar(it.brand_label)) + '</small>'
-                + (it.note ? '<br><small>📝 ' + esc(it.note) + '</small>' : '') + '</span><span class="nk-pr" dir="ltr">× ' + esc(it.qty) + '</span></div>').join('')
-            + '<button type="button" class="nk-btn alt block" onclick="nkCopyAdmin(' + i + ')">📋 نسخ سلة ' + esc(b.owner_name) + '</button>'
-            + '</details>').join('')
-            : '<div class="s3-empty">لا توجد سلات نواقص حالياً</div>';
-    }
+   async function renderAdminBaskets(my) {
+    const d = await rpc('get_all_shortage_baskets', { p_user_id: currentUserId });
+    const body = document.getElementById('nkBody');
+    if (!body || tab !== my) return;
+    if (!d || d.success === false) { body.innerHTML = '<div class="s3-errt">' + esc((d && d.message) || 'غير مسموح') + '</div>'; return; }
+    const list = d.baskets || [];
+    window.__nkAdminBaskets = list;
+    body.innerHTML = list.length ? list.map((b, i) => '<details class="s3-sec nk-seller nk-det"><summary><span dir="auto">' + esc(b.owner_name)
+        + (b.phone_number ? ' <small dir="ltr">' + esc(b.phone_number) + '</small>' : '') + '</span><span class="s3-count">' + b.items_count + '</span></summary>'
+        + sortItems(b.items).map(it => '<div class="nk-line"><span class="nk-ln" dir="auto">' + esc(ar(it.part_label)) + ' — ' + esc(it.model_name)
+            + (it.price_type ? ' (' + esc(it.price_type) + ')' : '') + ' <small>' + esc(ar(it.brand_label)) + '</small>'
+            + (it.note ? '<br><small>📝 ' + esc(it.note) + '</small>' : '') + '</span><span class="nk-pr" dir="ltr">× ' + esc(it.qty) + '</span></div>').join('')
+        + '<button type="button" class="nk-btn alt block" onclick="nkCopyAdmin(' + i + ')">📋 نسخ سلة ' + esc(b.owner_name) + '</button>'
+        + '</details>').join('')
+        : '<div class="s3-empty">لا توجد سلات نواقص حالياً</div>';
+}
     async function renderAdminOrders(my) {
         const d = await rpc('get_all_shortage_orders', { p_user_id: currentUserId });
         const body = document.getElementById('nkBody');
@@ -1798,74 +1627,40 @@ function filterSideMenu(q) {
     // الضغطة العادية (onclick القديم) تبقى بدون أثر
     window.s3NavMic = function () {};
 })();
-// ================= إخفاء التوافقات من العرض (مش حذف) + شكل السلة وكارت الإضافة =================
+// ================= لون مميز لكل تاجر =================
 (function () {
-    const SHOW_COMPAT = false;   // خليها true لو عايز ترجّعهم
-
+    const HUES = [152, 210, 28, 280, 340, 48, 182, 250, 10, 100];
     const st = document.createElement('style');
-    st.textContent = `
-.nk-hide{display:none!important}
-.nk-add{margin:0 0 12px;padding:12px;border-radius:20px;border:1px solid var(--s3-line);background:var(--s3-card);border-inline-start:5px solid var(--s3-g)}
-.nk-add-h{font-weight:800;font-size:.88rem;color:var(--s3-ink);margin-bottom:10px}
-.nk-chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;scrollbar-width:none}
-.nk-chips::-webkit-scrollbar{display:none}
-.nk-chip{flex:none;padding:7px 14px;border-radius:9999px;border:1px solid var(--s3-line);background:var(--s3-fld);color:var(--s3-ink);font:700 .78rem Cairo,sans-serif;cursor:pointer}
-.nk-chip.on{background:var(--s3-g);border-color:transparent;color:#0B0B0B}
-.nk-add-r{display:flex;gap:10px;align-items:center}
-.nk-add .nk-step{background:var(--s3-fld)}
-.nk-add .nk-step input{width:44px;height:38px;border:0;background:none;text-align:center;font:800 .95rem Cairo,sans-serif;color:var(--s3-ink);padding:0;-moz-appearance:textfield}
-.nk-add .nk-step input::-webkit-outer-spin-button,.nk-add .nk-step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
-.nk-add-go{flex:1;height:40px;border:0;border-radius:13px;background:var(--s3-grad);color:#0B0B0B;font:800 .88rem Cairo,sans-serif;cursor:pointer;box-shadow:0 10px 20px -12px rgba(255,212,0,.8)}
-.nk-add-go:active{transform:scale(.97)}.nk-add-go[disabled]{opacity:.6}
-.nk-link{display:block;margin-top:8px;padding:0;border:0;background:none;color:var(--s3-t);font:700 .76rem Cairo,sans-serif;cursor:pointer}
-.nk-add .nk-in{width:100%;margin-top:8px}
-.nk-in[hidden]{display:none}
-.nk-sum{display:flex;gap:8px;margin-bottom:12px}
-.nk-sum>div{flex:1;padding:10px;border-radius:16px;background:var(--s3-soft);text-align:center;font-size:.72rem;color:var(--s3-sub);font-weight:700}
-.nk-sum b{display:block;font-size:1.25rem;color:var(--s3-ink);font-weight:800}
-.nk-brand{display:flex;align-items:center;gap:8px;margin:14px 2px 8px;font-weight:800;font-size:.85rem;color:var(--s3-ink)}
-.nk-brand:after{content:"";flex:1;height:1px;background:var(--s3-line)}
-.nk-brand span{order:2;padding:1px 9px;border-radius:9999px;background:var(--s3-grad);color:#0B0B0B;font-size:.68rem}
-.nk-card{margin-bottom:10px;padding:12px;border-radius:18px;border:1px solid var(--s3-line);border-inline-start:5px solid var(--s3-g);background:var(--s3-card)}
-.nk-c-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
-.nk-c-part{font-weight:800;font-size:.92rem;color:var(--s3-ink);line-height:1.5}
-.nk-c-model{margin-top:2px;font-size:.8rem;color:var(--s3-sub);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.nk-pill{padding:1px 9px;border-radius:9999px;background:var(--s3-soft);color:var(--s3-t);font-size:.68rem;font-weight:800}
-.nk-c-bot{display:flex;gap:8px;align-items:center;margin-top:10px}
-.nk-c-bot .nk-in{height:38px;font-size:.78rem}
-.nk-bar{display:flex;gap:8px;margin-top:14px}
-.nk-bar .nk-btn{flex:1;margin:0}
-.nk-bar .nk-btn.main{flex:2}`;
+    st.textContent =
+        '.s3-seller[data-sc],.nk-seller[data-sc]{border:2px solid var(--sc)!important;border-radius:20px;'
+        + 'background:color-mix(in srgb,var(--sc) 9%,var(--s3-card))!important;'
+        + 'box-shadow:0 8px 22px -14px var(--sc)}'
+        + '.s3-seller[data-sc] .s3-seller-h,.nk-seller[data-sc] .s3-sec-h{background:color-mix(in srgb,var(--sc) 24%,transparent);'
+        + 'border-radius:14px;padding:6px 10px}'
+        + '.s3-seller[data-sc] .s3-seller-h i{color:var(--sc)}'
+        + '.s3-seller[data-sc] .s3-seller-h b,.nk-seller[data-sc] .s3-sec-h b{color:var(--s3-ink)}';
     document.head.appendChild(st);
 
-    let q = false;
-    function hideCompat() {
-        q = false;
-        document.querySelectorAll('#mprBox .s3-sec').forEach(function (s) {
-            if (s.id === 'nkAddCard') return;
-            const hit = /توافق|توفيق/.test(s.textContent.slice(0, 80));
-            s.classList.toggle('nk-hide', hit && !SHOW_COMPAT);
+    function nameOf(el) {
+        const b = el.querySelector('.s3-seller-h b, .s3-sec-h b');
+        return b ? b.textContent.trim() : '';
+    }
+    function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
+
+    let queued = false;
+    function paint() {
+        queued = false;
+        document.querySelectorAll('#appContainer .s3-seller:not([data-sc]), #appContainer .nk-seller:not([data-sc])').forEach(function (el) {
+            const n = nameOf(el);
+            if (!n) return;
+            const hue = HUES[hash(n) % HUES.length];
+            el.setAttribute('data-sc', '1');
+            el.style.setProperty('--sc', 'hsl(' + hue + ' 65% 45%)');
         });
     }
     const host = document.getElementById('appContainer');
     if (host) new MutationObserver(function () {
-        if (!q) { q = true; requestAnimationFrame(hideCompat); }
+        if (!queued) { queued = true; requestAnimationFrame(paint); }
     }).observe(host, { childList: true, subtree: true });
-    hideCompat();
-
-    window.nkPickType = function (b) {
-        b.parentNode.querySelectorAll('.nk-chip').forEach(function (c) { c.classList.remove('on'); });
-        b.classList.add('on');
-        document.getElementById('nkType').value = b.getAttribute('data-v');
-    };
-    window.nkAddStep = function (d) {
-        const i = document.getElementById('nkQty');
-        i.value = Math.max(1, Math.min(999, (parseInt(i.value, 10) || 1) + d));
-    };
-    window.nkToggleNote = function (b) {
-        const n = document.getElementById('nkNote');
-        n.hidden = !n.hidden;
-        b.textContent = n.hidden ? '＋ إضافة ملاحظة' : '− إخفاء الملاحظة';
-        if (!n.hidden) n.focus();
-    };
+    paint();
 })();
