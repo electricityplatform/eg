@@ -2521,7 +2521,6 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
     // ---------- تركيب اللوحة تحت الهيدر في الرئيسية ----------
     let busy = false;
         async function mount() {
-        return;   // البنر الأصفر متوقف
         const host = document.getElementById('appContainer');
         if (!host || !host.querySelector('#partitionsContainer') || host.querySelector('.s3-hero')) return;
         const bar = host.querySelector('.app-topbar');
