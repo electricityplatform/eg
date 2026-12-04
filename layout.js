@@ -2052,3 +2052,183 @@ window.nkAdd = async function (el) {
     const prev = window.s3SearchInput;
     window.s3SearchInput = function (q) { return prev(fix(q)); };
 })();
+// ================= بحث ذكي نهائي: مش بيفرق الترتيب + بيرتب بالأقرب (يتحط في آخر الملف) =================
+(function () {
+    const esc = x => escapeHtmlValue(String(x == null ? '' : x));
+    const AR = /[\u0600-\u06FF]/;
+    const cmp = t => s3Norm(t).replace(/[^\p{L}\p{N}]/gu, '');
+    const wordsOf = s => s3Norm(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const splitDL = s => String(s).replace(/(\d)(\D)/g, '$1 $2').replace(/(\D)(\d)/g, '$1 $2').split(' ').filter(Boolean);
+
+    // كلمات بتتقال بالصوت أو بالعربي وتقابل الإنجليزي
+    const MAP = {
+        'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f','ايف':'f','جي':'g','جيه':'g','اتش':'h','اش':'h','ايتش':'h','جاي':'j','كي':'k','ايل':'l','ام':'m','ايم':'m','ان':'n','اوه':'o','بيه':'p','كيو':'q','ار':'r','اس':'s','ايس':'s','تي':'t','يو':'u','دبليو':'w','اكس':'x','ايكس':'x','واي':'y','زد':'z',
+        'صفر':'0','واحد':'1','اتنين':'2','اثنين':'2','تلاته':'3','ثلاثه':'3','اربعه':'4','خمسه':'5','سته':'6','سبعه':'7','تمانيه':'8','ثمانيه':'8','تسعه':'9','عشره':'10','عشرين':'20','تلاتين':'30','ثلاثين':'30','اربعين':'40','خمسين':'50',
+        'جالكسي':'galaxy','جالاكسي':'galaxy','جلاكسي':'galaxy','ايفون':'iphone','نوت':'note','برو':'pro','ماكس':'max','بلس':'plus','الترا':'ultra','لايت':'lite','بوكو':'poco','سبارك':'spark','ميت':'mate','نوفا':'nova','هوت':'hot','سمارت':'smart','كاميون':'camon','فانتوم':'phantom',
+        'سامسونج':'samsung','سامسونغ':'samsung','ابل':'apple','شاومي':'xiaomi','هواوي':'huawei','ريلمي':'realme','فيفو':'vivo','نوكيا':'nokia','انفينكس':'infinix','تكنو':'tecno'
+    };
+
+    // درجة تشابه كلمة مكتوبة مع كلمة في الاسم (الأقل = الأقرب)
+    function wScore(t, w) {
+        if (w === t) return 0;
+        const ar = AR.test(t);
+        if (w.startsWith(t) && (ar ? t.length >= 3 : t.length >= 4)) return 0.3 + (w.length - t.length) * 0.01;
+        if (ar ? t.length >= 3 : t.length >= 5) { const d = s3Dist(t, w); if (d <= 1) return 1 + d; }
+        return Infinity;
+    }
+    function bestOf(t, arr) {
+        let b = Infinity;
+        for (const x of arr) for (const w of wordsOf(x)) { const s = wScore(t, w); if (s < b) b = s; }
+        return b;
+    }
+    // كل الكلمات لازم تطابق (ماركة / قطعة)
+    function itemScore(toks, item) {
+        const ws = wordsOf(item);
+        let tot = 0;
+        for (const t of toks) {
+            let b = Infinity;
+            for (const w of ws) { const s = wScore(t, w); if (s < b) b = s; }
+            if (b === Infinity) return Infinity;
+            tot += b;
+        }
+        return tot + ws.length * 0.001;
+    }
+
+    async function loadModels() {
+        if (window.__s3Models) return window.__s3Models;
+        if (!window.__s3M2) {
+            window.__s3M2 = (async function () {
+                const r = await supabaseClient.rpc('get_all_models');
+                if (r.error) throw r.error;
+                let d = r.data;
+                if (typeof d === 'string') d = JSON.parse(d);
+                window.__s3Models = (Array.isArray(d) ? d : []).map(function (a) {
+                    return { brand: String(a[0] || ''), name: a[1] || '', code: a[2] || '', batt: a[3] || '' };
+                });
+                return window.__s3Models;
+            })().catch(function (e) { window.__s3M2 = null; throw e; });
+        }
+        return window.__s3M2;
+    }
+    function prep(m) {
+        if (!m._p) m._p = {
+            k: [cmp(m.name), cmp(m.code), cmp(m.batt)],
+            w: wordsOf(String(m.name || '') + ' ' + String(m.code || '')).flatMap(splitDL)
+        };
+        return m._p;
+    }
+    // الموديل: تطابق متصل أولاً، وبعده تطابق الكلمات بأي ترتيب، وبعده غلطة بسيطة
+    function modelScore(m, mt, Q) {
+        const p = prep(m);
+        let best = Infinity;
+        for (const k of p.k) {
+            if (!k) continue;
+            const i = k.indexOf(Q);
+            if (i >= 0) best = Math.min(best, i * 0.001 + (k.length - Q.length) * 0.01);
+        }
+        if (best !== Infinity) return best;
+        let tot = 10;
+        for (const t of mt) {
+            let b = Infinity;
+            for (const w of p.w) {
+                if (w === t) { b = 0; break; }
+                if (t.length >= 4) { const d = s3Dist(t, w); if (d <= (t.length >= 7 ? 2 : 1) && 1 + d < b) b = 1 + d; }
+            }
+            if (b === Infinity && t.length >= 3 && p.k[0].indexOf(t) >= 0) b = 0.5;
+            if (b === Infinity) return Infinity;
+            tot += b;
+        }
+        return tot + Math.max(0, p.w.length - mt.length) * 0.05;
+    }
+
+    window.s3SearchInput = async function (q) {
+        const nq = s3Norm(q);
+        let box = document.getElementById('s3SearchResults');
+        if (!box) return;
+        if (!nq) { box.hidden = true; box.innerHTML = ''; return; }
+        const stale = function () {
+            const c = document.querySelector('#appContainer .app-search-bar input');
+            return !c || s3Norm(c.value) !== nq;
+        };
+        let base;
+        try { base = await s3LoadSearchData(); } catch (e) { console.error('Search data error:', e); return; }
+        if (stale()) return;
+
+        // نصنّف كل كلمة: ماركة / قطعة / موديل (من غير ما الترتيب يفرق)
+        const toks = nq.split(' ').filter(Boolean).map(t => MAP[t] || t);
+        const brandT = [], partT = [], modelT = [];
+        for (const t of toks) {
+            if (t.length >= 3 && !/\d/.test(t)) {
+                const bb = bestOf(t, base.brands), pp = bestOf(t, base.parts);
+                if (bb !== Infinity && bb <= pp) { brandT.push(t); continue; }
+                if (pp !== Infinity) { partT.push(t); continue; }
+            }
+            modelT.push(t);
+        }
+        const pick = function (tk, arr) {
+            if (!tk.length) return [];
+            let r = arr.filter(x => itemScore(tk, x) !== Infinity);
+            if (!r.length) r = arr.filter(x => tk.some(t => wordsOf(x).some(w => wScore(t, w) !== Infinity)));
+            const sc = x => { const s = itemScore(tk, x); return s === Infinity ? 99 : s; };
+            return r.sort((a, b) => sc(a) - sc(b));
+        };
+        const brandHits = pick(brandT, base.brands);
+        const partHits = pick(partT, base.parts);
+
+        const mt = modelT.flatMap(splitDL);
+        const Q = mt.join('');
+        let out = [];
+
+        if (Q && (Q.length >= 2 || brandHits.length)) {
+            let models = [];
+            try { models = await loadModels(); } catch (e) { console.error('Models load error:', e); }
+            if (stale()) return;
+            const bset = new Set(brandHits);
+            const run = list => list.map(m => [modelScore(m, mt, Q), m]).filter(x => x[0] !== Infinity).sort((a, b) => a[0] - b[0]);
+            let f = run(bset.size ? models.filter(m => bset.has(m.brand)) : models);
+            if (!f.length && bset.size) f = run(models);
+            const part = partHits[0] || '';
+            out = f.slice(0, 8).map(x => ['model', Object.assign({ part: part }, x[1])]);
+        }
+
+        if (!out.length) {
+            if (!modelT.length) {
+                // ماركة و/أو قطعة بس
+                out = brandHits.slice(0, 5).map(x => ['brand', x]).concat(partHits.slice(0, 5).map(x => ['part', x])).slice(0, 8);
+            } else {
+                // مفيش موديل: أقرب ماركات/قطع (من غير رسالة)
+                const near = (arr, kind) => arr.map(function (x) {
+                    const ws = wordsOf(x);
+                    let n = 0, s = 0;
+                    for (const t of toks) {
+                        let b = Infinity;
+                        for (const w of ws) { const v = wScore(t, w); if (v < b) b = v; }
+                        if (b !== Infinity) { n++; s += b; }
+                    }
+                    return { kind: kind, x: x, n: n, s: s };
+                }).filter(o => o.n > 0);
+                out = near(base.brands, 'brand').concat(near(base.parts, 'part'))
+                    .sort((a, b) => b.n - a.n || a.s - b.s).slice(0, 5).map(o => [o.kind, o.x]);
+            }
+        }
+
+        box = document.getElementById('s3SearchResults');
+        if (!box || stale()) return;
+        window.__s3Res = out;
+        box.hidden = false;
+        const label = x => (typeof bilingualLabelHtml === 'function') ? bilingualLabelHtml(x) : esc(x);
+        box.innerHTML = out.length ? out.map(function (r, i) {
+            if (r[0] === 'model') {
+                const it = r[1];
+                const bEn = String(it.brand).split('-').pop().trim();
+                const lead = it.part ? esc(String(it.part).split('-')[0].trim()) + ' • ' : '';
+                const code = it.code ? ' (' + esc(it.code) + ')' : '';
+                const batt = it.batt ? ' 🔋 ' + esc(it.batt) : '';
+                return '<button type="button" onclick="s3PickSearch(' + i + ')"><span class="s3-sb">' + (it.part ? 'قطعة' : 'موديل') + '</span>'
+                    + '<span class="s3-st" dir="auto">' + lead + esc(bEn) + ' ' + esc(it.name) + code + batt + '</span></button>';
+            }
+            return '<button type="button" onclick="s3PickSearch(' + i + ')"><span class="s3-sb">' + (r[0] === 'brand' ? 'ماركة' : 'قطعة') + '</span>'
+                + '<span class="s3-st" dir="auto">' + label(r[1]) + '</span></button>';
+        }).join('') : '<div class="s3-sn">لا توجد نتائج مطابقة. جرّب اسم الماركة أو القطعة.</div>';
+    };
+})();
