@@ -1541,7 +1541,7 @@ window.nkAdd = async function (el) {
                     + '</div>').join('')
                 + '</div>';
         });
-        return html + '<div class="nk-bar"><button type="button" class="nk-btn alt" onclick="nkCopyBrand()">📋 نسخ ' + esc(b) + '</button>'
+                return html + '<div class="nk-bar"><button type="button" class="nk-btn alt" onclick="nkCopyBrand()">📄 PDF ' + esc(b) + '</button>'
             + '<button type="button" class="nk-btn main" onclick="nkChoose()">اطلب من تاجر</button></div>';
     }
     window.nkPickBrand = function (i) {
