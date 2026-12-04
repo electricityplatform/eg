@@ -1983,3 +1983,30 @@ window.nkAdd = async function (el) {
         return n.split(' ').map(function (w) { return ALIAS[w] || w; }).join(' ');
     };
 })();
+// ================= تشخيص البحث (مؤقت) =================
+(function () {
+    document.addEventListener('input', function (e) {
+        const i = e.target;
+        if (!i || !i.closest || !i.closest('.app-search-bar')) return;
+        clearTimeout(window.__dbgT);
+        window.__dbgT = setTimeout(async function () {
+            try {
+                const n = s3Norm(i.value);
+                const m = await supabaseClient.rpc('get_all_models');
+                let d = m.data;
+                if (typeof d === 'string') d = JSON.parse(d);
+                d = Array.isArray(d) ? d : [];
+                const cl = x => s3Norm(x).replace(/[^\p{L}\p{N}]/gu, '');
+                const k = cl(n);
+                const hits = d.filter(a => [a[1], a[2], a[3]].map(cl).join('|').includes(k));
+                const t = document.createElement('div');
+                t.className = 's3-toast';
+                t.style.cssText = 'direction:ltr;bottom:150px;font-size:.75rem';
+                t.textContent = 'norm=' + n + ' | models=' + d.length + ' | hits=' + hits.length
+                    + (hits[0] ? ' | ' + hits[0].join(' / ') : '') + (m.error ? ' | ERR ' + m.error.message : '');
+                document.body.appendChild(t);
+                setTimeout(function () { t.remove(); }, 7000);
+            } catch (x) { alert('dbg: ' + x.message); }
+        }, 700);
+    }, true);
+})();
