@@ -2131,7 +2131,7 @@ window.nkAdd = async function (el) {
         let tot = 10;
         for (const t of mt) {
             let b = Infinity;
-            for (const w of p.w) {
+                        for (const w of (/^\d+$/.test(t) ? p.nw : p.w)) {
                 if (w === t) { b = 0; break; }
                 if (t.length >= 4) { const d = s3Dist(t, w); if (d <= (t.length >= 7 ? 2 : 1) && 1 + d < b) b = 1 + d; }
             }
