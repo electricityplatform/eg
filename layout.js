@@ -2281,10 +2281,7 @@ window.nkAdd = async function (el) {
                 <b class="s3-nbadge s3-nb-orders" hidden></b>
                 <span class="bottom-nav-label">الطلبات</span>
             </button>
-            <button type="button" onclick="openAccountScreen()" class="bottom-nav-item" aria-label="حسابي">
-                <span class="user-avatar-btn">${avatar}</span>
-                <span class="bottom-nav-label">حسابي</span>
-            </button>
+          
         `;
         sync();
     };
