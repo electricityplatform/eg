@@ -104,8 +104,14 @@
         }
 
                 /* لوحة الإعلانات متصلة بالهيدر */
-                html body #appContainer .app-topbar.s3-top { padding-bottom: 0 !important; margin-bottom: 0 !important; }
-        html body #appContainer .s3-hero { margin-top: 0 !important; border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
+              /* دمج الهيدر مع لوحة الإعلانات في كتلة واحدة */
+        html body #appContainer .app-topbar.s3-top { background: var(--s3-grad) !important; margin-inline: -1rem; padding-inline: 1rem !important; padding-bottom: 12px !important; border-radius: 0 !important; position: relative; z-index: 1; }
+        html body #appContainer .app-topbar.s3-top .brand-chip { background: #0B0B0B; }
+        html body #appContainer .app-topbar.s3-top ~ .s3-hero { margin: 0 -1rem 14px !important; border-radius: 0 0 30px 30px !important; box-shadow: none !important; padding-top: 0 !important; }
+        @media (min-width: 640px) {
+            html body #appContainer .app-topbar.s3-top { margin-inline: -1.5rem; padding-inline: 1.5rem !important; }
+            html body #appContainer .app-topbar.s3-top ~ .s3-hero { margin-inline: -1.5rem !important; }
+        }
     </style> 
 </head>
 <body class="h-[100dvh] bg-base-100 text-base-content flex items-center justify-center overflow-hidden">
