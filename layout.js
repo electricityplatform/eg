@@ -36,7 +36,7 @@ html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-the
 @keyframes s3mic{0%,100%{box-shadow:0 0 0 0 rgba(255,212,0,.7)}50%{box-shadow:0 0 0 10px rgba(255,212,0,0)}}
 .s3-scroll.home-scroll{margin-inline:calc(-1 * var(--s3-pad));padding-inline:var(--s3-pad);overflow-x:hidden}
 /* ---- الشريط السفلي (نفس شريط 3S العائم + زر البحث المرتفع في النص) ---- */
-html body nav.bottom-nav{position:relative;z-index:30;align-self:center;width:min(calc(100% - 28px),492px);margin:0 0 calc(12px + env(safe-area-inset-bottom,0px));padding:5px 4px;border-radius:26px;background:rgba(255,255,255,.97);border:1px solid var(--s3-line);box-shadow:0 18px 40px -12px rgba(0,0,0,.4);justify-content:space-around;align-items:center}
+html body nav.bottom-nav{position:relative;z-index:30;align-self:center;width:min(calc(100% - 28px),492px);margin:0 0 calc(12px + env(safe-area-inset-bottom,0px));padding:5px 4px;border-radius:26px;background:rgba(255,255,255,.97);border:1px solid var(--s3-line);box-shadow:0 18px 40px -12px rgba(0,0,0,.4);display:grid;grid-template-columns:1fr 1fr 64px 1fr 1fr;align-items:center;justify-items:center}
 html.dark body nav.bottom-nav,html.dk body nav.bottom-nav,html[data-theme="electricity-dark"] body nav.bottom-nav{background:rgba(18,18,18,.97)}
 html body nav.bottom-nav .bottom-nav-item{display:grid;justify-items:center;align-content:center;gap:1px;min-width:52px;padding:5px 10px;border:0;border-radius:18px;background:transparent;color:var(--s3-sub);font-weight:700;cursor:pointer;transition:.2s}
 html body nav.bottom-nav .bottom-nav-label{font-size:.62rem;font-weight:700;line-height:1.3;color:inherit}
