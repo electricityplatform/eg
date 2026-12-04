@@ -1297,8 +1297,18 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
             + '<input id="nkQty" class="nk-in nk-qty" type="number" min="1" max="999" value="1" inputmode="numeric" aria-label="الكمية">'
             + '<input id="nkNote" class="nk-in" type="text" maxlength="300" placeholder="ملاحظة (اختياري)">'
             + '<button type="button" class="nk-btn" onclick="nkAdd(this)">أضف للسلة</button></div>';
-        const head = box2.querySelector('.s3-head');
-        if (head) head.insertAdjacentElement('afterend', el); else box2.prepend(el);
+        const place = function () {
+    const secs = Array.from(box2.querySelectorAll('.s3-sec')).filter(function (x) {
+        return x !== el && /توافق|توفيق/.test(x.textContent.slice(0, 80));
+    });
+    const compat = secs[secs.length - 1];
+    if (compat) { if (compat.nextElementSibling !== el) compat.insertAdjacentElement('afterend', el); }
+    else if (box2.lastElementChild !== el) box2.appendChild(el);
+};
+box2.appendChild(el);
+place();
+new MutationObserver(place).observe(box2, { childList: true, subtree: true });
+       
     }
 
     window.nkAdd = async function (btn) {
