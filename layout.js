@@ -2397,7 +2397,7 @@ window.nkAdd = async function (el) {
     // ---------- ستايل ----------
     const st = document.createElement('style');
     st.textContent = `
-.s3-hero{position:relative;isolation:isolate;margin:2px 0 14px;padding:14px 0 12px;border-radius:30px;background:var(--s3-grad);color:#0B0B0B;overflow:hidden;box-shadow:0 18px 36px -22px rgba(255,212,0,.8)}
+.s3-hero{position:relative;isolation:isolate;margin:-10px calc(-1 * var(--s3-pad)) 14px;padding:14px 0 12px;border-radius:0 0 30px 30px;background:var(--s3-grad);color:#0B0B0B;overflow:hidden;box-shadow:0 18px 36px -22px rgba(255,212,0,.8)}
 .s3-hero:before{content:"";position:absolute;z-index:-1;width:220px;height:220px;left:-70px;bottom:-100px;border-radius:50%;background:rgba(255,255,255,.16)}
 .s3-hero-h{display:flex;align-items:center;justify-content:space-between;padding:0 14px;margin-bottom:10px}
 .s3-hero-h h3{font-size:1.02rem;font-weight:800;color:#0B0B0B}
@@ -2670,7 +2670,7 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
     // ---------- ستايل ----------
     const st = document.createElement('style');
     st.textContent = `
-.s3-hero{position:relative;isolation:isolate;margin:2px 0 14px;padding:14px 0 12px;border-radius:30px;background:var(--s3-grad);color:#0B0B0B;overflow:hidden;box-shadow:0 18px 36px -22px rgba(255,212,0,.8)}
+.s3-hero{position:relative;isolation:isolate;margin:-10px calc(-1 * var(--s3-pad)) 14px;padding:14px 0 12px;border-radius:0 0 30px 30px;background:var(--s3-grad);color:#0B0B0B;overflow:hidden;box-shadow:0 18px 36px -22px rgba(255,212,0,.8)}
 .s3-hero:before{content:"";position:absolute;z-index:-1;width:220px;height:220px;left:-70px;bottom:-100px;border-radius:50%;background:rgba(255,255,255,.16)}
 .s3-hero-h{display:flex;align-items:center;justify-content:space-between;padding:0 14px;margin-bottom:10px}
 .s3-hero-h h3{font-size:1.02rem;font-weight:800;color:#0B0B0B}
