@@ -1542,14 +1542,11 @@ window.nkAdd = async function (el) {
         it.note = String(val || '').trim();
         saveItem(it);
     };
-    window.nkDel = async function (id) {
+       window.nkDel = async function (id) {
         if (!confirm('حذف الصنف من السلة؟')) return;
         try {
             await rpc('delete_shortage_item', { p_user_id: currentUserId, p_id: id });
-            basket = basket.filter(x => x.id !== id);
-            const el = document.getElementById('nk-i-' + id);
-            if (el) el.remove();
-            if (!basket.length) render();
+            renderCart('cart');
         } catch (e) { console.error(e); alert('تعذر الحذف'); }
     };
     // ---------- اختيار التاجر (السعر قدام كل صنف: جملة للتاجر، قطاعى للفني) ----------
