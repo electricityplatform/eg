@@ -1831,3 +1831,25 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
     }).observe(host, { childList: true, subtree: true });
     paint();
 })();
+// ================= إخفاء "مجموعة توافق الشاشة" (إخفاء فقط، مش حذف) =================
+(function () {
+    const HIDE = ['مجموعة توافق الشاشة'].map(s3Norm);
+    let queued = false;
+    function run() {
+        queued = false;
+        document.querySelectorAll('#appContainer .s3-sec').forEach(function (sec) {
+            if (sec.hasAttribute('data-s3hid')) return;
+            const h = sec.querySelector('.s3-sec-h') || sec.firstElementChild;
+            const t = s3Norm(h ? h.textContent : '');
+            if (HIDE.some(x => t.includes(x))) {
+                sec.setAttribute('data-s3hid', '1');
+                sec.style.setProperty('display', 'none', 'important');
+            }
+        });
+    }
+    const host = document.getElementById('appContainer');
+    if (host) new MutationObserver(function () {
+        if (!queued) { queued = true; requestAnimationFrame(run); }
+    }).observe(host, { childList: true, subtree: true });
+    run();
+})();
