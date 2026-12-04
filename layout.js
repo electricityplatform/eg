@@ -1969,3 +1969,17 @@ window.nkAdd = async function (el) {
     }).observe(host, { childList: true, subtree: true });
     run();
 })();
+// ================= كلمات عربي ← إنجليزي للبحث (رينو / ريدمي / كور) =================
+(function () {
+    const origNorm = s3Norm;
+    const ALIAS = {
+        'رينو': 'reno', 'رنو': 'reno', 'رينوا': 'reno', 'ريانو': 'reno', 'رينوه': 'reno',
+        'ريدمي': 'redmi', 'ردمي': 'redmi', 'ريدمى': 'redmi', 'ريمي': 'redmi', 'ريدمبي': 'redmi',
+        'كور': 'core', 'كورر': 'core', 'كوور': 'core', 'كورا': 'core'
+    };
+    s3Norm = function (t) {
+        let n = origNorm(t);
+        n = n.replace(/(^| )ري?د مي(?= |$)/g, '$1ريدمي');
+        return n.split(' ').map(function (w) { return ALIAS[w] || w; }).join(' ');
+    };
+})();
