@@ -2233,3 +2233,159 @@ window.nkAdd = async function (el) {
         }).join('') : '<div class="s3-sn">لا توجد نتائج مطابقة. جرّب اسم الماركة أو القطعة.</div>';
     };
 })();
+// ================= الشريط السفلي: النواقص + الطلبات | وعمليات البيع والشراء في القائمة (يتحط في آخر الملف) =================
+(function () {
+    const esc = x => escapeHtmlValue(String(x == null ? '' : x));
+    const ar = x => String(x || '').split(/\s+[-–—]\s+/)[0].trim();
+    const parse = d => { if (typeof d === 'string') { try { return JSON.parse(d); } catch (e) { return null; } } return d; };
+    const rpc = async (fn, args) => { const r = await supabaseClient.rpc(fn, args); if (r.error) throw r.error; return parse(r.data); };
+    const when = t => { try { return t ? new Date(t).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : ''; } catch (e) { return ''; } };
+
+    // ---------- ستايل ----------
+    const st = document.createElement('style');
+    st.textContent =
+        '#appContainer .app-topbar .s3-bell,#appContainer .app-topbar .nk-cartbtn{display:none!important}'
+        + 'html body nav.bottom-nav .bottom-nav-item{position:relative;min-width:44px;padding:5px 6px}'
+        + '.s3-nbadge{position:absolute;top:0;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#D93025;color:#fff;font-size:.6rem;font-weight:800;display:grid;place-items:center}'
+        + '.s3-nbadge[hidden]{display:none}';
+    document.head.appendChild(st);
+
+    // ---------- نسخ العدّادات من أزرار الهيدر (المخفية) لأزرار الشريط السفلي ----------
+    function setB(sel, src) {
+        if (!src) return;
+        document.querySelectorAll(sel).forEach(function (b) { b.textContent = src.textContent; b.hidden = src.hidden; });
+    }
+    function sync() {
+        setB('.s3-nb-orders', document.querySelector('.app-topbar .s3-bell b'));
+        setB('.s3-nb-cart', document.querySelector('.app-topbar .nk-cartbtn b'));
+    }
+    setInterval(sync, 500);
+
+    // ---------- الشريط السفلي: الرئيسية | القائمة | ميك | النواقص | الطلبات | حسابي ----------
+    window.renderBottomNav = function () {
+        const nav = document.querySelector('.bottom-nav');
+        if (!nav) return;
+        layoutInjectStyles();
+        const loggedIn = !!(currentUserId && currentUserName);
+        const avatar = loggedIn
+            ? (typeof profileAvatarHtml === 'function' ? profileAvatarHtml() : uiIcon('user', 'w-6 h-6'))
+            : ((typeof rememberedAvatarHtml === 'function' && rememberedAvatarHtml()) || uiIcon('user', 'w-6 h-6'));
+        nav.innerHTML = `
+            <button type="button" onclick="renderMainDashboard()" class="bottom-nav-item" aria-label="الرئيسية">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
+                <span class="bottom-nav-label">الرئيسية</span>
+            </button>
+            <button type="button" onclick="renderMenuScreen()" class="bottom-nav-item" aria-label="القائمة">
+                ${uiIcon('menu', 'w-6 h-6')}
+                <span class="bottom-nav-label">القائمة</span>
+            </button>
+            <button type="button" onclick="s3NavMic()" class="s3-mid" aria-label="بحث صوتي">
+                ${uiIcon('mic', 'w-6 h-6')}
+            </button>
+            <button type="button" onclick="nkOpen()" class="bottom-nav-item" aria-label="سلة النواقص">
+                ${uiIcon('cart', 'w-6 h-6')}
+                <b class="s3-nbadge s3-nb-cart" hidden></b>
+                <span class="bottom-nav-label">النواقص</span>
+            </button>
+            <button type="button" onclick="s3OpenOrders()" class="bottom-nav-item" aria-label="الطلبات">
+                ${uiIcon('bell', 'w-6 h-6')}
+                <b class="s3-nbadge s3-nb-orders" hidden></b>
+                <span class="bottom-nav-label">الطلبات</span>
+            </button>
+            <button type="button" onclick="openAccountScreen()" class="bottom-nav-item" aria-label="حسابي">
+                <span class="user-avatar-btn">${avatar}</span>
+                <span class="bottom-nav-label">حسابي</span>
+            </button>
+        `;
+        sync();
+    };
+
+    // ---------- شاشة عمليات البيع / الشراء (تمت | لم تتم) ----------
+    let opsKind = 'sales', opsTab = 'done', opsTok = 0;
+
+    function normPR(r, sales) {
+        return {
+            src: 'شراء قطعة',
+            who: sales ? (r.buyer_name || 'مشتري') : (r.seller_name || 'تاجر'),
+            text: ar(r.part) + ' لموديل ' + (r.model_name || ''),
+            detail: [r.price_type, r.price_info ? 'السعر: ' + r.price_info : ''].filter(Boolean).join(' • '),
+            status: r.status, t: r.created_at
+        };
+    }
+    function normSO(o, sales) {
+        const items = Array.isArray(o.items) ? o.items : [];
+        const ok = items.filter(i => i.ok === true).length;
+        return {
+            src: 'نواقص',
+            who: sales ? (o.from_name || 'تاجر') : (o.to_name || 'تاجر'),
+            text: items.length + ' صنف',
+            detail: o.status === 'confirmed' ? ok + ' من ' + items.length + ' متوفر' : '',
+            status: o.status, t: o.created_at
+        };
+    }
+    function opCard(o) {
+        const chip = o.status === 'confirmed' ? '<span class="s3-count">تمت ✓</span>'
+            : (o.status === 'rejected' ? '<span class="s3-chip">مرفوضة</span>' : '<span class="s3-chip">معلقة ⏳</span>');
+        return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b dir="auto">' + esc(o.who) + '</b>' + chip + '</div>'
+            + '<div class="s3-req-t" dir="auto"><small>' + esc(o.src) + '</small> • ' + esc(o.text) + '</div>'
+            + (o.detail ? '<div class="s3-req-d" dir="auto">' + esc(o.detail) + '</div>' : '')
+            + '<div class="s3-req-m">' + esc(when(o.t)) + '</div></div>';
+    }
+
+    async function renderOps() {
+        if (!currentUserId) { if (typeof renderLoginScreen === 'function') renderLoginScreen(); return; }
+        const my = ++opsTok;
+        const sales = opsKind === 'sales';
+        document.getElementById('appContainer').innerHTML = getHeaderTemplate()
+            + s3BarHtml('renderMenuScreen()', sales ? 'عمليات البيع' : 'عمليات الشراء')
+            + '<div class="s3-scroll"><div class="s3-tabs" id="s3OpsTabs"></div>'
+            + '<div id="s3OpsBody"><div class="s3-empty">جاري التحميل...</div></div></div>';
+
+        let list = [], fails = 0;
+        try {
+            const d = await rpc(sales ? 'get_my_purchase_requests' : 'get_my_orders', { p_user_id: currentUserId });
+            (Array.isArray(d) ? d : []).forEach(r => list.push(normPR(r, sales)));
+        } catch (e) { fails++; console.error(e); }
+        try {
+            const d = await rpc('get_shortage_orders', { p_user_id: currentUserId, p_box: sales ? 'in' : 'out' });
+            (Array.isArray(d) ? d : []).forEach(o => list.push(normSO(o, sales)));
+        } catch (e) { fails++; console.error(e); }
+        if (my !== opsTok) return;
+
+        const body = document.getElementById('s3OpsBody'), tabs = document.getElementById('s3OpsTabs');
+        if (!body || !tabs) return;
+        if (fails >= 2) { body.innerHTML = '<div class="s3-errt">تعذر تحميل العمليات</div>'; return; }
+        list.sort((a, b) => new Date(b.t || 0) - new Date(a.t || 0));
+        const done = list.filter(o => o.status === 'confirmed');
+        const rest = list.filter(o => o.status !== 'confirmed');
+        const cur = opsTab === 'done' ? done : rest;
+        tabs.innerHTML = '<button type="button" class="s3-tab' + (opsTab === 'done' ? ' on' : '') + '" onclick="s3OpsTab(\'done\')">تمت (' + done.length + ')</button>'
+            + '<button type="button" class="s3-tab' + (opsTab === 'rest' ? ' on' : '') + '" onclick="s3OpsTab(\'rest\')">لم تتم (' + rest.length + ')</button>';
+        body.innerHTML = cur.length ? cur.map(opCard).join('')
+            : '<div class="s3-empty">' + (opsTab === 'done' ? 'لا توجد عمليات تمت حتى الآن' : 'لا توجد عمليات معلقة') + '</div>';
+    }
+    window.s3OpsSales = function () { opsKind = 'sales'; opsTab = 'done'; renderOps(); };
+    window.s3OpsBuys = function () { opsKind = 'buys'; opsTab = 'done'; renderOps(); };
+    window.s3OpsTab = function (t) { opsTab = t; renderOps(); };
+
+    // ---------- إضافة الكروت لصفحة القائمة ----------
+    window.addEventListener('load', function () {
+        const orig = window.renderMenuScreen;
+        if (typeof orig !== 'function' || orig.__s3ops) return;
+        window.renderMenuScreen = async function () {
+            await orig.apply(this, arguments);
+            try {
+                const box = document.getElementById('menuPageContent');
+                if (!box || !currentUserId || box.querySelector('[data-s3ops]')) return;
+                let col = box.querySelector('.flex.flex-col');
+                if (!col) { col = document.createElement('div'); col.className = 'flex flex-col gap-3 pb-4'; box.appendChild(col); }
+                col.insertAdjacentHTML('beforeend', '<div data-s3ops class="flex flex-col gap-3">'
+                    + menuListCardHtml('عمليات البيع', 's3OpsSales()')
+                    + menuListCardHtml('عمليات الشراء', 's3OpsBuys()')
+                    + menuListCardHtml('الأصدقاء', 'openFriendsScreen()')
+                    + '</div>');
+            } catch (e) { console.error(e); }
+        };
+        window.renderMenuScreen.__s3ops = true;
+    });
+})();
