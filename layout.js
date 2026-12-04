@@ -1519,7 +1519,7 @@ window.nkAdd = async function (el) {
             + '<div class="nk-d" style="text-align:center">اختار الماركة عشان تشوف نواقصها</div>'
             + names.map((b, i) => '<div class="s3-sec nk-brandcard" onclick="nkPickBrand(' + i + ')"><span dir="auto">' + esc(b) + '</span>'
                 + '<span class="s3-count">' + g[b].n + ' صنف • ' + g[b].q + ' قطعة</span></div>').join('')
-            + '<div class="nk-bar"><button type="button" class="nk-btn alt" onclick="nkCopyMine()">📋 نسخ الكل</button>'
+                        + '<div class="nk-bar"><button type="button" class="nk-btn alt" onclick="nkCopyMine()">📄 PDF للكل</button>'
             + '<button type="button" class="nk-btn main" onclick="nkChoose()">اطلب من تاجر</button></div>';
     }
     function brandView(b) {
