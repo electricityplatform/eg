@@ -1217,6 +1217,9 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
 .nk-meta{font-size:.7rem;color:var(--s3-sub);margin-top:6px}
 .nk-det summary{cursor:pointer;font-weight:800;color:var(--s3-ink);list-style:none;display:flex;justify-content:space-between;gap:8px}
 .nk-det summary::-webkit-details-marker{display:none}
+.nk-addbar{display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-weight:800;font-size:.9rem;color:var(--s3-ink);text-align:center;margin-bottom:10px;-webkit-tap-highlight-color:transparent}
+.nk-addbar:active{transform:scale(.98)}
+.nk-addbar.busy{opacity:.6;pointer-events:none}
 .nk-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:100;background:#0B0B0B;color:#C8F000;padding:10px 18px;border-radius:16px;font-weight:800;font-size:.85rem;box-shadow:0 12px 30px -10px rgba(0,0,0,.6);max-width:88vw;text-align:center}`;
     document.head.appendChild(st);
 
