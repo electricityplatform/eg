@@ -3043,7 +3043,7 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
                 if (!box || !currentUserId || !isAdmin() || box.querySelector('[data-s3ads]')) return;
                 let col = box.querySelector('.flex.flex-col');
                 if (!col) { col = document.createElement('div'); col.className = 'flex flex-col gap-3 pb-4'; box.appendChild(col); }
-                col.insertAdjacentHTML('beforeend', '<div data-s3ads class="flex flex-col gap-3">' + menuListCardHtml('إدارة الإعلانات', 's3AdmOpen('pending')') + '</div>');
+                col.insertAdjacentHTML('beforeend', '<div data-s3ads class="flex flex-col gap-3">' + ;menuListCardHtml('إدارة الإعلانات', 's3AdmOpen(\'pending\')')
             } catch (e) { console.error(e); }
         };
         window.renderMenuScreen.__s3ads = true;
