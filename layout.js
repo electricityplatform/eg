@@ -2113,7 +2113,8 @@ window.nkAdd = async function (el) {
     function prep(m) {
         if (!m._p) m._p = {
             k: [cmp(m.name), cmp(m.code), cmp(m.batt)],
-            w: wordsOf(String(m.name || '') + ' ' + String(m.code || '')).flatMap(splitDL)
+                      w: wordsOf(String(m.name || '') + ' ' + String(m.code || '')).flatMap(splitDL),
+            nw: wordsOf(String(m.name || '')).flatMap(splitDL)
         };
         return m._p;
     }
