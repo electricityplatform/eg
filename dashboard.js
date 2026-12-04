@@ -236,7 +236,7 @@ async function renderMainDashboard() {
     const html = `
         ${getHeaderTemplate('home')}
         <div class="flex-1 overflow-y-auto home-scroll s3-scroll">
-            ${typeof homeHeroHtml === 'function' ? homeHeroHtml() : ''}
+            
             ${getSearchBarHtml()}
             ${typeof phone3dSectionHtml === 'function' ? phone3dSectionHtml() : ''}
             <div class="s3-hd"><h3>الأقسام</h3></div>
@@ -249,7 +249,7 @@ async function renderMainDashboard() {
         </div>
     `;
     document.getElementById('appContainer').innerHTML = html;
-    if (typeof initHomeHero === 'function') initHomeHero();
+    
     if (typeof phone3dMount === 'function') phone3dMount();
     loadDynamicMenuIntoSidebar();
 
