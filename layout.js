@@ -2030,3 +2030,25 @@ window.nkAdd = async function (el) {
         return prev(q);
     };
 })();
+// ================= تحويل ردمي / ريدمي / رينو / كور لإنجليزي وقت الكتابة =================
+(function () {
+    const MAP = [
+        [/(^|\s)(ريدمي|ريدمى|ردمي|ردمى|ريمي|ريدمبي)(?=\s|$)/g, '$1redmi'],
+        [/(^|\s)ري?د\s+مي(?=\s|$)/g, '$1redmi'],
+        [/(^|\s)(رينو|رنو|رينوا|ريانو|رينوه)(?=\s|$)/g, '$1reno'],
+        [/(^|\s)(كور|كوور|كورر|كورا)(?=\s|$)/g, '$1core']
+    ];
+    function fix(v) {
+        let c = String(v == null ? '' : v);
+        MAP.forEach(function (m) { c = c.replace(m[0], m[1]); });
+        return c;
+    }
+    document.addEventListener('input', function (e) {
+        const i = e.target;
+        if (!i || !i.closest || !i.closest('.app-search-bar')) return;
+        const c = fix(i.value);
+        if (c !== i.value) i.value = c;
+    }, true);
+    const prev = window.s3SearchInput;
+    window.s3SearchInput = function (q) { return prev(fix(q)); };
+})();
