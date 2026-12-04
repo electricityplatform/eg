@@ -1280,7 +1280,7 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
     }
 
     // ---------- كارت "أضف للنواقص" في شاشة القطعة ----------
- async function injectAddCard(partName) {
+async function injectAddCard(partName) {
     if (!currentUserId) return;
     const box = document.getElementById('mprBox');
     if (!box || box.querySelector('#nkAddCard')) return;
@@ -1288,16 +1288,23 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
     if (!brandSlug || !partSlug) return;
     let types = [];
     try { types = typesOf(await priceSellers(brandSlug, partSlug, selectedModel)); } catch (e) { console.error(e); }
+    let exists = false;
+    try {
+        const mine = await rpc('get_my_shortage_items', { p_user_id: currentUserId });
+        exists = (Array.isArray(mine) ? mine : []).some(function (x) {
+            return String(x.brand) === String(brandSlug) && String(x.part) === String(partSlug) && String(x.model_name) === String(selectedModel);
+        });
+    } catch (e) { console.error(e); }
     const box2 = document.getElementById('mprBox');
     if (!box2 || box2.querySelector('#nkAddCard') || selectedPart !== partName) return;
 
     const el = document.createElement('div');
-    el.className = 's3-sec nk-addbar';
+    el.className = 's3-sec nk-addbar' + (exists ? ' dup' : '');
     el.id = 'nkAddCard';
     el.setAttribute('role', 'button');
     el.tabIndex = 0;
     el.dataset.type = types[0] || '';
-    el.innerHTML = '<span>🧺 أضف لنواقص المحل</span>';
+    el.innerHTML = '<span>' + (exists ? '⛔ موجودة بالفعل في سلة النواقص' : '🧺 أضف لنواقص المحل') + '</span>';
     el.onclick = function () { nkAdd(el); };
 
     const place = function () {
