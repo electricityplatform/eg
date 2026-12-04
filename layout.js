@@ -2010,3 +2010,24 @@ window.nkAdd = async function (el) {
         }, 700);
     }, true);
 })();
+// ================= تحويل ريدمي / رينو / كور لإنجليزي في أول البحث =================
+(function () {
+    const prev = window.s3SearchInput;
+    const MAP = [
+        [/(^|\s)(ريدمي|ريدمى|ردمي|ريمي|ريدمبي)(?=\s|$)/g, '$1redmi'],
+        [/(^|\s)ري?د\s+مي(?=\s|$)/g, '$1redmi'],
+        [/(^|\s)(رينو|رنو|رينوا|ريانو|رينوه)(?=\s|$)/g, '$1reno'],
+        [/(^|\s)(كور|كوور|كورر|كورا)(?=\s|$)/g, '$1core']
+    ];
+    window.s3SearchInput = function (q) {
+        let t = String(q == null ? '' : q);
+        let c = t;
+        MAP.forEach(function (m) { c = c.replace(m[0], m[1]); });
+        if (c !== t) {
+            const i = document.querySelector('#appContainer .app-search-bar input');
+            if (i) i.value = c;
+            q = c;
+        }
+        return prev(q);
+    };
+})();
