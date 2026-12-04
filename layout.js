@@ -1184,7 +1184,43 @@ async function copyText(text) {
 window.nkCopyMine = async function (brand) {
     const list = brand ? basket.filter(x => ar(x.brand_label || x.brand) === brand) : basket;
     if (!list.length) return;
-    await copyText(basketText(list));
+
+    const g = {};
+    sortItems(list).forEach(it => { const b = ar(it.brand_label || it.brand); (g[b] = g[b] || []).push(it); });
+    let body = '';
+    Object.keys(g).forEach(b => {
+        body += '<h2>' + esc(b) + '</h2>';
+        groupParts(g[b]).forEach(pp => {
+            body += '<h3>' + esc(pp[0]) + '</h3><table><tr><th>الموديل</th><th>النوع</th><th>العداد</th><th>الجودة</th><th>ملاحظة</th></tr>'
+                + pp[1].map(it => '<tr><td>' + esc(it.model_name) + '</td><td>' + esc(ar(it.part_label || it.part)) + '</td><td>'
+                    + esc(it.qty) + '</td><td>' + esc(it.price_type || '—') + '</td><td>' + esc(it.note || '') + '</td></tr>').join('')
+                + '</table>';
+        });
+    });
+    const html = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>نواقص ' + esc(currentUserName || '') + '</title>'
+        + '<style>body{font-family:Cairo,Tahoma,Arial,sans-serif;padding:16px;color:#111}'
+        + 'h1{font-size:18px;margin:0 0 4px}.m{color:#666;font-size:12px;margin-bottom:14px}'
+        + 'h2{background:#C8F000;padding:6px 10px;border-radius:8px;font-size:15px;margin:18px 0 6px}'
+        + 'h3{font-size:14px;margin:12px 0 4px}'
+        + 'table{width:100%;border-collapse:collapse;margin-bottom:6px;font-size:13px}'
+        + 'th,td{border:1px solid #ccc;padding:5px 8px;text-align:right}th{background:#f2f2f2}'
+        + 'tr{page-break-inside:avoid}</style></head><body>'
+        + '<h1>🧺 نواقص ' + esc(currentUserName || '') + '</h1>'
+        + '<div class="m">' + esc(new Date().toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' })) + '</div>'
+        + body + '</body></html>';
+
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    document.body.appendChild(f);
+    f.contentDocument.open();
+    f.contentDocument.write(html);
+    f.contentDocument.close();
+    setTimeout(function () {
+        try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { console.error(e); alert('تعذر فتح الطباعة'); }
+        setTimeout(function () { f.remove(); }, 60000);
+    }, 400);
+    toast('اختار "حفظ كـ PDF" من شاشة الطباعة');
+
     try {
         await rpc('log_shortage_copy', {
             p_user_id: String(currentUserId),
