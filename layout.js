@@ -1713,6 +1713,19 @@ window.nkAdd = async function (el) {
         + '</details>').join('')
         : '<div class="s3-empty">لا توجد سلات نواقص حالياً</div>';
 }
+       async function renderAdminCopies(my) {
+        const d = await rpc('get_shortage_copy_log', { p_user_id: currentUserId });
+        const body = document.getElementById('nkBody');
+        if (!body || tab !== my) return;
+        if (!d || d.success === false) { body.innerHTML = '<div class="s3-errt">' + esc((d && d.message) || 'غير مسموح') + '</div>'; return; }
+        const list = d.logs || [];
+        body.innerHTML = list.length ? list.map(function (l) {
+            return '<div class="s3-sec nk-order"><div class="s3-sec-h"><b dir="auto">' + esc(l.owner_name || '؟') + '</b>'
+                + '<span class="s3-count">' + esc(l.items_count) + ' صنف • ' + esc(l.pieces_count) + ' قطعة</span></div>'
+                + '<div class="nk-t" dir="auto">نسخ ' + (l.brand ? 'نواقص ماركة ' + esc(l.brand) : 'سلته كاملة') + '</div>'
+                + '<div class="nk-meta">🕒 ' + esc(when(l.copied_at)) + (l.phone ? ' • <a href="tel:' + esc(l.phone) + '">' + esc(l.phone) + '</a>' : '') + '</div></div>';
+        }).join('') : '<div class="s3-empty">لا توجد عمليات نسخ حتى الآن</div>';
+    }
     async function renderAdminOrders(my) {
         const d = await rpc('get_all_shortage_orders', { p_user_id: currentUserId });
         const body = document.getElementById('nkBody');
