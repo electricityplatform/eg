@@ -1277,195 +1277,44 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
     }
 
     // ---------- كارت "أضف للنواقص" في شاشة القطعة ----------
-    async function injectAddCard(partName) {
-        if (!currentUserId) return;
-        const box = document.getElementById('mprBox');
-        if (!box || box.querySelector('#nkAddCard')) return;
-        const brandSlug = sdcBrandSlug(selectedBrand), partSlug = sdcPartSuffix(partName);
-        if (!brandSlug || !partSlug) return;
-        let types = [];
-        try { types = typesOf(await priceSellers(brandSlug, partSlug, selectedModel)); } catch (e) { console.error(e); }
-        const box2 = document.getElementById('mprBox');
-        if (!box2 || box2.querySelector('#nkAddCard') || selectedPart !== partName) return;
+  async function injectAddCard(partName) {
+    if (!currentUserId) return;
+    const box = document.getElementById('mprBox');
+    if (!box || box.querySelector('#nkAddCard')) return;
+    const brandSlug = sdcBrandSlug(selectedBrand), partSlug = sdcPartSuffix(partName);
+    if (!brandSlug || !partSlug) return;
+    let types = [];
+    try { types = typesOf(await priceSellers(brandSlug, partSlug, selectedModel)); } catch (e) { console.error(e); }
+    const box2 = document.getElementById('mprBox');
+    if (!box2 || box2.querySelector('#nkAddCard') || selectedPart !== partName) return;
 
-        const el = document.createElement('div');
-        el.className = 's3-sec'; el.id = 'nkAddCard';
-        el.innerHTML = '<div class="s3-sec-h"><b>🧺 أضف للنواقص</b></div><div class="nk-form">'
-            + (types.length > 1
-                ? '<select id="nkType" class="nk-in" style="flex-basis:100%">' + types.map(t => '<option value="' + esc(t) + '">' + esc(t || 'السعر') + '</option>').join('') + '</select>'
-                : '<input type="hidden" id="nkType" value="' + esc(types[0] || '') + '">')
-            + '<input id="nkQty" class="nk-in nk-qty" type="number" min="1" max="999" value="1" inputmode="numeric" aria-label="الكمية">'
-            + '<input id="nkNote" class="nk-in" type="text" maxlength="300" placeholder="ملاحظة (اختياري)">'
-            + '<button type="button" class="nk-btn" onclick="nkAdd(this)">أضف للسلة</button></div>';
-        const place = function () {
-    const secs = Array.from(box2.querySelectorAll('.s3-sec')).filter(function (x) {
-        return x !== el && /توافق|توفيق/.test(x.textContent.slice(0, 80));
-    });
-    const compat = secs[secs.length - 1];
-    if (compat) { if (compat.nextElementSibling !== el) compat.insertAdjacentElement('afterend', el); }
-    else if (box2.lastElementChild !== el) box2.appendChild(el);
-};
-box2.appendChild(el);
-place();
-new MutationObserver(place).observe(box2, { childList: true, subtree: true });
-       
-    }
+    const el = document.createElement('div');
+    el.className = 'nk-add'; el.id = 'nkAddCard';
+    el.innerHTML = '<div class="nk-add-h">🧺 ناقصك القطعة دي؟ ضيفها للسلة</div>'
+        + (types.length > 1
+            ? '<div class="nk-chips">' + types.map(function (t, i) {
+                return '<button type="button" class="nk-chip' + (i ? '' : ' on') + '" data-v="' + esc(t) + '" onclick="nkPickType(this)">' + esc(t || 'السعر') + '</button>';
+            }).join('') + '</div>' : '')
+        + '<input type="hidden" id="nkType" value="' + esc(types[0] || '') + '">'
+        + '<div class="nk-add-r"><div class="nk-step"><button type="button" onclick="nkAddStep(-1)">−</button>'
+        + '<input id="nkQty" type="number" min="1" max="999" value="1" inputmode="numeric" aria-label="الكمية">'
+        + '<button type="button" onclick="nkAddStep(1)">+</button></div>'
+        + '<button type="button" class="nk-add-go" onclick="nkAdd(this)">أضف للسلة</button></div>'
+        + '<button type="button" class="nk-link" onclick="nkToggleNote(this)">＋ إضافة ملاحظة</button>'
+        + '<input id="nkNote" class="nk-in" type="text" maxlength="300" placeholder="ملاحظة (اختياري)" hidden>';
 
-    window.nkAdd = async function (btn) {
-        const qty = Math.max(1, Math.min(999, parseInt(document.getElementById('nkQty').value, 10) || 1));
-        btn.disabled = true;
-        try {
-            const r = await rpc('add_shortage_item', {
-                p_user_id: currentUserId,
-                p_brand: sdcBrandSlug(selectedBrand), p_brand_label: selectedBrand,
-                p_model: selectedModel,
-                p_part: sdcPartSuffix(selectedPart), p_part_label: selectedPart,
-                p_price_type: document.getElementById('nkType').value,
-                p_qty: qty,
-                p_note: (document.getElementById('nkNote').value || '').trim() || null
-            });
-            if (r && r.success === false) alert(r.message || 'تعذر الإضافة');
-            else {
-                toast('تمت الإضافة لسلة النواقص ✓');
-                document.getElementById('nkNote').value = '';
-                document.getElementById('nkQty').value = 1;
-            }
-        } catch (e) { console.error(e); alert('تعذر الإضافة: ' + (e && e.message ? e.message : e)); }
-        btn.disabled = false;
+    const place = function () {
+        const secs = Array.from(box2.querySelectorAll('.s3-sec')).filter(function (x) {
+            return x !== el && /توافق|توفيق/.test(x.textContent.slice(0, 80));
+        });
+        const compat = secs[secs.length - 1];
+        if (compat) { if (compat.nextElementSibling !== el) compat.insertAdjacentElement('afterend', el); }
+        else if (box2.lastElementChild !== el) box2.appendChild(el);
     };
-
-    window.addEventListener('load', function () {
-        const orig = window.renderBuyPartScreen;
-        if (typeof orig === 'function') {
-            window.renderBuyPartScreen = async function (partName) {
-                await orig.apply(this, arguments);
-                try { await injectAddCard(partName); } catch (e) { console.error(e); }
-            };
-        }
-    });
-
-    // ---------- زرار السلة في الهيدر + العدّاد ----------
-    function paintBadge() {
-        const b = document.querySelector('.nk-cartbtn b');
-        if (!b) return;
-        const n = (badge.in || 0) + (badge.out || 0);
-        b.textContent = n > 99 ? '99+' : String(n);
-        b.hidden = !n;
-    }
-    function ensureCartBtn() {
-        const nav = document.querySelector('#appContainer .app-topbar .navbar');
-        if (!nav || !currentUserId || nav.querySelector('.nk-cartbtn')) return;
-        const b = document.createElement('button');
-        b.type = 'button'; b.className = 'nk-cartbtn';
-        b.setAttribute('aria-label', 'سلة النواقص');
-        b.onclick = function () { window.nkOpen(); };
-        b.innerHTML = uiIcon('cart', 'w-5 h-5') + '<b hidden></b>';
-        nav.appendChild(b);
-        paintBadge();
-    }
-    const host = document.getElementById('appContainer');
-    if (host) new MutationObserver(ensureCartBtn).observe(host, { childList: true });
-    ensureCartBtn();
-
-    async function refreshBadge() {
-        if (!currentUserId || document.hidden) return;
-        try {
-            const d = (await rpc('get_shortage_badge', { p_user_id: currentUserId })) || {};
-            const nb = { in: Number(d.in) || 0, out: Number(d.out) || 0 };
-            if (badgeInit) {
-                if (nb.in > badge.in) toast('وصلك طلب نواقص جديد 🔔');
-                else if (nb.out > badge.out) toast('فيه رد على طلب النواقص بتاعك 🔔');
-            }
-            badge = nb; badgeInit = true;
-            paintBadge();
-        } catch (e) {}
-    }
-    setInterval(refreshBadge, 20000);
-    setTimeout(refreshBadge, 3000);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshBadge(); });
-
-    // ---------- الشاشة الرئيسية للسلة ----------
-    async function render() {
-        if (!currentUserId) { if (typeof renderLoginScreen === 'function') renderLoginScreen(); return; }
-        const tabs = [['cart', 'السلة'], ['out', 'طلباتي'], ['in', 'واردة']];
-        if (isAdmin()) tabs.push(['ab', 'سلات التجار'], ['ao', 'كل الطلبات']);
-        if (!tabs.some(t => t[0] === tab)) tab = 'cart';
-        const my = tab;
-        document.getElementById('appContainer').innerHTML = getHeaderTemplate()
-            + s3BarHtml('renderMainDashboard()', 'سلة النواقص')
-            + '<div class="s3-scroll"><div class="nk-tabs">'
-            + tabs.map(t => '<button type="button" class="nk-tab' + (t[0] === my ? ' on' : '') + '" onclick="nkOpen(\'' + t[0] + '\')">' + t[1]
-                + (t[0] === 'in' && badge.in ? '<i>' + badge.in + '</i>' : '')
-                + (t[0] === 'out' && badge.out ? '<i>' + badge.out + '</i>' : '') + '</button>').join('')
-            + '</div><div id="nkBody"><div class="s3-empty">جاري التحميل...</div></div></div>';
-        try {
-            if (my === 'cart') await renderCart(my);
-            else if (my === 'out' || my === 'in') await renderOrders(my);
-            else if (my === 'ab') await renderAdminBaskets(my);
-            else await renderAdminOrders(my);
-        } catch (e) {
-            const b = document.getElementById('nkBody');
-            if (b && tab === my) b.innerHTML = '<div class="s3-errt">تعذر التحميل: ' + esc(e && e.message ? e.message : e) + '</div>';
-        }
-    }
-    window.nkOpen = function (which) {
-        if (which) tab = which;
-        else if (badge.in > 0) tab = 'in';
-        else if (badge.out > 0) tab = 'out';
-        else tab = 'cart';
-        render();
-    };
-
-    // ---------- تاب السلة ----------
-    function itemCard(it) {
-        return '<div class="s3-sec nk-item" id="nk-i-' + it.id + '">'
-            + '<div class="nk-row"><div class="nk-t" dir="auto"><b>' + esc(ar(it.part_label || it.part)) + '</b> — ' + esc(it.model_name) + '</div>'
-            + '<button type="button" class="nk-x" onclick="nkDel(' + it.id + ')" aria-label="حذف">✕</button></div>'
-            + '<div class="nk-d" dir="auto">' + esc(ar(it.brand_label || it.brand)) + (it.price_type ? ' • ' + esc(it.price_type) : '') + '</div>'
-            + '<div class="nk-row nk-ctl"><div class="nk-step"><button type="button" onclick="nkQty(' + it.id + ',-1)">−</button><span id="nk-q-' + it.id + '">' + it.qty + '</span><button type="button" onclick="nkQty(' + it.id + ',1)">+</button></div>'
-            + '<input class="nk-in" maxlength="300" placeholder="ملاحظة" value="' + esc(it.note || '') + '" onchange="nkNote(' + it.id + ',this.value)"></div></div>';
-    }
-  async function renderCart(my) {
-    const d = await rpc('get_my_shortage_items', { p_user_id: currentUserId });
-    basket = sortItems(Array.isArray(d) ? d : []);
-    const body = document.getElementById('nkBody');
-    if (!body || tab !== my) return;
-    if (!basket.length) {
-        body.innerHTML = '<div class="s3-empty">سلة النواقص فاضية.<br>افتح أي قطعة من «شراء قطع الغيار» واضغط «أضف للنواقص».</div>';
-        return;
-    }
-    body.innerHTML = basket.map(itemCard).join('')
-        + '<button type="button" class="nk-btn alt block" onclick="nkCopyMine()">📋 نسخ سلة النواقص</button>'
-        + '<button type="button" class="nk-btn block" onclick="nkChoose()">اطلب النواقص من تاجر (' + basket.length + ' صنف)</button>';
+    box2.appendChild(el);
+    place();
+    new MutationObserver(place).observe(box2, { childList: true, subtree: true });
 }
-    async function saveItem(it) {
-        try { await rpc('update_shortage_item', { p_user_id: currentUserId, p_id: it.id, p_qty: it.qty, p_note: it.note || null }); }
-        catch (e) { console.error(e); alert('تعذر حفظ التعديل'); }
-    }
-    window.nkQty = function (id, delta) {
-        const it = basket.find(x => x.id === id);
-        if (!it) return;
-        it.qty = Math.max(1, Math.min(999, (Number(it.qty) || 1) + delta));
-        const s = document.getElementById('nk-q-' + id);
-        if (s) s.textContent = it.qty;
-        saveItem(it);
-    };
-    window.nkNote = function (id, val) {
-        const it = basket.find(x => x.id === id);
-        if (!it) return;
-        it.note = String(val || '').trim();
-        saveItem(it);
-    };
-    window.nkDel = async function (id) {
-        if (!confirm('حذف الصنف من السلة؟')) return;
-        try {
-            await rpc('delete_shortage_item', { p_user_id: currentUserId, p_id: id });
-            basket = basket.filter(x => x.id !== id);
-            const el = document.getElementById('nk-i-' + id);
-            if (el) el.remove();
-            if (!basket.length) render();
-        } catch (e) { console.error(e); alert('تعذر الحذف'); }
-    };
 
     // ---------- اختيار التاجر (السعر قدام كل صنف: جملة للتاجر، قطاعى للفني) ----------
     window.nkChoose = async function () {
