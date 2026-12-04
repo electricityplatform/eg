@@ -458,29 +458,25 @@ function renderBottomNav() {
     const nav = document.querySelector('.bottom-nav');
     if (!nav) return;
     layoutInjectStyles();
-    const loggedIn = !!(currentUserId && currentUserName);
-    const avatar = loggedIn
-        ? (typeof profileAvatarHtml === 'function' ? profileAvatarHtml() : uiIcon('user', 'w-6 h-6'))
-        : ((typeof rememberedAvatarHtml === 'function' && rememberedAvatarHtml()) || uiIcon('user', 'w-6 h-6'));   // مفيش حد داخل: صورة "تذكرني" لو موجودة
     nav.innerHTML = `
         <button type="button" onclick="renderMainDashboard()" class="bottom-nav-item" aria-label="الرئيسية">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
             <span class="bottom-nav-label">الرئيسية</span>
         </button>
-        <button type="button" onclick="renderMenuScreen()" class="bottom-nav-item" aria-label="القائمة">
-            ${uiIcon('menu', 'w-6 h-6')}
-            <span class="bottom-nav-label">القائمة</span>
+        <button type="button" onclick="nkOpen()" class="bottom-nav-item" aria-label="سلة النواقص">
+            ${uiIcon('cart', 'w-6 h-6')}
+            <span class="bottom-nav-label">النواقص</span>
         </button>
         <button type="button" onclick="s3NavMic()" class="s3-mid" aria-label="بحث صوتي">
             ${uiIcon('mic', 'w-6 h-6')}
         </button>
-        <button type="button" onclick="openFriendsScreen()" class="bottom-nav-item" aria-label="الأصدقاء">
-            ${uiIcon('users', 'w-6 h-6')}
-            <span class="bottom-nav-label">الأصدقاء</span>
+        <button type="button" onclick="s3OpenOrders()" class="bottom-nav-item" aria-label="الطلبات">
+            ${uiIcon('bell', 'w-6 h-6')}
+            <span class="bottom-nav-label">الطلبات</span>
         </button>
-        <button type="button" onclick="openAccountScreen()" class="bottom-nav-item" aria-label="حسابي">
-            <span class="user-avatar-btn">${avatar}</span>
-            <span class="bottom-nav-label">حسابي</span>
+        <button type="button" onclick="renderMenuScreen()" class="bottom-nav-item" aria-label="القائمة">
+            ${uiIcon('menu', 'w-6 h-6')}
+            <span class="bottom-nav-label">القائمة</span>
         </button>
     `;
 }
