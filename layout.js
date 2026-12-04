@@ -1309,28 +1309,28 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
     place();
     new MutationObserver(place).observe(box2, { childList: true, subtree: true });
 }
-    window.nkAdd = async function (btn) {
-        const qty = Math.max(1, Math.min(999, parseInt(document.getElementById('nkQty').value, 10) || 1));
-        btn.disabled = true;
-        try {
-            const r = await rpc('add_shortage_item', {
-                p_user_id: currentUserId,
-                p_brand: sdcBrandSlug(selectedBrand), p_brand_label: selectedBrand,
-                p_model: selectedModel,
-                p_part: sdcPartSuffix(selectedPart), p_part_label: selectedPart,
-                p_price_type: document.getElementById('nkType').value,
-                p_qty: qty,
-                p_note: (document.getElementById('nkNote').value || '').trim() || null
-            });
-            if (r && r.success === false) alert(r.message || 'تعذر الإضافة');
-            else {
-                toast('تمت الإضافة لسلة النواقص ✓');
-                document.getElementById('nkNote').value = '';
-                document.getElementById('nkQty').value = 1;
-            }
-        } catch (e) { console.error(e); alert('تعذر الإضافة: ' + (e && e.message ? e.message : e)); }
-        btn.disabled = false;
-    };
+ window.nkAdd = async function (el) {
+    if (el.classList.contains('busy')) return;
+    el.classList.add('busy');
+    try {
+        const r = await rpc('add_shortage_item', {
+            p_user_id: currentUserId,
+            p_brand: sdcBrandSlug(selectedBrand), p_brand_label: selectedBrand,
+            p_model: selectedModel,
+            p_part: sdcPartSuffix(selectedPart), p_part_label: selectedPart,
+            p_price_type: el.dataset.type || '',
+            p_qty: 1,
+            p_note: null
+        });
+        if (r && r.success === false) alert(r.message || 'تعذر الإضافة');
+        else {
+            toast('تمت الإضافة لسلة النواقص ✓');
+            const s = el.querySelector('span');
+            if (s) { s.textContent = '✓ تمت الإضافة'; setTimeout(function () { s.textContent = '🧺 أضف لنواقص المحل'; }, 1500); }
+        }
+    } catch (e) { console.error(e); alert('تعذر الإضافة: ' + (e && e.message ? e.message : e)); }
+    el.classList.remove('busy');
+};
 
     window.addEventListener('load', function () {
         const orig = window.renderBuyPartScreen;
