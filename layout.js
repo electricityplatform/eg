@@ -1452,7 +1452,8 @@ window.nkAdd = async function (el) {
         try {
             if (my === 'cart') await renderCart(my);
             else if (my === 'out' || my === 'in') await renderOrders(my);
-            else if (my === 'ab') await renderAdminBaskets(my);
+                        else if (my === 'ab') await renderAdminBaskets(my);
+            else if (my === 'ac') await renderAdminCopies(my);
             else await renderAdminOrders(my);
         } catch (e) {
             const b = document.getElementById('nkBody');
