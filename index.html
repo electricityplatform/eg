@@ -80,7 +80,7 @@
     <link rel="stylesheet" href="style.css?v=20261107-12">
     <link rel="stylesheet" href="theme.css?v=20261120-85">
     <link rel="stylesheet" href="assistant.css?v=20261110-3">
-      <style>
+       <style>
         /* ===== تخطيط الكمبيوتر (شاشات 1024px فأكتر) ===== */
         @media (min-width: 1024px) {
             html body main { max-width: 1180px !important; margin-inline: auto; box-shadow: 0 0 40px rgba(0, 0, 0, .18); }
@@ -102,9 +102,12 @@
             /* الشريط السفلي أعرض شوية */
             html body nav.bottom-nav { width: min(calc(100% - 28px), 640px) !important; }
         }
-            /* إخفاء البنر الأصفر بتاع إعلانات التجار */
-        
-    </style>
+
+        /* لوحة الإعلانات متصلة بالهيدر وبحواف الشاشة */
+        html body #appContainer .s3-hero { margin: -10px calc(-1 * var(--s3-pad)) 14px !important; border-radius: 0 0 30px 30px !important; }
+        html body #appContainer { padding-inline: 0; }
+        html body #appContainer > *:not(.s3-hero):not(.app-topbar) { margin-inline: 16px; }
+    </style> 
 </head>
 <body class="h-[100dvh] bg-base-100 text-base-content flex items-center justify-center overflow-hidden">
 
