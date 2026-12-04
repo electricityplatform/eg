@@ -2122,7 +2122,7 @@ window.nkAdd = async function (el) {
     function modelScore(m, mt, Q) {
         const p = prep(m);
         let best = Infinity;
-        for (const k of p.k) {
+               for (const k of (Q.length >= 3 ? p.k : [])) {
             if (!k) continue;
             const i = k.indexOf(Q);
             if (i >= 0) best = Math.min(best, i * 0.001 + (k.length - Q.length) * 0.01);
