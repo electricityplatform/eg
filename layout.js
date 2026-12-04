@@ -1220,6 +1220,18 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
 .nk-addbar{display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-weight:800;font-size:.9rem;color:var(--s3-ink);text-align:center;margin-bottom:10px;-webkit-tap-highlight-color:transparent}
 .nk-addbar:active{transform:scale(.98)}
 .nk-addbar.busy{opacity:.6;pointer-events:none}
+.nk-addbar.dup{background:var(--s3-redbg,#FDE7E5)!important;border-color:#D93025!important;color:var(--s3-red,#D93025)!important;cursor:default}
+.nk-brandcard{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-size:.95rem;font-weight:800;color:var(--s3-ink)}
+.nk-brandcard:active{transform:scale(.98)}
+.nk-tbl{padding-bottom:6px}
+.nk-tt{font-weight:800;font-size:.9rem;color:var(--s3-ink);margin-bottom:6px}
+.nk-tr{display:grid;grid-template-columns:1.3fr 1fr auto 1fr 28px;gap:6px;align-items:center;padding:7px 0;border-bottom:1px solid var(--s3-line);font-size:.78rem;color:var(--s3-ink)}
+.nk-tr:last-child{border-bottom:0}
+.nk-th{font-weight:800;color:var(--s3-sub);font-size:.68rem}
+.nk-tr .nk-step button{width:26px;height:28px;font-size:1rem}
+.nk-tr .nk-step span{min-width:24px}
+.nk-tr .nk-x{width:26px;height:26px}
+.nk-rn{grid-column:1/-1;font-size:.7rem;color:var(--s3-sub)}
 .nk-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:100;background:#0B0B0B;color:#C8F000;padding:10px 18px;border-radius:16px;font-weight:800;font-size:.85rem;box-shadow:0 12px 30px -10px rgba(0,0,0,.6);max-width:88vw;text-align:center}`;
     document.head.appendChild(st);
 
