@@ -1639,19 +1639,29 @@ new MutationObserver(place).observe(box2, { childList: true, subtree: true });
         body.innerHTML = list.length ? list.map(o => orderCard(o, 'admin')).join('') : '<div class="s3-empty">لا توجد طلبات نواقص بين التجار بعد</div>';
     }
 })();
-// ================= مربع التجار: سكرول داخلي بدل ما الكروت تاخد الشاشة كلها =================
+// ================= التجار: كروت جنب بعض (سحب) بألوان الموقع =================
 (function () {
+    const COLORS = ['#C8F000', '#FFD400', '#6CF0B0', '#FFB800'];
+    const SEL = '.s3-seller, .nk-seller';
+
     const st = document.createElement('style');
-    st.textContent = '.s3-sellers-box{max-height:min(62vh,460px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;'
-        + 'padding:8px;margin-bottom:12px;border:1px solid var(--s3-line);border-radius:20px;background:var(--s3-card)}'
-        + '.s3-sellers-box>*:last-child{margin-bottom:0}';
+    st.textContent =
+        '.s3-sellers-box{display:flex;gap:10px;overflow-x:auto;overflow-y:visible;padding:4px 2px 12px;margin-bottom:8px;'
+        + 'scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-width:none}'
+        + '.s3-sellers-box::-webkit-scrollbar{display:none}'
+        + '.s3-sellers-box>.s3-seller,.s3-sellers-box>.nk-seller{flex:0 0 86%;min-width:0;margin:0!important;scroll-snap-align:center}'
+        + '.s3-sellers-box>[data-sc]{border:1px solid color-mix(in srgb,var(--sc) 60%,transparent)!important;border-radius:20px;'
+        + 'background:color-mix(in srgb,var(--sc) 20%,var(--s3-card))!important;box-shadow:0 10px 24px -16px var(--sc)}'
+        + '.s3-sellers-box>[data-sc] .s3-seller-h,.s3-sellers-box>[data-sc] .s3-sec-h{background:var(--sc)!important;color:#0B0B0B!important;'
+        + 'border-radius:14px;padding:7px 12px;margin-bottom:8px}'
+        + '.s3-sellers-box>[data-sc] .s3-seller-h b,.s3-sellers-box>[data-sc] .s3-sec-h b,.s3-sellers-box>[data-sc] .s3-seller-h i{color:#0B0B0B!important}'
+        + '.s3-sellers-box>[data-sc] .s3-sec-h .s3-count{background:#0B0B0B;color:var(--sc)}';
     document.head.appendChild(st);
 
-    const SEL = '.s3-seller, .nk-seller';
     let queued = false;
-    function wrap() {
+    function run() {
         queued = false;
-        document.querySelectorAll('#appContainer ' + SEL.split(',').join(', #appContainer ')).forEach(function (s) {
+        document.querySelectorAll('#appContainer .s3-seller, #appContainer .nk-seller').forEach(function (s) {
             if (s.closest('.s3-sellers-box') || s.closest('details')) return;
             const box = document.createElement('div');
             box.className = 's3-sellers-box';
@@ -1659,12 +1669,19 @@ new MutationObserver(place).observe(box2, { childList: true, subtree: true });
             let n = s;
             while (n && n.matches && n.matches(SEL)) { const nx = n.nextElementSibling; box.appendChild(n); n = nx; }
         });
+        document.querySelectorAll('.s3-sellers-box').forEach(function (box) {
+            Array.from(box.children).forEach(function (c, i) {
+                if (c.hasAttribute('data-sc')) return;
+                c.setAttribute('data-sc', '1');
+                c.style.setProperty('--sc', COLORS[i % COLORS.length]);
+            });
+        });
     }
     const host = document.getElementById('appContainer');
     if (host) new MutationObserver(function () {
-        if (!queued) { queued = true; requestAnimationFrame(wrap); }
+        if (!queued) { queued = true; requestAnimationFrame(run); }
     }).observe(host, { childList: true, subtree: true });
-    wrap();
+    run();
 })();
 // ================= الميك: اضغط وكلّم، سيب = يبحث (Push-to-talk) =================
 (function () {
