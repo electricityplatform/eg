@@ -103,10 +103,8 @@
             html body nav.bottom-nav { width: min(calc(100% - 28px), 640px) !important; }
         }
 
-        /* لوحة الإعلانات متصلة بالهيدر وبحواف الشاشة */
-        html body #appContainer .s3-hero { margin: -10px calc(-1 * var(--s3-pad)) 14px !important; border-radius: 0 0 30px 30px !important; }
-        html body #appContainer { padding-inline: 0; }
-        html body #appContainer > *:not(.s3-hero):not(.app-topbar) { margin-inline: 16px; }
+                /* لوحة الإعلانات متصلة بالهيدر */
+        html body #appContainer .s3-hero { margin-top: -10px !important; border-radius: 0 0 30px 30px !important; }
     </style> 
 </head>
 <body class="h-[100dvh] bg-base-100 text-base-content flex items-center justify-center overflow-hidden">
