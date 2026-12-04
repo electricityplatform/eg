@@ -304,6 +304,7 @@ function s3VoiceSearch() {
 
 // ================= أيقونة عنصر القائمة الجانبية =================
 function menuIconFor(item) {
+    if (item.includes('حسابي')) return 'user';
     if (item.includes('البيانات الشخصية')) return 'user';
     if (item.includes('المستخدمين')) return 'users';
     if (item.includes('مركز البيانات')) return 'database';
