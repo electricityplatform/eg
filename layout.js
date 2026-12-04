@@ -1468,39 +1468,61 @@ window.nkAdd = async function (el) {
     };
 
     // ---------- تاب السلة (الشكل الجديد) ----------
-    function itemCard(it) {
-        return '<div class="nk-card" id="nk-i-' + it.id + '">'
-            + '<div class="nk-c-top"><div><div class="nk-c-part" dir="auto">' + esc(ar(it.part_label || it.part)) + '</div>'
-            + '<div class="nk-c-model" dir="auto">' + esc(it.model_name)
-            + (it.price_type ? '<span class="nk-pill">' + esc(it.price_type) + '</span>' : '') + '</div></div>'
-            + '<button type="button" class="nk-x" onclick="nkDel(' + it.id + ')" aria-label="حذف">✕</button></div>'
-            + '<div class="nk-c-bot"><div class="nk-step"><button type="button" onclick="nkQty(' + it.id + ',-1)">−</button>'
-            + '<span id="nk-q-' + it.id + '">' + it.qty + '</span>'
-            + '<button type="button" onclick="nkQty(' + it.id + ',1)">+</button></div>'
-            + '<input class="nk-in" maxlength="300" placeholder="ملاحظة" value="' + esc(it.note || '') + '" onchange="nkNote(' + it.id + ',this.value)"></div></div>';
+    function brandsView() {
+        const g = {};
+        basket.forEach(x => {
+            const b = ar(x.brand_label || x.brand);
+            const o = g[b] = g[b] || { n: 0, q: 0 };
+            o.n++; o.q += Number(x.qty) || 0;
+        });
+        const names = Object.keys(g).sort((a, b) => a.localeCompare(b, 'ar'));
+        window.__nkBrands = names;
+        const pieces = basket.reduce((s, x) => s + (Number(x.qty) || 0), 0);
+        return '<div class="nk-sum"><div><b>' + basket.length + '</b>صنف</div><div><b>' + pieces + '</b>قطعة</div></div>'
+            + '<div class="nk-d" style="text-align:center">اختار الماركة عشان تشوف نواقصها</div>'
+            + names.map((b, i) => '<div class="s3-sec nk-brandcard" onclick="nkPickBrand(' + i + ')"><span dir="auto">' + esc(b) + '</span>'
+                + '<span class="s3-count">' + g[b].n + ' صنف • ' + g[b].q + ' قطعة</span></div>').join('')
+            + '<div class="nk-bar"><button type="button" class="nk-btn alt" onclick="nkCopyMine()">📋 نسخ الكل</button>'
+            + '<button type="button" class="nk-btn main" onclick="nkChoose()">اطلب من تاجر</button></div>';
     }
+    function brandView(b) {
+        const list = basket.filter(x => ar(x.brand_label || x.brand) === b);
+        let html = '<button type="button" class="nk-btn alt" style="margin-bottom:10px" onclick="nkPickBrand(-1)">← الماركات</button>'
+            + '<div class="nk-brand"><b dir="auto">' + esc(b) + '</b><span>' + list.length + '</span></div>';
+        groupParts(list).forEach(pp => {
+            html += '<div class="s3-sec nk-tbl"><div class="nk-tt" dir="auto">' + esc(pp[0]) + '</div>'
+                + '<div class="nk-tr nk-th"><span>الموديل</span><span>النوع</span><span>العداد</span><span>الجودة</span><span></span></div>'
+                + pp[1].map(it => '<div class="nk-tr" id="nk-i-' + it.id + '">'
+                    + '<span dir="auto">' + esc(it.model_name) + '</span>'
+                    + '<span dir="auto">' + esc(ar(it.part_label || it.part)) + '</span>'
+                    + '<span class="nk-step"><button type="button" onclick="nkQty(' + it.id + ',-1)">−</button>'
+                    + '<span id="nk-q-' + it.id + '">' + it.qty + '</span>'
+                    + '<button type="button" onclick="nkQty(' + it.id + ',1)">+</button></span>'
+                    + '<span dir="auto">' + esc(it.price_type || '—') + '</span>'
+                    + '<button type="button" class="nk-x" onclick="nkDel(' + it.id + ')" aria-label="حذف">✕</button>'
+                    + (it.note ? '<div class="nk-rn" dir="auto">📝 ' + esc(it.note) + '</div>' : '')
+                    + '</div>').join('')
+                + '</div>';
+        });
+        return html + '<div class="nk-bar"><button type="button" class="nk-btn alt" onclick="nkCopyBrand()">📋 نسخ ' + esc(b) + '</button>'
+            + '<button type="button" class="nk-btn main" onclick="nkChoose()">اطلب من تاجر</button></div>';
+    }
+    window.nkPickBrand = function (i) {
+        nkBrand = i < 0 ? null : ((window.__nkBrands || [])[i] || null);
+        renderCart('cart');
+    };
     async function renderCart(my) {
         const d = await rpc('get_my_shortage_items', { p_user_id: currentUserId });
         basket = sortItems(Array.isArray(d) ? d : []);
         const body = document.getElementById('nkBody');
         if (!body || tab !== my) return;
         if (!basket.length) {
-            body.innerHTML = '<div class="s3-empty">سلة النواقص فاضية.<br>افتح أي قطعة من «شراء قطع الغيار» واضغط «أضف للسلة».</div>';
+            nkBrand = null;
+            body.innerHTML = '<div class="s3-empty">سلة النواقص فاضية.<br>افتح أي قطعة من «شراء قطع الغيار» واضغط «أضف لنواقص المحل».</div>';
             return;
         }
-        const pieces = basket.reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
-        const counts = {};
-        basket.forEach(function (x) { const b = ar(x.brand_label || x.brand); counts[b] = (counts[b] || 0) + 1; });
-        let last = null, html = '';
-        basket.forEach(function (x) {
-            const b = ar(x.brand_label || x.brand);
-            if (b !== last) { html += '<div class="nk-brand"><b dir="auto">' + esc(b) + '</b><span>' + counts[b] + '</span></div>'; last = b; }
-            html += itemCard(x);
-        });
-        body.innerHTML = '<div class="nk-sum"><div><b>' + basket.length + '</b>صنف</div><div><b>' + pieces + '</b>قطعة</div></div>'
-            + html
-            + '<div class="nk-bar"><button type="button" class="nk-btn alt" onclick="nkCopyMine()">📋 نسخ</button>'
-            + '<button type="button" class="nk-btn main" onclick="nkChoose()">اطلب من تاجر</button></div>';
+        if (nkBrand && !basket.some(x => ar(x.brand_label || x.brand) === nkBrand)) nkBrand = null;
+        body.innerHTML = nkBrand ? brandView(nkBrand) : brandsView();
     }
     async function saveItem(it) {
         try { await rpc('update_shortage_item', { p_user_id: currentUserId, p_id: it.id, p_qty: it.qty, p_note: it.note || null }); }
