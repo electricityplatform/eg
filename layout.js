@@ -1277,7 +1277,7 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
     }
 
     // ---------- كارت "أضف للنواقص" في شاشة القطعة ----------
-  async function injectAddCard(partName) {
+ async function injectAddCard(partName) {
     if (!currentUserId) return;
     const box = document.getElementById('mprBox');
     if (!box || box.querySelector('#nkAddCard')) return;
@@ -1289,19 +1289,13 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
     if (!box2 || box2.querySelector('#nkAddCard') || selectedPart !== partName) return;
 
     const el = document.createElement('div');
-    el.className = 'nk-add'; el.id = 'nkAddCard';
-    el.innerHTML = '<div class="nk-add-h">🧺 ناقصك القطعة دي؟ ضيفها للسلة</div>'
-        + (types.length > 1
-            ? '<div class="nk-chips">' + types.map(function (t, i) {
-                return '<button type="button" class="nk-chip' + (i ? '' : ' on') + '" data-v="' + esc(t) + '" onclick="nkPickType(this)">' + esc(t || 'السعر') + '</button>';
-            }).join('') + '</div>' : '')
-        + '<input type="hidden" id="nkType" value="' + esc(types[0] || '') + '">'
-        + '<div class="nk-add-r"><div class="nk-step"><button type="button" onclick="nkAddStep(-1)">−</button>'
-        + '<input id="nkQty" type="number" min="1" max="999" value="1" inputmode="numeric" aria-label="الكمية">'
-        + '<button type="button" onclick="nkAddStep(1)">+</button></div>'
-        + '<button type="button" class="nk-add-go" onclick="nkAdd(this)">أضف للسلة</button></div>'
-        + '<button type="button" class="nk-link" onclick="nkToggleNote(this)">＋ إضافة ملاحظة</button>'
-        + '<input id="nkNote" class="nk-in" type="text" maxlength="300" placeholder="ملاحظة (اختياري)" hidden>';
+    el.className = 's3-sec nk-addbar';
+    el.id = 'nkAddCard';
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+    el.dataset.type = types[0] || '';
+    el.innerHTML = '<span>🧺 أضف لنواقص المحل</span>';
+    el.onclick = function () { nkAdd(el); };
 
     const place = function () {
         const secs = Array.from(box2.querySelectorAll('.s3-sec')).filter(function (x) {
