@@ -1,0 +1,8 @@
+
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.electricityplatform.twa",
+        "sha256_cert_fingerprints": ["A1:60:B9:E0:98:A5:7C:BA:91:C8:3E:84:BA:3F:E4:5F:73:0E:AF:17:B1:CB:85:4D:43:0C:D3:4A:AE:BC:2C:63"]
+      }
+    }]
