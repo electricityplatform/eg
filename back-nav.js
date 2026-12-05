@@ -1,0 +1,76 @@
+// ================= زرار الرجوع بتاع التليفون يرجّع جوه التطبيق (3S) =================
+// ملف مستقل. بيتحط في index.html بعد orders-flow.js.
+// الفكرة: بنحط "حرس" في تاريخ المتصفح، فلما المستخدم يدوس رجوع بنلقطها (popstate)
+// وننفّذ نفس رجوع الشاشة (زرار الرجوع اللي فوق)، ومن الرئيسية بنطلب ضغطة تانية للخروج.
+(function () {
+    'use strict';
+    var pendingBack = null, curBack = null, lastExit = 0;
+
+    // نلتقط وجهة الرجوع من s3BarHtml(back, title) (بتتنادى مع رسم كل شاشة فيها شريط رجوع)
+    window.addEventListener('load', function () {
+        var f = window.s3BarHtml;
+        if (typeof f === 'function' && !f.__bn) {
+            window.s3BarHtml = function (back) { pendingBack = back; return f.apply(this, arguments); };
+            window.s3BarHtml.__bn = true;
+        }
+    });
+
+    // لما الشاشة تتبدّل (innerHTML جديد) الوجهة المعلّقة تبقى هي الحالية
+    var host = document.getElementById('appContainer');
+    if (host) {
+        new MutationObserver(function (muts) {
+            var fresh = muts.some(function (m) { return m.removedNodes.length > 0 || m.addedNodes.length > 1; });
+            if (fresh) { curBack = pendingBack; pendingBack = null; }
+        }).observe(host, { childList: true });
+    }
+
+    function toast(msg) {
+        var t = document.createElement('div');
+        t.textContent = msg;
+        t.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:100000;background:#0B0B0B;color:#C8F000;padding:10px 18px;border-radius:16px;font:800 .85rem Cairo,sans-serif;max-width:88vw;text-align:center;box-shadow:0 12px 30px -10px rgba(0,0,0,.6)';
+        document.body.appendChild(t);
+        setTimeout(function () { t.remove(); }, 2200);
+    }
+
+    // 1) أي نافذة مفتوحة فوق الشاشة تتقفل الأول
+    function closeOverlay() {
+        var o = document.querySelector('.s3-nov, .ofx-ov');
+        if (o) { o.remove(); return true; }
+        var a = document.querySelector('.s3-aov.on');
+        if (a) { a.classList.remove('on'); return true; }
+        return false;
+    }
+    // 2) زرار رجوع ظاهر في الشاشة (الرئيسي فوق، أو "← رجوع" داخل الشاشة)
+    function domBack() {
+        var els = document.querySelectorAll('#appContainer button, #appContainer a[href], #appContainer [role="button"]');
+        for (var i = 0; i < els.length; i++) {
+            var b = els[i];
+            if (b.disabled || b.offsetParent === null) continue;
+            var t = (b.getAttribute('aria-label') || '') + ' ' + String(b.textContent || '').trim().slice(0, 30);
+            if (/رجوع|عودة|السابق|^\s*[←‹›»«]/.test(t)) { b.click(); return true; }
+        }
+        return false;
+    }
+    // 3) وجهة الرجوع اللي اتلقطت من s3BarHtml
+    function savedBack() {
+        if (!curBack) return false;
+        try { (new Function(curBack))(); return true; } catch (e) { console.error('back-nav', e); return false; }
+    }
+    function backAction() { return closeOverlay() || domBack() || savedBack(); }
+
+    function arm() { try { history.pushState({ s3: 1 }, ''); } catch (e) {} }
+    try { history.replaceState({ s3: 0 }, ''); } catch (e) {}
+    arm();
+
+    window.addEventListener('popstate', function () {
+        if (backAction()) { arm(); return; }
+        // وصلنا للرئيسية: أول ضغطة تحذير، التانية تطلع من التطبيق
+        var now = Date.now();
+        if (now - lastExit < 2200) return;
+        lastExit = now;
+        toast('اضغط رجوع مرة تانية للخروج');
+        setTimeout(function () {
+            if (!history.state || !history.state.s3) arm();
+        }, 2300);
+    });
+})();
