@@ -123,7 +123,7 @@
             .catch(function (e) {
                 if (!alive()) return;
                 var msg = String((e && (e.message || e.code)) || e || '').toLowerCase();
-                self._error(/permission|denied/.test(msg) ? 'not-allowed' : 'aborted');
+                window.__s3LastMsg = msg; self._error(/permission|denied/.test(msg) ? 'not-allowed' : 'aborted');
                 self._finish(false);
             });
     };
