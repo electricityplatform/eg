@@ -108,7 +108,8 @@ async function staleWhileRevalidate(req) {
 self.addEventListener('fetch', (event) => {
     const req = event.request;
     if (req.method !== 'GET') return;
-    const url = new URL(req.url);
+      const url = new URL(req.url);
+    if (url.pathname.endsWith('.apk')) return;   // ملف التطبيق: تحميل مباشر من غير كاش
 
     if (url.origin === self.location.origin) {
         event.respondWith(networkFirst(req));
