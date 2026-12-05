@@ -143,4 +143,20 @@
     window.SpeechRecognition = Rec;
     window.webkitSpeechRecognition = Rec;
 })();
-
+(function () {
+  var R = window.SpeechRecognition;
+  if (!R || !R.prototype || !R.prototype.start) return;
+  var orig = R.prototype.start, lastStart = 0, lastFail = 0;
+  R.prototype.start = function () {
+    var now = Date.now();
+    if (now - lastStart < 800 || now - lastFail < 3000) throw new Error('InvalidStateError: too soon');
+    lastStart = now;
+    var oe = this.onerror;
+    this.onerror = function (e) {
+      lastFail = Date.now();
+      if (!window.__s3ErrShown) { window.__s3ErrShown = true; alert('Mic: ' + (e && e.error) + ' | ' + (window.__s3LastMsg || '')); }
+      if (typeof oe === 'function') oe.apply(this, arguments);
+    };
+    return orig.apply(this, arguments);
+  };
+})();
