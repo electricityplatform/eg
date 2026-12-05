@@ -20,7 +20,7 @@
     //    نفس الواجهة اللي layout.js بيستخدمها: start / stop / abort + onresult / onerror / onend
     var plugin = null;
     function P() {
-        if (!plugin) plugin = cap.registerPlugin('SpeechRecognition');
+        if (!plugin) plugin = (cap.Plugins && cap.Plugins.SpeechRecognition) || cap.registerPlugin('SpeechRecognition');
         return plugin;
     }
     function call(fn) { try { return fn(); } catch (e) { return undefined; } }
