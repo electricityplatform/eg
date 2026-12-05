@@ -25,6 +25,8 @@
     };
     var ROLE_LABEL = { 'فنى': 'فني', 'فني': 'فني', 'تاجر': 'تاجر', 'مندوب': 'مندوب', 'مدير': 'مدير', 'أدمن': 'أدمن' };
     var roleLabel = function (r) { return ROLE_LABEL[r] || r || ''; };
+    var fmtMoney = function (n) { return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
+    var amtMap = {};
 
     var st = document.createElement('style');
     st.textContent =
@@ -112,7 +114,10 @@
     function collectLine(f) {
         if (!f) return '';
         var how = f.collect_mode === 'rep' ? 'على المندوب' : 'آجل';
-        return '<div class="ofx-p"><b>التحصيل</b>' + how + (f.collected ? ' — تم التحصيل ✓' : ' — لم يتم بعد') + '</div>';
+        var money = '';
+        if (f.amount != null) money = '<br>💵 المبلغ: ' + fmtMoney(f.amount) + ' ج';
+        else if (f.collect_mode === 'rep') money = '<br>💵 المبلغ: غير محدد';
+        return '<div class="ofx-p"><b>التحصيل</b>' + how + (f.collected ? ' — تم التحصيل ✓' : ' — لم يتم بعد') + money + '</div>';
     }
     function shipChooser(id) {
         return '<div class="ofx-box"><b style="font-size:.85rem">اختار طريقة الشحن والتحصيل</b>'
@@ -175,6 +180,10 @@
                     foot += '<div class="s3-wait">التاجر شحن طلبك. أكّد الاستلام لما يوصلك</div>'
                         + '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3OfxReceived(' + r.id + ',this)">تم الاستلام</button></div>';
                 }
+                if (mode === 'in' && f.collect_mode === 'rep' && !f.collected) {
+                    amtMap[r.id] = f.amount;
+                    foot += '<div class="s3-req-a"><button type="button" class="s3-buy alt" onclick="s3OfxSetAmount(' + r.id + ')">تعديل المبلغ</button></div>';
+                }
                 if (mode === 'in' && f.ship_mode === 'seller' && !f.collected) {
                     foot += '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3OfxSellerCollect(' + r.id + ',this)">تم التحصيل</button></div>';
                 }
@@ -211,6 +220,14 @@
         if (err) { box.innerHTML = '<div class="s3-errt">تعذر تحميل الطلبات: ' + esc(err) + '</div>'; return; }
         box.innerHTML = list.length ? list.map(function (r) { return mineCard(r, tab, flow[r.id]); }).join('')
             : '<div class="s3-empty">' + (tab === 'in' ? 'لا توجد طلبات واردة حتى الآن' : 'لم تطلب أي قطعة حتى الآن') + '</div>';
+        if (tab === 'in') {
+            try {
+                var lg = await rpc('get_seller_ledger', { p_user_id: uid() });
+                var np = (Array.isArray(lg) ? lg : []).filter(function (x) { return Number(x.pending) > 0; }).length;
+                var b2 = document.getElementById('ofxBody');
+                if (np && b2 && my === tok) b2.insertAdjacentHTML('afterbegin', '<div class="s3-wait" style="cursor:pointer" onclick="s3OfxLedger(\'seller\')">💰 فيه ' + np + ' تسليم مبلغ من مندوب بانتظار تأكيدك. اضغط هنا</div>');
+            } catch (e) {}
+        }
         try { await supabaseClient.rpc('mark_orders_seen', { p_user_id: uid(), p_role: role2 }); } catch (e) {}
         if (window.__s3Badge) window.__s3Badge[role2 === 'seller' ? 'seller' : 'buyer'] = 0;
         if (typeof window.s3RefreshBadge === 'function') window.s3RefreshBadge();
@@ -249,6 +266,16 @@
         if (btn) btn.disabled = true;
         act('seller_mark_collected', { p_type: 'purchase', p_id: id }, 'تم تسجيل التحصيل ✓');
     };
+    var num = function (v) {
+        return Number(String(v).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 1632); }).replace(/[^\d.]/g, ''));
+    };
+    window.s3OfxSetAmount = function (id) {
+        var v = prompt('المبلغ الصحيح للطلب (ج):', amtMap[id] != null ? String(amtMap[id]) : '');
+        if (v === null) return;
+        var n = num(v);
+        if (!isFinite(n) || n < 0 || String(v).trim() === '') { alert('اكتب مبلغ صحيح'); return; }
+        act('set_order_amount', { p_type: 'purchase', p_id: id, p_amount: n }, 'تم تعديل المبلغ ✓');
+    };
 
     // ================= شاشة المندوب =================
     function party(title, roleName, name, phone, addr) {
@@ -275,7 +302,7 @@
             + '<div class="ofx-loc">' + esc(STAGE_AR[j.stage] || j.stage) + '</div>'
             + party('البائع', j.seller_role, j.seller_name, j.seller_phone, j.seller_address)
             + party('المشتري', j.buyer_role, j.buyer_name, j.buyer_phone, j.buyer_address)
-            + '<div class="ofx-p"><b>التحصيل</b>' + (j.collect_mode === 'rep' ? (j.collected ? 'على المندوب — تم ✓' : 'على المندوب — لازم تحصّل') : 'آجل (مفيش تحصيل منك)') + '</div>'
+            + '<div class="ofx-p"><b>التحصيل</b>' + (j.collect_mode === 'rep' && j.amount != null ? 'المبلغ ' + fmtMoney(j.amount) + ' ج — ' : '') + (j.collect_mode === 'rep' ? (j.collected ? 'على المندوب — تم التحصيل ✓' : 'على المندوب — لازم تحصّل') : 'آجل (مفيش تحصيل منك)') + '</div>'
             + (btns ? '<div class="s3-req-a">' + btns + '</div>' : '') + '</div>';
     }
     async function renderRep() {
@@ -295,7 +322,8 @@
         var h = '';
         if (mine.length) h += '<div class="s3-title" style="margin:4px 4px 8px">طلباتي (' + mine.length + ')</div>' + mine.map(repCard).join('');
         if (avail.length) h += '<div class="s3-title" style="margin:10px 4px 8px">طلبات متاحة (' + avail.length + ')</div>' + avail.map(repCard).join('');
-        box.innerHTML = h || '<div class="s3-empty">لا توجد طلبات توصيل حالياً</div>';
+        box.innerHTML = '<div class="s3-req-a" style="margin:0 0 10px"><button type="button" class="s3-buy alt" onclick="s3OfxLedger(\'rep\')">💰 حسابي مع التجار</button></div>'
+            + (h || '<div class="s3-empty">لا توجد طلبات توصيل حالياً</div>');
     }
     window.s3RepOpen = renderRep;
     window.s3OfxRep = function (fn, type, id, btn, okMsg, q) {
@@ -387,6 +415,73 @@
         document.body.appendChild(ov);
     };
 
+    // ================= حساب المندوب مع التاجر (متجمّع) =================
+    var ledKind = 'rep', ledMap = {};
+    function pairCard(p, kind) {
+        var due = Number(p.due) || 0, handed = Number(p.handed) || 0, pend = Number(p.pending) || 0, rest = due - handed;
+        ledMap[p.seller_id] = p;
+        var title = kind === 'rep' ? (p.seller_name || 'تاجر')
+            : (kind === 'seller' ? (p.rep_name || 'مندوب') : 'المندوب: ' + (p.rep_name || '؟') + ' • التاجر: ' + (p.seller_name || '؟'));
+        var nums = '<div class="ofx-p"><b>الحساب</b>المحصّل من الطلبات: ' + fmtMoney(due) + ' ج<br>اللي اتسلّم وأكّده التاجر: ' + fmtMoney(handed) + ' ج'
+            + (pend > 0 ? '<br>بانتظار تأكيد التاجر: ' + fmtMoney(pend) + ' ج' : '') + '</div>'
+            + '<div class="ofx-loc">' + (kind === 'rep' ? 'الباقي عليك للتاجر: ' : 'الباقي على المندوب: ') + fmtMoney(rest) + ' ج</div>';
+        var orders = (p.orders || []).map(function (o) {
+            return '<div class="s3-req-d" dir="auto">' + esc(o.summary || '') + ' • ' + esc(o.buyer_name || '') + ' • <b>'
+                + (o.amount == null ? 'غير محدد' : fmtMoney(o.amount) + ' ج') + '</b> • ' + esc(when(o.collected_at)) + '</div>';
+        }).join('');
+        var ST = { pending: 'بانتظار التأكيد ⏳', confirmed: 'مؤكد ✓', rejected: 'مرفوض' };
+        var sets = (p.settlements || []).map(function (s) {
+            var b = (kind === 'seller' && s.status === 'pending')
+                ? '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3OfxSettleResp(' + s.id + ',\'confirm\')">استلمت</button>'
+                + '<button type="button" class="s3-buy no" onclick="s3OfxSettleResp(' + s.id + ',\'reject\')">رفض</button></div>' : '';
+            return '<div class="s3-req-d">' + fmtMoney(s.amount) + ' ج — ' + ST[s.status] + ' • ' + esc(when(s.created_at)) + b + '</div>';
+        }).join('');
+        var act2 = (kind === 'rep' && rest - pend > 0)
+            ? '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3OfxSettle(\'' + esc(p.seller_id) + '\')">سلّمت مبلغ للتاجر</button></div>' : '';
+        return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b dir="auto">' + esc(title) + '</b></div>' + nums
+            + '<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:800;font-size:.8rem">الطلبات (' + (p.orders || []).length + ')</summary>' + orders + '</details>'
+            + (sets ? '<details style="margin-top:6px"' + (kind === 'seller' && pend > 0 ? ' open' : '') + '><summary style="cursor:pointer;font-weight:800;font-size:.8rem">التسليمات ('
+                + (p.settlements || []).length + ')</summary>' + sets + '</details>' : '')
+            + act2 + '</div>';
+    }
+    async function renderLedger(kind) {
+        if (!uid()) { needLogin(); return; }
+        ledKind = kind;
+        cur = function () { return renderLedger(ledKind); };
+        var my = ++tok;
+        var titles = { rep: 'حسابي مع التجار', seller: 'حساب المناديب', admin: 'حسابات المناديب' };
+        document.getElementById('appContainer').innerHTML = shell(titles[kind] || 'الحساب', kind === 'rep' ? 's3RepOpen()' : 'renderMenuScreen()');
+        var tabsEl = document.getElementById('ofxTabs'); if (tabsEl) tabsEl.style.display = 'none';
+        var fn = kind === 'rep' ? 'get_rep_ledger' : (kind === 'seller' ? 'get_seller_ledger' : 'admin_ledger');
+        var list = [], err = '';
+        try { var d = await rpc(fn, { p_user_id: uid() }); list = Array.isArray(d) ? d : []; }
+        catch (e) { err = e && e.message ? e.message : String(e); }
+        var box = document.getElementById('ofxBody');
+        if (!box || my !== tok) return;
+        if (err) { box.innerHTML = '<div class="s3-errt">تعذر التحميل: ' + esc(err) + '</div>'; return; }
+        list.sort(function (a, b) { return ((Number(b.due) - Number(b.handed)) - (Number(a.due) - Number(a.handed))); });
+        var total = list.reduce(function (s, p) { return s + (Number(p.due) || 0) - (Number(p.handed) || 0); }, 0);
+        ledMap = {};
+        box.innerHTML = list.length
+            ? '<div class="ofx-loc" style="margin:0 0 10px">إجمالي الباقي: ' + fmtMoney(total) + ' ج</div>' + list.map(function (p) { return pairCard(p, kind); }).join('')
+            : '<div class="s3-empty">لا توجد حسابات حتى الآن</div>';
+    }
+    window.s3OfxLedger = renderLedger;
+    window.s3OfxSettle = function (sellerId) {
+        var p = ledMap[sellerId];
+        if (!p) return;
+        var free = (Number(p.due) || 0) - (Number(p.handed) || 0) - (Number(p.pending) || 0);
+        var v = prompt('المبلغ اللي سلّمته للتاجر (المتاح ' + fmtMoney(free) + ' ج):', free > 0 ? String(free) : '');
+        if (v === null) return;
+        var n = num(v);
+        if (!(n > 0)) { alert('اكتب مبلغ صحيح'); return; }
+        act('rep_submit_settlement', { p_seller_id: sellerId, p_amount: n }, 'تم إرسال التسليم، بانتظار تأكيد التاجر ✓');
+    };
+    window.s3OfxSettleResp = function (id, action) {
+        if (!confirm(action === 'confirm' ? 'تأكيد إنك استلمت المبلغ من المندوب؟' : 'رفض هذا التسليم؟')) return;
+        act('seller_respond_settlement', { p_id: id, p_action: action }, action === 'confirm' ? 'تم تأكيد استلام المبلغ ✓' : 'تم رفض التسليم');
+    };
+
     // ================= كروت القائمة (مندوب / مدير) =================
     window.addEventListener('load', function () {
         var orig = window.renderMenuScreen;
@@ -398,7 +493,9 @@
                 if (!box || !uid() || box.querySelector('[data-ofx]') || typeof menuListCardHtml !== 'function') return;
                 var cards = '';
                 if (isRep()) cards += menuListCardHtml('طلبات التوصيل', 's3RepOpen()');
-                if (isAdmin()) cards += menuListCardHtml('العمليات', 's3OfxAdmOpen()');
+                if (role() === 'تاجر') cards += menuListCardHtml('حساب المناديب', "s3OfxLedger('seller')");
+                if (isRep()) cards += menuListCardHtml('حسابي مع التجار', "s3OfxLedger('rep')");
+                if (isAdmin()) cards += menuListCardHtml('العمليات', 's3OfxAdmOpen()') + menuListCardHtml('حسابات المناديب', "s3OfxLedger('admin')");
                 if (!cards) return;
                 var col = box.querySelector('.flex.flex-col');
                 if (!col) { col = document.createElement('div'); col.className = 'flex flex-col gap-3 pb-4'; box.appendChild(col); }
