@@ -143,3 +143,16 @@
     window.SpeechRecognition = Rec;
     window.webkitSpeechRecognition = Rec;
 })();
+(function () {
+    var cap = window.Capacitor;
+    if (!(cap && cap.isNativePlatform && cap.isNativePlatform())) return;
+    setTimeout(function () {
+        var P = cap.registerPlugin('SpeechRecognition');
+        var out = [];
+        P.checkPermissions()
+            .then(function (s) { out.push('perm: ' + JSON.stringify(s)); return P.available(); })
+            .then(function (a) { out.push('available: ' + JSON.stringify(a)); })
+            .catch(function (e) { out.push('ERR: ' + ((e && e.message) || e)); })
+            .then(function () { alert(out.join('\n')); });
+    }, 4000);
+})();
