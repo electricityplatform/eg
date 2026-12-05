@@ -101,9 +101,13 @@ function getHeaderTemplate(showSearch = false) {
                 <button type="button" class="s3-tg" onclick="s3ToggleTheme()" aria-label="تبديل الوضع الداكن">
                     <svg class="mn" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>
                     <svg class="sn" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></svg>
-                </button>
+                      </button>
+                <a class="s3-dl" href="3S.apk" download="3S.apk" aria-label="تحميل التطبيق">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>
+                    <span>حمّل التطبيق</span>
+                </a>
             </div>
-        </header>
+        </header>         
     `;
     // showSearch === true: البحث شريط منفصل تحت الهيدر (بيفضل ثابت فوق وانت بتنزل)
     // showSearch === 'home': الهيدر بس (والبحث بيتحط في الرئيسية تحت مجسم التليفون)
