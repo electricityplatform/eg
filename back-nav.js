@@ -60,7 +60,15 @@
 
     function arm() { try { history.pushState({ s3: 1 }, ''); } catch (e) {} }
     try { history.replaceState({ s3: 0 }, ''); } catch (e) {}
-    arm();
+    // كروم بيتجاهل أي سجل بيتضاف قبل أول لمسة من المستخدم، فنستنى أول لمسة ونضيف الحرس
+    var armed = false, EVS = ['pointerup', 'touchend', 'click', 'keydown'];
+    function firstTouch() {
+        if (armed) return;
+        armed = true;
+        EVS.forEach(function (ev) { document.removeEventListener(ev, firstTouch, true); });
+        arm();
+    }
+    EVS.forEach(function (ev) { document.addEventListener(ev, firstTouch, true); });
 
     window.addEventListener('popstate', function () {
         if (backAction()) { arm(); return; }
@@ -73,4 +81,26 @@
             if (!history.state || !history.state.s3) arm();
         }, 2300);
     });
+
+    // لو التطبيق Capacitor وفيه إضافة App: نمسك زرار الرجوع الأصلي مباشرة
+    try {
+        var A = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+        if (A && A.addListener) {
+            A.addListener('backButton', function () {
+                if (backAction()) return;
+                var now = Date.now();
+                if (now - lastExit < 2200) { if (A.exitApp) A.exitApp(); return; }
+                lastExit = now;
+                toast('اضغط رجوع مرة تانية للخروج');
+            });
+        }
+    } catch (e) {}
+
+    // رسالة تظهر مرة واحدة بس عشان نتأكد إن النسخة الجديدة اتحمّلت
+    try {
+        if (localStorage.getItem('s3bn') !== 'v2') {
+            localStorage.setItem('s3bn', 'v2');
+            setTimeout(function () { toast('تم تفعيل رجوع التليفون ✓'); }, 1500);
+        }
+    } catch (e) {}
 })();
