@@ -16,6 +16,10 @@ html.dk,html.dark,html[data-theme="dark"],html[data-theme="night"],html[data-the
 .s3-tg{position:absolute;left:0;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:12px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);display:grid;place-items:center;cursor:pointer}
 .s3-tg svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .s3-tg .sn{display:none}html.dark .s3-tg .mn,html.dk .s3-tg .mn{display:none}html.dark .s3-tg .sn,html.dk .s3-tg .sn{display:block}
+.s3-dl{position:absolute;left:46px;top:50%;transform:translateY(-50%);height:38px;padding:0 12px;border-radius:12px;background:var(--s3-grad);color:#0B0B0B;display:flex;align-items:center;gap:6px;font:800 .74rem Cairo,sans-serif;text-decoration:none;white-space:nowrap;box-shadow:0 10px 20px -12px rgba(255,212,0,.8)}
+.s3-dl svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.s3-dl:active{transform:translateY(-50%) scale(.96)}
+@media (display-mode:standalone){.s3-dl{display:none}}
 /* ---- شريط البحث (نفس صندوق 3S) ---- */
 /* --s3-bleed: قد إيه من الشريط يطلع برّه حواف الشاشة (0 = الحواف البيضاوية كاملة، رقم أكبر = بيختفي منها أكتر) */
 .app-search-bar.s3-search{display:flex;align-items:center;gap:10px;padding:4px 0 10px;margin-inline:calc(14px - var(--s3-pad))}
