@@ -147,14 +147,34 @@
   var R = window.SpeechRecognition;
   if (!R || !R.prototype || !R.prototype.start) return;
   var orig = R.prototype.start, lastStart = 0, lastFail = 0;
+
+  // لو خدمة الصوت الافتراضية في التليفون مش بتسمح (زي ChatGPT كمساعد افتراضي)،
+  // بنفتح نافذة التعرف على الصوت بتاعة Google بدلها
+  function popupFallback(self) {
+    var cap = window.Capacitor;
+    var P = (cap.Plugins && cap.Plugins.SpeechRecognition) || cap.registerPlugin('SpeechRecognition');
+    P.start({ language: self.lang || 'ar-EG', maxResults: 1, prompt: 'اتكلم دلوقتي', popup: true, partialResults: false })
+      .then(function (r) {
+        var t = r && r.matches && r.matches[0];
+        if (t) self._emit(String(t), true);
+      })
+      .catch(function (e) {
+        if (!window.__s3ErrShown) { window.__s3ErrShown = true; alert('البحث الصوتي مش شغال على الجهاز ده: ' + ((e && e.message) || e)); }
+      });
+  }
+
   R.prototype.start = function () {
     var now = Date.now();
     if (now - lastStart < 800 || now - lastFail < 3000) throw new Error('InvalidStateError: too soon');
     lastStart = now;
-    var oe = this.onerror;
+    var self = this, oe = this.onerror;
     this.onerror = function (e) {
       lastFail = Date.now();
-      if (!window.__s3ErrShown) { window.__s3ErrShown = true; alert('Mic: ' + (e && e.error) + ' | ' + (window.__s3LastMsg || '')); }
+      if (e && e.error === 'aborted' && !self._popupTried) {
+        self._popupTried = true;
+        popupFallback(self);
+        return;
+      }
       if (typeof oe === 'function') oe.apply(this, arguments);
     };
     return orig.apply(this, arguments);
