@@ -368,6 +368,7 @@ function emptyTableRowHtml(colspan, message) {
 // هنا بنسجّل كل شاشة جديدة في history المتصفح، ولما تدوس رجوع بنشغّل زر "رجوع" بتاع الشاشة الحالية.
 (function setupBackNavigation() {
     const container = document.getElementById('appContainer');
+    return;   // اتعطّل: زر الرجوع دلوقتي بيتحكم فيه back-nav.js لوحده (كان بيتخانق معاه)
     if (!container || !window.history || !history.pushState) return;
 
     const SID = String(Date.now()) + Math.random().toString(36).slice(2);
