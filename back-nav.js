@@ -34,6 +34,25 @@
 
     // 1) أي نافذة مفتوحة فوق الشاشة تتقفل الأول
     function closeOverlay() {
+        // كارت تأكيد تسجيل الخروج
+        var lo = document.getElementById('logoutConfirmModal');
+        if (lo && (lo.classList.contains('modal-open') || lo.hasAttribute('open'))) {
+            var cancel = lo.querySelector('.btn-outline');
+            if (cancel) cancel.click();
+            if (document.getElementById('logoutConfirmModal') === lo && lo.classList.contains('modal-open')) {
+                lo.classList.remove('modal-open'); lo.removeAttribute('open');
+            }
+            return true;
+        }
+        // نافذة الصورة الشخصية
+        if (document.getElementById('photoSheet') && typeof closeProfilePhotoSheet === 'function') {
+            closeProfilePhotoSheet(); return true;
+        }
+        // القائمة الجانبية
+        var sb = document.getElementById('sideMenu');
+        if (sb && !sb.classList.contains('translate-x-full') && typeof toggleSidebar === 'function') {
+            toggleSidebar(); return true;
+        }
         var o = document.querySelector('.s3-nov, .ofx-ov');
         if (o) { o.remove(); return true; }
         var a = document.querySelector('.s3-aov.on');
