@@ -45,7 +45,7 @@
         var els = document.querySelectorAll('#appContainer button, #appContainer a[href], #appContainer [role="button"]');
         for (var i = 0; i < els.length; i++) {
             var b = els[i];
-            if (b.disabled || b.offsetParent === null) continue;
+            if (b.disabled || b.getBoundingClientRect().width === 0) continue;
             var t = (b.getAttribute('aria-label') || '') + ' ' + String(b.textContent || '').trim().slice(0, 30);
             if (/رجوع|عودة|السابق|^\s*[←‹›»«]/.test(t)) { b.click(); return true; }
         }
