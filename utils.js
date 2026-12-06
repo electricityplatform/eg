@@ -162,6 +162,7 @@ function closeSidebar() {
 function toggleSidebar() {
     const sidebar = document.getElementById('sideMenu');
     const overlay = document.getElementById('sidebarOverlay');
+    if (!sidebar || !overlay) return;   // القايمة الجانبية اتشالت من الموقع
 
     if (sidebar.classList.contains('translate-x-full')) {
         sidebar.classList.remove('translate-x-full');
