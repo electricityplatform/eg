@@ -362,30 +362,38 @@
     };
 
     // ---------- كارت «حسابات الموظفين» في القائمة (للتاجر نفسه بس) + إخفاء ما لا يخص الموظف ----------
+    var MERCHANT_ROLES = ['تاجر', 'merchant', 'trader'];
+
+    // بتتحط في القائمة لو لسه مش موجودة. آمنة لو اتنادت أكتر من مرة.
+    function injectStaffCard() {
+        try {
+            var box = document.getElementById('menuPageContent');
+            if (!box || !currentUserId || typeof menuListCardHtml !== 'function') return;
+            if (window.currentStaff) {
+                if (!box.querySelector('[data-stf-who]')) {
+                    box.insertAdjacentHTML('afterbegin', '<div data-stf-who class="s3-wait" style="margin-bottom:8px">حساب موظف: ' + esc(window.currentStaff.name) + '</div>');
+                }
+                return;
+            }
+            if (MERCHANT_ROLES.indexOf(String(currentUserRole || '').trim()) === -1) return;
+            if (box.querySelector('[data-stf]')) return;
+            var col = box.querySelector('.flex.flex-col');
+            if (!col) return;                         // القائمة لسه بتتحمّل: الـ observer هينادينا تاني
+            col.insertAdjacentHTML('beforeend', '<div data-stf class="flex flex-col gap-3">' + menuListCardHtml('حسابات الموظفين', 'renderStaffScreen()') + '</div>');
+        } catch (e) { console.error(e); }
+    }
+    window.staffInjectCard = injectStaffCard;
+
     window.addEventListener('load', function () {
         wrapClient();
         blockScreen('renderPersonalProfileScreen');
 
-        var orig = window.renderMenuScreen;
-        if (typeof orig !== 'function' || orig.__stf) return;
-        window.renderMenuScreen = async function () {
-            await orig.apply(this, arguments);
-            try {
-                var box = document.getElementById('menuPageContent');
-                if (!box || !currentUserId || typeof menuListCardHtml !== 'function') return;
-                if (window.currentStaff) {
-                    // الموظف: نكتب اسمه فوق القائمة
-                    if (!box.querySelector('[data-stf-who]')) {
-                        box.insertAdjacentHTML('afterbegin', '<div data-stf-who class="s3-wait" style="margin-bottom:8px">حساب موظف: ' + esc(window.currentStaff.name) + '</div>');
-                    }
-                    return;
-                }
-                if (String(currentUserRole) !== 'تاجر' || box.querySelector('[data-stf]')) return;
-                var col = box.querySelector('.flex.flex-col');
-                if (!col) { col = document.createElement('div'); col.className = 'flex flex-col gap-3 pb-4'; box.appendChild(col); }
-                col.insertAdjacentHTML('beforeend', '<div data-stf class="flex flex-col gap-3">' + menuListCardHtml('حسابات الموظفين', 'renderStaffScreen()') + '</div>');
-            } catch (e) { console.error(e); }
-        };
-        window.renderMenuScreen.__stf = true;
+        // بنراقب الصفحة: أول ما شاشة القائمة تظهر (مهما اتعدّلت من ملفات تانية) نحط الكارت
+        var pending = false;
+        new MutationObserver(function () {
+            if (pending) return;
+            pending = true;
+            setTimeout(function () { pending = false; injectStaffCard(); }, 60);
+        }).observe(document.body, { childList: true, subtree: true });
     });
 })();
