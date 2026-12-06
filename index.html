@@ -143,25 +143,6 @@
 </head>
 <body class="h-[100dvh] bg-base-100 text-base-content flex items-center justify-center overflow-hidden">
 
-    <!-- القائمة الجانبية (Sidebar) المخفية افتراضياً -->
-    <div id="sidebarOverlay" onclick="toggleSidebar()" class="fixed inset-0 bg-neutral/60 backdrop-blur-sm z-40 hidden transition-opacity opacity-0 duration-300"></div>
-    <div id="sideMenu" class="fixed top-0 right-0 h-full w-80 max-w-[86vw] shadow-2xl z-50 transform translate-x-full transition-transform duration-300 flex flex-col">
-        <div class="navbar text-white px-4 min-h-16">
-            <div class="flex-1 gap-3">
-                <span class="brand-chip"><img src="logo.png" alt="ELECTRICITY" class="logo-img" draggable="false"></span>
-                <h3 class="side-brand">ELECTRICITY</h3>
-            </div>
-            <button type="button" onclick="toggleSidebar()" class="btn btn-ghost btn-sm btn-circle text-white" aria-label="إغلاق القائمة">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path></svg>
-            </button>
-        </div>
-        <div id="sidebarContent" class="flex-1 overflow-y-auto pt-4"></div>
-        <label class="side-search">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
-            <input type="text" placeholder="بحث" aria-label="بحث في القائمة" oninput="filterSideMenu(this.value)">
-        </label>
-    </div>
-
     <!-- الإطار الرئيسي -->
     <main class="bg-base-100 w-full h-[100dvh] p-0 flex flex-col overflow-hidden">
         <div id="appContainer" class="flex-1 flex flex-col overflow-hidden min-h-0 px-4 pt-4 pb-4 sm:px-6 sm:pt-6 sm:pb-6"></div>
@@ -176,12 +157,12 @@
     <!-- ملفات الجافاسكريبت (الترتيب مهم) -->
        <script src="native-speech.js?v=20261205-1"></script>
     <script src="config.js?v=20261101-1"></script>
-    <script src="utils.js?v=20261206-5"></script>
+    <script src="utils.js?v=20261208-1"></script>
     <script src="layout.js?v=20261203-26"></script>
     <script src="notifications.js?v=20261205-1"></script>
     <script src="orders-flow.js?v=20261206-3"></script>
     <script src="staff.js?v=20261207-1"></script>
-    <script src="back-nav.js?v=20261206-5"></script>
+    <script src="back-nav.js?v=20261208-2"></script>
 
     <script src="app-device.js?v=20261108-1"></script>
     <script src="auth.js?v=20261108-14"></script>
@@ -189,7 +170,7 @@
     <script src="dashboard.js?v=20261203-3"></script>
     <script src="hero.js?v=20261203-2"></script>
     <script src="phone3d.js?v=20261107-16"></script>
-    <script src="welcome.js?v=20261107-8"></script>
+    <script src="welcome.js?v=20261208-1"></script>
     <script src="account-settings.js?v=20261108-5"></script>
     <!-- مركز البيانات (متقسم لـ 10 ملفات، الترتيب مهم: core الأول) -->
     <script src="1-data-center-core.js?v=20261106-1"></script>
@@ -209,7 +190,7 @@
     <script src="operation-center.js?v=20261107-1"></script>
     <script src="profile.js?v=20261106-1"></script>
     <script src="assistant.js?v=20261110-3"></script>
-        <script src="main.js?v=20261101-1"></script>
+        <script src="main.js?v=20261208-1"></script>
     <script src="contrast-guard.js?v=20261205-1"></script>
     <script>
         // تسجيل الـ service worker: بيخلي التطبيق يفتح ويتحدّث حتى لو مفيش نت (بعد أول زيارة بنت شغال)
