@@ -70,16 +70,16 @@
     }
     EVS.forEach(function (ev) { document.addEventListener(ev, firstTouch, true); });
 
-    window.addEventListener('popstate', function () {
-        if (backAction()) { arm(); return; }
-        // وصلنا للرئيسية: أول ضغطة تحذير، التانية تطلع من التطبيق
+     window.addEventListener('popstate', function () {
+        arm();
+        if (backAction()) return;
         var now = Date.now();
-        if (now - lastExit < 2200) return;
+        if (now - lastExit < 2200) {
+            history.go(-2);
+            return;
+        }
         lastExit = now;
         toast('اضغط رجوع مرة تانية للخروج');
-        setTimeout(function () {
-            if (!history.state || !history.state.s3) arm();
-        }, 2300);
     });
 
     // لو التطبيق Capacitor وفيه إضافة App: نمسك زرار الرجوع الأصلي مباشرة
