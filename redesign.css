@@ -15,7 +15,7 @@
   --rd-green:#3BD11F;
   --rd-green-2:#7BE22A;
   --rd-green-ink:#1E7A0E;
-  --rd-glow:rgba(59,209,31,.35);
+  --rd-glow:rgba(59,209,31,.18);
   --rd-shadow:0 14px 30px -16px rgba(16,20,18,.35);
   --rd-card-shade:linear-gradient(180deg,rgba(8,12,10,.05) 0%,rgba(8,12,10,.78) 100%);
   --rd-nav-bg:rgba(255,255,255,.88);
@@ -33,18 +33,18 @@ html.dark,html.dk,html[data-theme="electricity-dark"]{
   --rd-green:#9BFF1F;
   --rd-green-2:#C8F000;
   --rd-green-ink:#C8F000;
-  --rd-glow:rgba(155,255,31,.45);
+  --rd-glow:rgba(155,255,31,.2);
   --rd-shadow:0 16px 34px -16px rgba(0,0,0,.85);
   --rd-card-shade:linear-gradient(180deg,rgba(0,0,0,.08) 0%,rgba(0,0,0,.82) 100%);
   --rd-nav-bg:rgba(10,14,11,.9);
-  --rd-nav-line:rgba(155,255,31,.55);
+  --rd-nav-line:rgba(155,255,31,.28);
   --rd-ind:rgba(155,255,31,.14);
 }
 
 /* ---------- خلفية الصفحة (توهّج أخضر خفيف من فوق) ---------- */
 html body main{
   background:
-    radial-gradient(120% 38% at 80% 0%,var(--rd-glow),transparent 60%),
+    radial-gradient(110% 26% at 80% 0%,var(--rd-glow),transparent 65%),
     var(--rd-bg) !important;
 }
 
@@ -71,7 +71,7 @@ html body #appContainer .app-topbar.s3-top .brand-chip:before{
   background:none !important;
   color:var(--rd-ink) !important;
   -webkit-text-fill-color:var(--rd-ink) !important;
-  text-shadow:2px 2px 0 var(--rd-green),0 0 18px var(--rd-glow);
+  text-shadow:2px 2px 0 var(--rd-green);
   transform:skewX(-6deg);
 }
 html body #appContainer .app-topbar.s3-top .brand-chip:after{
@@ -111,7 +111,7 @@ html body #appContainer .app-topbar .s3-dl{
 /* ---------- 3) شريط البحث ---------- */
 html body #appContainer .app-search-bar.s3-search{padding:6px 0 12px}
 html body #appContainer .app-search-bar .s3-sbox{
-  height:52px;min-height:52px;padding:0 18px;gap:12px;
+  height:48px;min-height:48px;padding:0 16px;gap:10px;
   border-radius:26px !important;
   background:var(--rd-surface) !important;
   border:1px solid var(--rd-line) !important;
@@ -140,7 +140,7 @@ html body #appContainer .s3-sres{
 /* ---------- 4) المجسم ثلاثي الأبعاد (نفس العنصر والتفاعل — حواليه بس) ---------- */
 html body #appContainer .phone-stage{
   overflow:hidden;border-radius:30px;margin:0 0 14px;
-  background:radial-gradient(70% 55% at 50% 100%,var(--rd-glow),transparent 70%);
+  background:radial-gradient(55% 32% at 50% 96%,var(--rd-glow),transparent 72%);
 }
 html body #appContainer .phone-stage.p3-open{overflow:visible}
 /* حلقة التوهّج تحت المجسم */
@@ -148,11 +148,11 @@ html body #appContainer .phone-stage::before{
   content:"";position:absolute;z-index:0;pointer-events:none;
   left:12%;right:12%;bottom:34px;height:46px;border-radius:50%;
   border:2px solid var(--rd-green);
-  box-shadow:0 0 22px var(--rd-glow),inset 0 0 22px var(--rd-glow);
-  opacity:.75;transform:perspective(300px) rotateX(62deg);
+  box-shadow:0 0 10px var(--rd-glow);
+  opacity:.45;transform:perspective(300px) rotateX(62deg);
   animation:rdRing 3.4s ease-in-out infinite;
 }
-@keyframes rdRing{0%,100%{opacity:.55;transform:perspective(300px) rotateX(62deg) scale(.96)}50%{opacity:.95;transform:perspective(300px) rotateX(62deg) scale(1.03)}}
+@keyframes rdRing{0%,100%{opacity:.3;transform:perspective(300px) rotateX(62deg) scale(.96)}50%{opacity:.55;transform:perspective(300px) rotateX(62deg) scale(1.03)}}
 /* تلميح "المس الجهاز لبدء التفكيك" (للعرض بس — مش بيمسك اللمس) */
 html body #appContainer .phone-stage::after{
   display:block !important;content:"المس الجهاز\A لبدء التفكيك";white-space:pre;
@@ -180,15 +180,22 @@ html body #appContainer .s3-hero{
 html body #appContainer .s3-hero:before{display:none !important}
 html body #appContainer .s3-ads{padding:0 0 2px;gap:12px}
 html body #appContainer .s3-adc{
-  flex:0 0 100%;position:relative;display:block;font-size:0;min-height:164px;
+  flex:0 0 100%;position:relative;display:block;font-size:0;min-height:150px;
   border-radius:28px;background:var(--rd-banner);border:1px solid var(--rd-line);
   box-shadow:var(--rd-shadow);color:var(--rd-banner-ink);overflow:hidden;
 }
 html body #appContainer .s3-adc .am{display:contents}
 html body #appContainer .s3-adc .am img{
-  position:absolute;left:0;top:0;bottom:0;width:52%;height:100%;object-fit:cover;
-  -webkit-mask-image:linear-gradient(to right,#000 55%,transparent);mask-image:linear-gradient(to right,#000 55%,transparent);
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;
 }
+/* لو الإعلان فيه صورة: طبقة غامقة خفيفة عشان الكلام يتقري، والكلام أبيض */
+html body #appContainer .s3-adc:has(img)::after{
+  inset:0;left:0;bottom:0;width:auto;height:auto;border-radius:0;z-index:0;
+  background:linear-gradient(to left,rgba(0,0,0,.62) 0%,rgba(0,0,0,.28) 60%,rgba(0,0,0,.08) 100%);
+}
+html body #appContainer .s3-adc:has(img) .s3-adt h4{color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+html body #appContainer .s3-adc:has(img) .s3-adt p,
+html body #appContainer .s3-adc:has(img) .s3-ast{color:rgba(255,255,255,.88)}
 html body #appContainer .s3-adc::after{ /* لمسة خضرا في الركن زي التصميم */
   content:"";position:absolute;left:-30px;bottom:-30px;width:130px;height:130px;border-radius:50%;
   background:radial-gradient(circle,var(--rd-glow),transparent 70%);pointer-events:none;
@@ -197,9 +204,9 @@ html body #appContainer .s3-adb{
   top:14px;right:16px;background:#fff;color:#101412;border:0;font-size:.7rem;padding:3px 12px;
   box-shadow:0 4px 10px -4px rgba(0,0,0,.4);
 }
-html body #appContainer .s3-adt{position:relative;z-index:1;width:60%;padding:44px 16px 14px}
+html body #appContainer .s3-adt{position:relative;z-index:1;width:62%;padding:40px 16px 12px}
 html body #appContainer .s3-ast{font-size:.7rem;color:var(--rd-sub)}
-html body #appContainer .s3-adt h4{color:var(--rd-banner-ink);font-size:1.12rem;margin:2px 0}
+html body #appContainer .s3-adt h4{color:var(--rd-banner-ink);font-size:1.05rem;margin:2px 0}
 html body #appContainer .s3-adt p{color:var(--rd-sub);font-size:.78rem}
 html body #appContainer .s3-acts{margin-top:10px}
 html body #appContainer .s3-acts button:not(.wa){
@@ -210,7 +217,7 @@ html body #appContainer .s3-acts button:not(.wa){
 html body #appContainer .s3-acts button:not(.wa)::before{content:"\203A";margin-inline-end:8px}
 html body #appContainer .s3-acts button:not(.wa):active{transform:scale(.96);box-shadow:0 0 0 3px var(--rd-glow)}
 html body #appContainer .s3-acts .wa{flex:0 0 40px;height:40px;border-radius:50%;font-size:1rem}
-html body #appContainer .s3-adn{flex:0 0 100%;border-color:var(--rd-green);color:var(--rd-ink);min-height:164px;border-radius:28px}
+html body #appContainer .s3-adn{flex:0 0 100%;border-color:var(--rd-green);color:var(--rd-ink);min-height:150px;border-radius:28px}
 html body #appContainer .s3-adn small{color:var(--rd-sub)}
 html body #appContainer .s3-adn .pl,html body #appContainer .s3-adn .go{background:#0A0F0B;color:var(--rd-green-2)}
 html body #appContainer .s3-dots{margin-top:8px}
@@ -254,7 +261,7 @@ html body #appContainer .s3-hd h3:before{
 }
 html body #appContainer .s3-bento{gap:12px}
 html body #appContainer .s3-tile{
-  min-height:128px;padding:14px;border-radius:26px !important;
+  min-height:112px;padding:12px;border-radius:24px !important;
   background-color:var(--rd-surface);border:1px solid var(--rd-line);
   box-shadow:var(--rd-shadow);color:var(--rd-ink);
   transition:transform .18s,box-shadow .18s;
@@ -267,18 +274,18 @@ html body #appContainer .s3-tile.has-img{
 html body #appContainer .s3-tile.has-img h3{color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 html body #appContainer .s3-tile.has-img p{color:rgba(255,255,255,.88)}
 /* كارت "شراء قطع الغيار" كان كبير (صفّين) — بقى بنفس حجم الباقي عشان الشبكة تتناسق */
-html body #appContainer .s3-tile.big{grid-row:auto;min-height:128px;background:var(--rd-surface-2);border:1px solid var(--rd-line)}
+html body #appContainer .s3-tile.big{grid-row:span 2;min-height:236px;justify-content:flex-end;background:var(--rd-surface-2);border:1px solid var(--rd-line)}
+html body #appContainer .s3-tile.big .s3-ci{margin-bottom:auto}
 html body #appContainer .s3-tile.big:after{display:none}
 html body #appContainer .s3-tile.big.has-img{background-image:var(--rd-card-shade),var(--card-img) !important}
 /* الأيقونة: دايرة زجاجية خضرا */
 html body #appContainer .s3-tile .s3-ci{
-  width:42px;height:42px;border-radius:50%;
+  width:38px;height:38px;border-radius:50%;
   background:rgba(10,15,11,.55) !important;color:var(--rd-green-2) !important;
   border:1px solid rgba(255,255,255,.16);
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
-  box-shadow:0 0 16px -4px var(--rd-glow);
-}
-html body #appContainer .s3-tile.wide{min-height:92px}
+  }
+html body #appContainer .s3-tile.wide{min-height:84px}
 
 /* ---------- 7) الشريط السفلي ---------- */
 html body nav.bottom-nav.bottom-nav{
@@ -287,7 +294,7 @@ html body nav.bottom-nav.bottom-nav{
   border:1.5px solid var(--rd-nav-line) !important;
   border-radius:32px !important;
   padding:6px 6px !important;
-  box-shadow:0 18px 40px -14px rgba(0,0,0,.55),0 0 26px -8px var(--rd-glow) !important;
+  box-shadow:0 18px 40px -14px rgba(0,0,0,.55) !important;
   overflow:visible;
 }
 /* مؤشر القسم النشط (بيتحرك بسلاسة؛ مكانه بيتحسب من السكريبت) */
@@ -312,13 +319,13 @@ html body nav.bottom-nav .bottom-nav-item:active svg{transform:scale(.88)}
 html body nav.bottom-nav .s3-mid{
   z-index:2;width:56px;height:56px;margin-top:-30px;border-radius:50%;
   background:#0A0F0B;border:3px solid var(--rd-bg);
-  box-shadow:0 0 0 2px var(--rd-green),0 12px 22px -8px rgba(0,0,0,.6),0 0 22px var(--rd-glow);
+  box-shadow:0 0 0 1.5px var(--rd-green),0 12px 22px -8px rgba(0,0,0,.6);
 }
 html.dark body nav.bottom-nav .s3-mid,html.dk body nav.bottom-nav .s3-mid{background:#050705}
 html body nav.bottom-nav .s3-mid:not(.listening):not(.pressed):not(.held){animation:rdPulse 2.8s ease-in-out infinite}
 @keyframes rdPulse{
-  0%,100%{box-shadow:0 0 0 2px var(--rd-green),0 12px 22px -8px rgba(0,0,0,.6),0 0 14px var(--rd-glow)}
-  50%{box-shadow:0 0 0 2px var(--rd-green),0 12px 22px -8px rgba(0,0,0,.6),0 0 0 9px transparent,0 0 30px var(--rd-glow)}
+  0%,100%{box-shadow:0 0 0 1.5px var(--rd-green),0 12px 22px -8px rgba(0,0,0,.6),0 0 0 0 var(--rd-glow)}
+  50%{box-shadow:0 0 0 1.5px var(--rd-green),0 12px 22px -8px rgba(0,0,0,.6),0 0 0 8px transparent}
 }
 html body nav.bottom-nav .s3-mid svg{width:26px;height:26px;color:var(--rd-green-2)}
 
@@ -332,3 +339,14 @@ html body nav.bottom-nav .s3-mid svg{width:26px;height:26px;color:var(--rd-green
 /* زر "حمّل التطبيق" (موجود زي ما هو) بقى أيقونة دايرية عشان الهيدر يطلع نضيف زي التصميم */
 html body #appContainer .app-topbar .s3-dl{width:44px;height:44px;padding:0;justify-content:center;border-radius:50%;left:54px}
 html body #appContainer .app-topbar .s3-dl span{display:none}
+
+/* المجسم أصغر شوية على الموبايل */
+@media (max-width:1023px){
+  html body #appContainer .hero-phone{height:21rem}
+  html body #appContainer .phone-stage::after{top:30%;font-size:.88rem}
+}
+/* شريط البحث: شيل الإطار المستطيل اللي كان حواليه */
+html body #appContainer .app-search-bar.s3-search{
+  background:none !important;border:0 !important;box-shadow:none !important;border-radius:0 !important;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
