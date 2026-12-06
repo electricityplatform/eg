@@ -1,0 +1,334 @@
+/* =====================================================================
+   3S — تطوير الواجهة (طبقة تصميم فوق الموجود، من غير أي تغيير في الوظائف)
+   بيتحمّل آخر حاجة في <body> عشان يغلب أي ستايل قبله.
+   لو عايز تلغي التصميم كله: شيل سطر <link> و <script> بتوعه من index.html.
+   ===================================================================== */
+
+/* ---------- 1) الألوان (الوضع النهاري) ---------- */
+:root{
+  --rd-bg:#F3F5F4;
+  --rd-surface:#FFFFFF;
+  --rd-surface-2:#EEF1F0;
+  --rd-ink:#101412;
+  --rd-sub:#5E6A64;
+  --rd-line:rgba(16,20,18,.08);
+  --rd-green:#3BD11F;
+  --rd-green-2:#7BE22A;
+  --rd-green-ink:#1E7A0E;
+  --rd-glow:rgba(59,209,31,.35);
+  --rd-shadow:0 14px 30px -16px rgba(16,20,18,.35);
+  --rd-card-shade:linear-gradient(180deg,rgba(8,12,10,.05) 0%,rgba(8,12,10,.78) 100%);
+  --rd-nav-bg:rgba(255,255,255,.88);
+  --rd-nav-line:rgba(16,20,18,.08);
+  --rd-ind:rgba(59,209,31,.16);
+}
+/* ---------- الوضع الليلي: فحمي + أخضر ليموني ---------- */
+html.dark,html.dk,html[data-theme="electricity-dark"]{
+  --rd-bg:#070A08;
+  --rd-surface:#0F1411;
+  --rd-surface-2:#151B17;
+  --rd-ink:#F2F6F3;
+  --rd-sub:#9BA8A0;
+  --rd-line:rgba(255,255,255,.09);
+  --rd-green:#9BFF1F;
+  --rd-green-2:#C8F000;
+  --rd-green-ink:#C8F000;
+  --rd-glow:rgba(155,255,31,.45);
+  --rd-shadow:0 16px 34px -16px rgba(0,0,0,.85);
+  --rd-card-shade:linear-gradient(180deg,rgba(0,0,0,.08) 0%,rgba(0,0,0,.82) 100%);
+  --rd-nav-bg:rgba(10,14,11,.9);
+  --rd-nav-line:rgba(155,255,31,.55);
+  --rd-ind:rgba(155,255,31,.14);
+}
+
+/* ---------- خلفية الصفحة (توهّج أخضر خفيف من فوق) ---------- */
+html body main{
+  background:
+    radial-gradient(120% 38% at 80% 0%,var(--rd-glow),transparent 60%),
+    var(--rd-bg) !important;
+}
+
+/* ---------- 2) الهيدر ---------- */
+html body #appContainer .app-topbar.s3-top{
+  background:transparent !important;
+  margin:0 !important;
+  padding:calc(8px + env(safe-area-inset-top,0px)) 0 8px !important;
+  border-radius:0 !important;
+  box-shadow:none !important;
+}
+html body #appContainer .app-topbar.s3-top .navbar{min-height:48px}
+
+/* اللوجو: 3S مائل بخط تقيل + خط أخضر تحته */
+html body #appContainer .app-topbar.s3-top .brand-chip{
+  background:transparent !important;
+  box-shadow:none !important;
+  min-width:96px;height:44px;padding:0 6px;border-radius:0;
+}
+html body #appContainer .app-topbar.s3-top .brand-chip:before{
+  content:"3S" !important;
+  font:900 italic 36px/1 Cairo,"Arial Black",sans-serif !important;
+  letter-spacing:-1px;
+  background:none !important;
+  color:var(--rd-ink) !important;
+  -webkit-text-fill-color:var(--rd-ink) !important;
+  text-shadow:2px 2px 0 var(--rd-green),0 0 18px var(--rd-glow);
+  transform:skewX(-6deg);
+}
+html body #appContainer .app-topbar.s3-top .brand-chip:after{
+  content:"";position:absolute;left:12%;right:12%;bottom:-2px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,transparent,var(--rd-green),transparent);
+}
+
+/* زر الوضع الليلي/النهاري + الجرس: دوايِر زجاجية */
+html body #appContainer .app-topbar .s3-tg,
+html body #appContainer .app-topbar .s3-bell{
+  width:44px;height:44px;border-radius:50%;
+  background:var(--rd-surface);
+  border:1px solid var(--rd-line);
+  color:var(--rd-ink);
+  box-shadow:var(--rd-shadow);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  transition:transform .18s,box-shadow .18s;
+}
+html body #appContainer .app-topbar .s3-tg:active,
+html body #appContainer .app-topbar .s3-bell:active{transform:translateY(-50%) scale(.92)}
+html body #appContainer .app-topbar .s3-tg svg{transition:transform .35s}
+html body #appContainer .app-topbar .s3-tg:active svg{transform:rotate(25deg)}
+
+/* الجرس كان مخفي بقاعدة قديمة — بنرجّعه (نفس الزر ونفس وظيفته: فتح الطلبات) */
+html body #appContainer .app-topbar .s3-bell{display:grid !important}
+html body #appContainer .app-topbar .s3-bell b{
+  top:2px;left:auto;right:2px;min-width:12px;height:12px;padding:0;font-size:0;
+  border:2px solid var(--rd-surface);background:#FF3B30;
+}
+/* زر "حمّل التطبيق" ينزل جنب زر الوضع بشكل أهدى */
+html body #appContainer .app-topbar .s3-dl{
+  left:54px;height:40px;border-radius:20px;
+  background:var(--rd-green) !important;color:#0A0F0B !important;
+  box-shadow:0 10px 20px -10px var(--rd-glow) !important;
+}
+
+/* ---------- 3) شريط البحث ---------- */
+html body #appContainer .app-search-bar.s3-search{padding:6px 0 12px}
+html body #appContainer .app-search-bar .s3-sbox{
+  height:52px;min-height:52px;padding:0 18px;gap:12px;
+  border-radius:26px !important;
+  background:var(--rd-surface) !important;
+  border:1px solid var(--rd-line) !important;
+  box-shadow:var(--rd-shadow),inset 0 1px 0 rgba(255,255,255,.06) !important;
+  color:var(--rd-sub);
+}
+html body #appContainer .app-search-bar .s3-sbox svg{color:var(--rd-ink);width:22px;height:22px}
+html body #appContainer .app-search-bar .s3-sbox input{color:var(--rd-ink);font-size:1rem}
+html body #appContainer .app-search-bar .s3-sbox input::placeholder{color:var(--rd-sub);opacity:1}
+html body #appContainer .app-search-bar .s3-sbox:focus-within{
+  border-color:var(--rd-green) !important;
+  box-shadow:0 0 0 3px var(--rd-glow),var(--rd-shadow) !important;
+}
+/* أيقونة الفلاتر (شكل بس — جوه الـ label فلمسها بتفتح الكتابة زي باقي الشريط) */
+html body #appContainer .app-search-bar .s3-sbox::after{
+  content:"";flex:none;width:22px;height:22px;order:9;opacity:.75;
+  background:var(--rd-ink);
+  -webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'><path d='M4 7h10M18 7h2M4 17h2M10 17h10'/><circle cx='16' cy='7' r='2'/><circle cx='8' cy='17' r='2'/></svg>") center/contain no-repeat;
+          mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'><path d='M4 7h10M18 7h2M4 17h2M10 17h10'/><circle cx='16' cy='7' r='2'/><circle cx='8' cy='17' r='2'/></svg>") center/contain no-repeat;
+}
+html body #appContainer .s3-sres{
+  background:var(--rd-surface) !important;border:1px solid var(--rd-line) !important;
+  border-radius:22px !important;box-shadow:var(--rd-shadow) !important;
+}
+
+/* ---------- 4) المجسم ثلاثي الأبعاد (نفس العنصر والتفاعل — حواليه بس) ---------- */
+html body #appContainer .phone-stage{
+  overflow:hidden;border-radius:30px;margin:0 0 14px;
+  background:radial-gradient(70% 55% at 50% 100%,var(--rd-glow),transparent 70%);
+}
+html body #appContainer .phone-stage.p3-open{overflow:visible}
+/* حلقة التوهّج تحت المجسم */
+html body #appContainer .phone-stage::before{
+  content:"";position:absolute;z-index:0;pointer-events:none;
+  left:12%;right:12%;bottom:34px;height:46px;border-radius:50%;
+  border:2px solid var(--rd-green);
+  box-shadow:0 0 22px var(--rd-glow),inset 0 0 22px var(--rd-glow);
+  opacity:.75;transform:perspective(300px) rotateX(62deg);
+  animation:rdRing 3.4s ease-in-out infinite;
+}
+@keyframes rdRing{0%,100%{opacity:.55;transform:perspective(300px) rotateX(62deg) scale(.96)}50%{opacity:.95;transform:perspective(300px) rotateX(62deg) scale(1.03)}}
+/* تلميح "المس الجهاز لبدء التفكيك" (للعرض بس — مش بيمسك اللمس) */
+html body #appContainer .phone-stage::after{
+  display:block !important;content:"المس الجهاز\A لبدء التفكيك";white-space:pre;
+  position:absolute;z-index:2;pointer-events:none;
+  right:14px;top:34%;text-align:center;
+  font:800 .95rem/1.5 Cairo,sans-serif;color:var(--rd-ink);
+  padding-top:34px;
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233BD11F' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M9 11V5a2 2 0 014 0v6'/><path d='M13 11V9.5a2 2 0 014 0V14a6 6 0 01-6 6h-1a6 6 0 01-5-3l-2-3.5a1.6 1.6 0 012.7-1.7L9 14'/></svg>") top center/28px no-repeat;
+  transition:opacity .3s;
+}
+html body #appContainer .phone-stage.p3-open::after,
+html body #appContainer .phone-stage.p3-open::before{opacity:0}
+html body #appContainer .phone-stage-cap{
+  position:relative;z-index:2;color:var(--rd-sub) !important;font-size:.85rem;padding:0 .75rem .7rem;
+}
+
+/* ---------- 5) الإعلان الرئيسي (بانر) + شريط إعلانات التجار — نفس البيانات والأزرار ---------- */
+:root{--rd-banner:linear-gradient(135deg,#F9FAFB,#DDE3E7);--rd-banner-ink:#101412}
+html.dark,html.dk,html[data-theme="electricity-dark"]{--rd-banner:linear-gradient(135deg,#2C3441,#10151B);--rd-banner-ink:#F2F6F3}
+html body #appContainer .s3-hero{
+  margin:0 0 16px !important;padding:0 !important;border-radius:0 !important;
+  background:none !important;border:0 !important;box-shadow:none !important;overflow:visible;
+}
+html body #appContainer .s3-hero:before{display:none !important}
+html body #appContainer .s3-ads{padding:0 0 2px;gap:12px}
+html body #appContainer .s3-adc{
+  flex:0 0 100%;position:relative;display:block;font-size:0;min-height:164px;
+  border-radius:28px;background:var(--rd-banner);border:1px solid var(--rd-line);
+  box-shadow:var(--rd-shadow);color:var(--rd-banner-ink);overflow:hidden;
+}
+html body #appContainer .s3-adc .am{display:contents}
+html body #appContainer .s3-adc .am img{
+  position:absolute;left:0;top:0;bottom:0;width:52%;height:100%;object-fit:cover;
+  -webkit-mask-image:linear-gradient(to right,#000 55%,transparent);mask-image:linear-gradient(to right,#000 55%,transparent);
+}
+html body #appContainer .s3-adc::after{ /* لمسة خضرا في الركن زي التصميم */
+  content:"";position:absolute;left:-30px;bottom:-30px;width:130px;height:130px;border-radius:50%;
+  background:radial-gradient(circle,var(--rd-glow),transparent 70%);pointer-events:none;
+}
+html body #appContainer .s3-adb{
+  top:14px;right:16px;background:#fff;color:#101412;border:0;font-size:.7rem;padding:3px 12px;
+  box-shadow:0 4px 10px -4px rgba(0,0,0,.4);
+}
+html body #appContainer .s3-adt{position:relative;z-index:1;width:60%;padding:44px 16px 14px}
+html body #appContainer .s3-ast{font-size:.7rem;color:var(--rd-sub)}
+html body #appContainer .s3-adt h4{color:var(--rd-banner-ink);font-size:1.12rem;margin:2px 0}
+html body #appContainer .s3-adt p{color:var(--rd-sub);font-size:.78rem}
+html body #appContainer .s3-acts{margin-top:10px}
+html body #appContainer .s3-acts button:not(.wa){
+  flex:0 0 auto;height:40px;padding:0 20px;border-radius:20px;
+  background:#0A0F0B;color:#fff;border:1px solid rgba(255,255,255,.1);font-size:.9rem;
+  transition:transform .15s,box-shadow .15s;
+}
+html body #appContainer .s3-acts button:not(.wa)::before{content:"\203A";margin-inline-end:8px}
+html body #appContainer .s3-acts button:not(.wa):active{transform:scale(.96);box-shadow:0 0 0 3px var(--rd-glow)}
+html body #appContainer .s3-acts .wa{flex:0 0 40px;height:40px;border-radius:50%;font-size:1rem}
+html body #appContainer .s3-adn{flex:0 0 100%;border-color:var(--rd-green);color:var(--rd-ink);min-height:164px;border-radius:28px}
+html body #appContainer .s3-adn small{color:var(--rd-sub)}
+html body #appContainer .s3-adn .pl,html body #appContainer .s3-adn .go{background:#0A0F0B;color:var(--rd-green-2)}
+html body #appContainer .s3-dots{margin-top:8px}
+html body #appContainer .s3-dots i{background:rgba(128,140,132,.45)}
+html body #appContainer .s3-dots i.on{background:var(--rd-green);width:24px}
+
+/* شريط "إعلانات التجار" اللي تحت الأقسام (هو نفس عنوان القسم وزر "أعلن هنا" القديمين، اتنقلوا تحت بالسكريبت) */
+html body #appContainer .rd-strip{
+  position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin:4px 0 12px;padding:14px 16px;border-radius:26px;
+  background:var(--rd-surface);border:1px solid var(--rd-line);box-shadow:var(--rd-shadow);
+}
+html body #appContainer .rd-strip h3{
+  position:relative;color:var(--rd-ink) !important;font-size:1.08rem;font-weight:800;
+  padding-inline-start:52px;line-height:1.3;
+}
+html body #appContainer .rd-strip h3::before{
+  content:"";position:absolute;inset-inline-start:0;top:50%;width:42px;height:42px;margin-top:-21px;
+  border-radius:50%;background:rgba(155,255,31,.14);border:1px solid var(--rd-glow);
+}
+html body #appContainer .rd-strip h3::after{
+  content:"أحدث عروض قطع الغيار والموبايلات";display:block;margin-top:2px;
+  color:var(--rd-sub);font-size:.72rem;font-weight:600;
+}
+html body #appContainer .rd-strip::before{ /* أيقونة السماعة */
+  content:"";position:absolute;inset-inline-start:26px;top:50%;width:22px;height:22px;margin-top:-11px;
+  background:var(--rd-green-ink);
+  -webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 11v2a1 1 0 001 1h2l5 4V6L6 10H4a1 1 0 00-1 1z'/><path d='M15 9a4 4 0 010 6M18 6.5a8 8 0 010 11'/></svg>") center/contain no-repeat;
+          mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 11v2a1 1 0 001 1h2l5 4V6L6 10H4a1 1 0 00-1 1z'/><path d='M15 9a4 4 0 010 6M18 6.5a8 8 0 010 11'/></svg>") center/contain no-repeat;
+}
+html body #appContainer .rd-strip .s3-adl{
+  background:#0A0F0B;color:var(--rd-green-2);border:1px solid var(--rd-line);
+  padding:8px 16px;border-radius:18px;font-size:.78rem;
+}
+
+/* ---------- 6) بطاقات الأقسام ---------- */
+html body #appContainer .s3-hd h3{font-size:1.15rem;color:var(--rd-ink)}
+html body #appContainer .s3-hd h3:before{
+  content:"";display:inline-block;width:4px;height:1.05em;margin-inline-end:8px;vertical-align:-3px;
+  border-radius:3px;background:var(--rd-green);
+}
+html body #appContainer .s3-bento{gap:12px}
+html body #appContainer .s3-tile{
+  min-height:128px;padding:14px;border-radius:26px !important;
+  background-color:var(--rd-surface);border:1px solid var(--rd-line);
+  box-shadow:var(--rd-shadow);color:var(--rd-ink);
+  transition:transform .18s,box-shadow .18s;
+}
+html body #appContainer .s3-tile:active{transform:scale(.97);box-shadow:0 0 0 2px var(--rd-green),var(--rd-shadow)}
+html body #appContainer .s3-tile.has-img{
+  background-image:var(--rd-card-shade),var(--card-img) !important;
+  background-size:cover;background-position:center;border:1px solid rgba(255,255,255,.12);color:#fff;
+}
+html body #appContainer .s3-tile.has-img h3{color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+html body #appContainer .s3-tile.has-img p{color:rgba(255,255,255,.88)}
+/* كارت "شراء قطع الغيار" كان كبير (صفّين) — بقى بنفس حجم الباقي عشان الشبكة تتناسق */
+html body #appContainer .s3-tile.big{grid-row:auto;min-height:128px;background:var(--rd-surface-2);border:1px solid var(--rd-line)}
+html body #appContainer .s3-tile.big:after{display:none}
+html body #appContainer .s3-tile.big.has-img{background-image:var(--rd-card-shade),var(--card-img) !important}
+/* الأيقونة: دايرة زجاجية خضرا */
+html body #appContainer .s3-tile .s3-ci{
+  width:42px;height:42px;border-radius:50%;
+  background:rgba(10,15,11,.55) !important;color:var(--rd-green-2) !important;
+  border:1px solid rgba(255,255,255,.16);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  box-shadow:0 0 16px -4px var(--rd-glow);
+}
+html body #appContainer .s3-tile.wide{min-height:92px}
+
+/* ---------- 7) الشريط السفلي ---------- */
+html body nav.bottom-nav.bottom-nav{
+  background:var(--rd-nav-bg) !important;
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+  border:1.5px solid var(--rd-nav-line) !important;
+  border-radius:32px !important;
+  padding:6px 6px !important;
+  box-shadow:0 18px 40px -14px rgba(0,0,0,.55),0 0 26px -8px var(--rd-glow) !important;
+  overflow:visible;
+}
+/* مؤشر القسم النشط (بيتحرك بسلاسة؛ مكانه بيتحسب من السكريبت) */
+html body nav.bottom-nav.bottom-nav::before{
+  content:"";position:absolute;z-index:0;pointer-events:none;
+  top:6px;bottom:6px;left:0;width:var(--rd-ind-w,0px);
+  border-radius:24px;background:var(--rd-ind);
+  box-shadow:inset 0 0 0 1px var(--rd-glow);
+  transform:translateX(var(--rd-ind-x,0px));
+  opacity:var(--rd-ind-o,0);
+  transition:transform .38s cubic-bezier(.3,.9,.3,1),width .38s cubic-bezier(.3,.9,.3,1),opacity .2s;
+}
+html body nav.bottom-nav .bottom-nav-item{position:relative;z-index:1;color:var(--rd-sub);background:transparent !important}
+html body nav.bottom-nav .bottom-nav-item svg{transition:transform .28s cubic-bezier(.3,1.4,.4,1),color .2s}
+html body nav.bottom-nav .bottom-nav-item .bottom-nav-label{transition:color .2s}
+html body nav.bottom-nav .bottom-nav-item.rd-on{color:var(--rd-green-ink)}
+html body nav.bottom-nav .bottom-nav-item.rd-on svg{transform:translateY(-2px) scale(1.14)}
+html body nav.bottom-nav .bottom-nav-item.rd-on .bottom-nav-label{font-weight:800}
+html body nav.bottom-nav .bottom-nav-item:active svg{transform:scale(.88)}
+
+/* زر الميكروفون: دايرة + نبض هادي */
+html body nav.bottom-nav .s3-mid{
+  z-index:2;width:56px;height:56px;margin-top:-30px;border-radius:50%;
+  background:#0A0F0B;border:3px solid var(--rd-bg);
+  box-shadow:0 0 0 2px var(--rd-green),0 12px 22px -8px rgba(0,0,0,.6),0 0 22px var(--rd-glow);
+}
+html.dark body nav.bottom-nav .s3-mid,html.dk body nav.bottom-nav .s3-mid{background:#050705}
+html body nav.bottom-nav .s3-mid:not(.listening):not(.pressed):not(.held){animation:rdPulse 2.8s ease-in-out infinite}
+@keyframes rdPulse{
+  0%,100%{box-shadow:0 0 0 2px var(--rd-green),0 12px 22px -8px rgba(0,0,0,.6),0 0 14px var(--rd-glow)}
+  50%{box-shadow:0 0 0 2px var(--rd-green),0 12px 22px -8px rgba(0,0,0,.6),0 0 0 9px transparent,0 0 30px var(--rd-glow)}
+}
+html body nav.bottom-nav .s3-mid svg{width:26px;height:26px;color:var(--rd-green-2)}
+
+@media (prefers-reduced-motion:reduce){
+  html body nav.bottom-nav .s3-mid,
+  html body #appContainer .phone-stage::before{animation:none !important}
+  html body nav.bottom-nav.bottom-nav::before,
+  html body nav.bottom-nav .bottom-nav-item svg{transition:none}
+}
+
+/* زر "حمّل التطبيق" (موجود زي ما هو) بقى أيقونة دايرية عشان الهيدر يطلع نضيف زي التصميم */
+html body #appContainer .app-topbar .s3-dl{width:44px;height:44px;padding:0;justify-content:center;border-radius:50%;left:54px}
+html body #appContainer .app-topbar .s3-dl span{display:none}
