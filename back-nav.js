@@ -1,27 +1,19 @@
 // ================= زرار الرجوع بتاع التليفون يرجّع جوه التطبيق (3S) =================
 // ملف مستقل. بيتحط في index.html بعد orders-flow.js.
-// الفكرة: بنحط "حرس" في تاريخ المتصفح، فلما المستخدم يدوس رجوع بنلقطها (popstate)
-// وننفّذ نفس رجوع الشاشة (زرار الرجوع اللي فوق)، ومن الرئيسية بنطلب ضغطة تانية للخروج.
+// القاعدة: كل ضغطة رجوع بتعمل حاجة واحدة بس وبالترتيب ده:
+//   1) تقفل أي نافذة/قائمة مفتوحة.   2) تدوس زرار "رجوع" الظاهر في الشاشة الحالية (يرجّعك خطوة واحدة بس).
+//   3) لو أنت في شاشة رئيسية تانية من غير زرار رجوع (زي القائمة) ترجع للرئيسية.
+//   4) من الرئيسية: ضغطة تانية خلال ثانيتين تقفل التطبيق.
+// (شلنا الوجهة المحفوظة القديمة "savedBack" لأنها كانت ساعات بتفضل لشاشة قديمة وترميك عدة خطوات لورا.)
 (function () {
     'use strict';
-    var pendingBack = null, curBack = null, lastExit = 0;
-
-    // نلتقط وجهة الرجوع من s3BarHtml(back, title) (بتتنادى مع رسم كل شاشة فيها شريط رجوع)
-    window.addEventListener('load', function () {
-        var f = window.s3BarHtml;
-        if (typeof f === 'function' && !f.__bn) {
-            window.s3BarHtml = function (back) { pendingBack = back; return f.apply(this, arguments); };
-            window.s3BarHtml.__bn = true;
-        }
-    });
-
-    // لما الشاشة تتبدّل (innerHTML جديد) الوجهة المعلّقة تبقى هي الحالية
+    var EXIT_WINDOW = 2200;
+    var lastExit = 0, lastBackAt = 0, lastScreenChange = 0, leaving = false, nativeApp = null;
     var host = document.getElementById('appContainer');
+
+    // وقت آخر تبديل شاشة (عشان ما نتصرفش وسط رسم شاشة جديدة)
     if (host) {
-        new MutationObserver(function (muts) {
-            var fresh = muts.some(function (m) { return m.removedNodes.length > 0 || m.addedNodes.length > 1; });
-            if (fresh) { curBack = pendingBack; pendingBack = null; }
-        }).observe(host, { childList: true });
+        new MutationObserver(function () { lastScreenChange = Date.now(); }).observe(host, { childList: true });
     }
 
     function toast(msg) {
@@ -59,25 +51,73 @@
         if (a) { a.classList.remove('on'); return true; }
         return false;
     }
-    // 2) زرار رجوع ظاهر في الشاشة (الرئيسي فوق، أو "← رجوع" داخل الشاشة)
+
+    function visible(el) {
+        if (!el || el.disabled) return false;
+        var r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return false;
+        var cs = getComputedStyle(el);
+        return cs.visibility !== 'hidden' && cs.display !== 'none';
+    }
+
+    // 2) زرار رجوع ظاهر في الشاشة: الأول زرار الشريط (.s3-back / aria-label=رجوع)، وبعدين أي زرار نصه "رجوع..."
     function domBack() {
-        var els = document.querySelectorAll('#appContainer button, #appContainer a[href], #appContainer [role="button"]');
-        for (var i = 0; i < els.length; i++) {
-            var b = els[i];
-            if (b.disabled || b.getBoundingClientRect().width === 0) continue;
-            var t = (b.getAttribute('aria-label') || '') + ' ' + String(b.textContent || '').trim().slice(0, 30);
-            if (/رجوع|عودة|السابق|^\s*[←‹›»«]/.test(t)) { b.click(); return true; }
+        var i, b, list = document.querySelectorAll('#appContainer .s3-back, #appContainer [aria-label="رجوع"]');
+        for (i = 0; i < list.length; i++) {
+            if (visible(list[i])) { list[i].click(); return true; }
+        }
+        list = document.querySelectorAll('#appContainer button, #appContainer a[href], #appContainer [role="button"]');
+        for (i = 0; i < list.length; i++) {
+            b = list[i];
+            if (!visible(b)) continue;
+            var t = String(b.textContent || '').replace(/\s+/g, ' ').trim();
+            if (/^(رجوع|عودة|السابق)(\s|$)/.test(t) || /^[←‹›»«]/.test(t)) { b.click(); return true; }
         }
         return false;
     }
-    // 3) وجهة الرجوع اللي اتلقطت من s3BarHtml
-    function savedBack() {
-        if (!curBack) return false;
-        try { (new Function(curBack))(); return true; } catch (e) { console.error('back-nav', e); return false; }
-    }
-    function backAction() { return closeOverlay() || domBack() || savedBack(); }
 
-    function arm() { try { history.pushState({ s3: 1 }, ''); } catch (e) {} }
+    function isHome() { return !!(host && host.querySelector('#partitionsContainer')); }
+    function isAuth() { return !!(host && host.querySelector('.auth-screen')); }
+
+    // 3) شاشة رئيسية تانية (زي القائمة) من غير زرار رجوع: نرجع للرئيسية
+    function goHomeIfNeeded() {
+        if (!host || !host.firstElementChild || isHome() || isAuth()) return false;
+        if (Date.now() - lastScreenChange < 400) return true;       // شاشة لسه بتترسم: نتجاهل الضغطة بدل ما نرميك لورا
+        if (typeof renderMainDashboard === 'function') {
+            try { renderMainDashboard(); } catch (e) { console.error('back-nav', e); }
+            return true;
+        }
+        return false;
+    }
+
+    function backAction() { return closeOverlay() || domBack() || goHomeIfNeeded(); }
+
+    // ---- التليفون الأصلي (Capacitor): نمسك زرار الرجوع مباشرة ----
+    function onNativeBack() {
+        var now = Date.now();
+        if (now - lastBackAt < 250) return;
+        lastBackAt = now;
+        if (backAction()) return;
+        if (now - lastExit < EXIT_WINDOW) { if (nativeApp && nativeApp.exitApp) nativeApp.exitApp(); return; }
+        lastExit = now;
+        toast('اضغط رجوع مرة تانية للخروج');
+    }
+    (function attach(tries) {
+        var C = window.Capacitor;
+        var A = C && C.Plugins && C.Plugins.App;
+        if (A && A.addListener) { nativeApp = A; A.addListener('backButton', onNativeBack); return; }
+        // الإضافة ممكن تتأخر شوية في التحميل: نحاول كام مرة (في التليفون الأصلي بس)
+        var isNative = C && typeof C.isNativePlatform === 'function' && C.isNativePlatform();
+        if (isNative && tries < 40) setTimeout(function () { attach(tries + 1); }, 250);
+    })(0);
+
+    // ---- المتصفح: حرس واحد في تاريخ المتصفح ----
+    function arm() {
+        try {
+            if (history.state && history.state.s3 === 1) return;   // الحرس موجود فعلًا
+            history.pushState({ s3: 1 }, '');
+        } catch (e) {}
+    }
     try { history.replaceState({ s3: 0 }, ''); } catch (e) {}
     // كروم بيتجاهل أي سجل بيتضاف قبل أول لمسة من المستخدم، فنستنى أول لمسة ونضيف الحرس
     var armed = false, EVS = ['pointerup', 'touchend', 'click', 'keydown'];
@@ -89,37 +129,29 @@
     }
     EVS.forEach(function (ev) { document.addEventListener(ev, firstTouch, true); });
 
-     window.addEventListener('popstate', function () {
-        arm();
-        if (backAction()) return;
+    window.addEventListener('popstate', function () {
+        if (leaving) return;
         var now = Date.now();
-        if (now - lastExit < 2200) {
-            history.go(-2);
+        if (now - lastBackAt < 250) { arm(); return; }
+        lastBackAt = now;
+        if (backAction()) { arm(); return; }
+        if (now - lastExit < EXIT_WINDOW) {
+            // خروج: ما بنعملش arm، فالرجوع ده بيطلّعك من الموقع (خطوة واحدة بس)
+            leaving = true;
+            setTimeout(function () { leaving = false; }, 1500);
+            try { history.back(); } catch (e) {}
             return;
         }
         lastExit = now;
+        arm();
         toast('اضغط رجوع مرة تانية للخروج');
     });
 
-    // لو التطبيق Capacitor وفيه إضافة App: نمسك زرار الرجوع الأصلي مباشرة
-    try {
-        var A = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
-        if (A && A.addListener) {
-            A.addListener('backButton', function () {
-                if (backAction()) return;
-                var now = Date.now();
-                if (now - lastExit < 2200) { if (A.exitApp) A.exitApp(); return; }
-                lastExit = now;
-                toast('اضغط رجوع مرة تانية للخروج');
-            });
-        }
-    } catch (e) {}
-
     // رسالة تظهر مرة واحدة بس عشان نتأكد إن النسخة الجديدة اتحمّلت
     try {
-        if (localStorage.getItem('s3bn') !== 'v2') {
-            localStorage.setItem('s3bn', 'v2');
-            setTimeout(function () { toast('تم تفعيل رجوع التليفون ✓'); }, 1500);
+        if (localStorage.getItem('s3bn') !== 'v3') {
+            localStorage.setItem('s3bn', 'v3');
+            setTimeout(function () { toast('تم تحديث زرار الرجوع ✓'); }, 1500);
         }
     } catch (e) {}
 })();
