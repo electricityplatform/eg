@@ -66,3 +66,21 @@
     arrange();
     schedule();
 })();
+
+// لون أيقونات شريط الحالة (الساعة والبطارية) جوه الـ APK بس: فاتحة في الوضع الليلي وغامقة في النهاري.
+// بيستخدم إضافة SystemBars الموجودة جاهزة في Capacitor. في المتصفح مبيعملش حاجة ومبيأثرش على أي وظيفة.
+(function () {
+    'use strict';
+    var root = document.documentElement;
+    function sync() {
+        try {
+            var cap = window.Capacitor;
+            if (!cap || typeof cap.nativePromise !== 'function') return;
+            var dark = root.classList.contains('dark');
+            cap.nativePromise('SystemBars', 'setStyle', { style: dark ? 'DARK' : 'LIGHT' }).catch(function () {});
+        } catch (e) {}
+    }
+    new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['class'] });
+    window.addEventListener('load', sync);
+    sync();
+})();
