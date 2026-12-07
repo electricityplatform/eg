@@ -1611,7 +1611,7 @@ window.nkAdd = async function (el) {
         async function worker() {
             while (idx < keys.length) {
                 const k = keys[idx++], f = combos[k][0];
-                try { byCombo[k] = await priceSellers(f.brand, f.part, f.model_name); } catch (e) { byCombo[k] = []; }
+                     try { byCombo[k] = await priceSellersForItem(f); } catch (e) { byCombo[k] = []; }
             }
         }
         await Promise.all([worker(), worker(), worker(), worker()]);
