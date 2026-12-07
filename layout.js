@@ -1985,6 +1985,26 @@ window.nkAdd = async function (el) {
         render();
     };
 
+       window.nkCancel = async function (id, btn) {
+        if (!confirm('إلغاء الطلب؟ الأصناف هترجع لسلتك.')) return;
+        btn.disabled = true;
+        try {
+            const r = await rpc('cancel_pending_order', { p_user_id: currentUserId, p_type: 'shortage', p_id: id });
+            if (r && r.success === false) alert(r.message || 'تعذر الإلغاء');
+            else toast('تم إلغاء الطلب ورجعت الأصناف لسلتك');
+        } catch (e) { console.error(e); alert('حدث خطأ: ' + (e && e.message ? e.message : e)); }
+        render();
+    };
+    window.nkReceived = async function (id, ok, btn) {
+        if (!confirm(ok ? 'تأكيد إنك استلمت الأصناف؟' : 'تسجيل إن الأصناف لم تصلك؟ هترجع لسلتك.')) return;
+        btn.disabled = true;
+        try {
+            const r = await rpc('shortage_confirm_received', { p_user_id: currentUserId, p_id: id, p_received: ok });
+            if (r && r.success === false) alert(r.message || 'تعذر تنفيذ الإجراء');
+            else toast(ok ? 'تم تأكيد الاستلام ✓' : 'رجعت الأصناف لسلتك');
+        } catch (e) { console.error(e); alert('حدث خطأ: ' + (e && e.message ? e.message : e)); }
+        render();
+    };
     // ---------- شاشات المدير (قراءة فقط) ----------
    async function renderAdminBaskets(my) {
     const d = await rpc('get_all_shortage_baskets', { p_user_id: currentUserId });
