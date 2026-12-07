@@ -1902,18 +1902,33 @@ window.nkAdd = async function (el) {
                 + '<span class="nk-pr" dir="ltr">' + (price === null ? '—' : fmt(price)) + (it.price_kind ? ' <small>' + esc(it.price_kind) + '</small>' : '') + '</span></' + (checkable ? 'label' : 'div') + '>';
         }).join('');
 
-        let title, foot = '';
+             let title, foot = '';
         if (mode === 'in') {
             title = o.from_name || 'تاجر';
             if (pending) foot = '<div class="nk-wait">علّم على الأصناف المتوفرة عندك، والباقي هيرجع لسلة صاحب الطلب.</div>'
                 + '<div class="nk-acts"><button type="button" class="nk-btn" onclick="nkRespond(' + o.id + ',\'confirm\',this)">تأكيد المتوفر</button>'
                 + '<button type="button" class="nk-btn no" onclick="nkRespond(' + o.id + ',\'reject\',this)">رفض الكل</button></div>';
-            else if (done) foot = '<div class="nk-ok">أكدت الطلب</div><div class="nk-acts">' + contactBtns(o.other_phone, o.other_whatsapp, 'أهلاً، بخصوص طلب النواقص رقم ' + o.id) + '</div>';
+            else if (done) foot = '<div class="nk-ok">أكدت الطلب</div>'
+                + (o.received_status === 'awaiting' ? '<div class="nk-wait">بانتظار تأكيد المشتري للاستلام ⏳</div>'
+                    : o.received_status === 'received' ? '<div class="nk-ok">المشتري أكّد الاستلام ✓</div>'
+                    : o.received_status === 'not_received' ? '<div class="nk-no">المشتري سجّل إن الطلب لم يصله</div>' : '')
+                + '<div class="nk-acts">' + contactBtns(o.other_phone, o.other_whatsapp, 'أهلاً، بخصوص طلب النواقص رقم ' + o.id) + '</div>';
+            else if (o.status === 'cancelled') foot = '<div class="nk-no">المشتري ألغى هذا الطلب</div>';
             else foot = '<div class="nk-no">رفضت هذا الطلب</div>';
         } else if (mode === 'out') {
             title = o.to_name || 'تاجر';
-            if (pending) foot = '<div class="nk-wait">في انتظار رد التاجر ⏳</div>';
-            else if (done) foot = '<div class="nk-ok">تم تأكيد الأصناف المعلّمة ✓. غير المتوفر رجع لسلتك عشان تطلبه من تاجر تاني.</div><div class="nk-acts">' + contactBtns(o.other_phone, o.other_whatsapp, 'أهلاً، بخصوص طلب النواقص رقم ' + o.id) + '</div>';
+            if (pending) foot = '<div class="nk-wait">في انتظار رد التاجر ⏳</div>'
+                + '<div class="nk-acts"><button type="button" class="nk-btn no" onclick="nkCancel(' + o.id + ',this)">إلغاء الطلب</button></div>';
+            else if (done) {
+                const contact = '<div class="nk-acts">' + contactBtns(o.other_phone, o.other_whatsapp, 'أهلاً، بخصوص طلب النواقص رقم ' + o.id) + '</div>';
+                if (o.received_status === 'awaiting') foot = '<div class="nk-ok">أكد التاجر الأصناف المعلّمة ✓ وهي في سلتك بعلامة «في الطريق 🚚». أكّد لما تستلمها. غير المتوفر رجع لسلتك.</div>'
+                    + '<div class="nk-acts"><button type="button" class="nk-btn" onclick="nkReceived(' + o.id + ',true,this)">تم الاستلام</button>'
+                    + '<button type="button" class="nk-btn no" onclick="nkReceived(' + o.id + ',false,this)">لم يصلني</button></div>' + contact;
+                else if (o.received_status === 'received') foot = '<div class="nk-ok">تم الاستلام ✓</div>' + contact;
+                else if (o.received_status === 'not_received') foot = '<div class="nk-no">سجّلت إنها لم تصلك، ورجعت لسلتك تطلبها من تاجر تاني.</div>' + contact;
+                else foot = '<div class="nk-ok">تم تأكيد الأصناف المعلّمة ✓. غير المتوفر رجع لسلتك عشان تطلبه من تاجر تاني.</div>' + contact;
+            }
+            else if (o.status === 'cancelled') foot = '<div class="nk-no">ألغيت هذا الطلب، والأصناف رجعت لسلتك.</div>';
             else foot = '<div class="nk-no">التاجر مش عنده الأصناف دي، ورجعت لسلتك.</div>';
         } else {
             title = (o.from_name || '؟') + ' ← ' + (o.to_name || '؟');
