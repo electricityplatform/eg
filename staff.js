@@ -27,6 +27,7 @@
         seller_mark_collected:       ['confirm_money', 'سجّل تحصيل طلب'],
         add_shortage_item:           ['shortage_edit', 'أضاف صنف لسلة النواقص'],
         update_shortage_item:        ['shortage_edit', 'عدّل صنف في سلة النواقص'],
+        set_shortage_item_type:      ['shortage_edit', 'غيّر جودة صنف في سلة النواقص'],
         delete_shortage_item:        ['shortage_edit', 'حذف صنف من سلة النواقص'],
         send_shortage_order:         ['shortage_edit', 'أرسل طلب نواقص'],
         respond_shortage_order:      ['shortage_respond', 'رد على طلب نواقص'],
@@ -156,7 +157,7 @@
                 });
             }
             // الجملة: لو الموظف مالوش صلاحية، نشيل أسعار الجملة من الرد
-            if (fn === 'get_spare_part_prices_for_buyers' && !window.staffCan('see_wholesale')) {
+            if ((fn === 'get_spare_part_prices_for_buyers' || fn === 'get_spare_part_prices_for_group') && !window.staffCan('see_wholesale')) {
                 return Promise.resolve(p).then(function (r) {
                     if (r && !r.error) r.data = stripWholesale(r.data);
                     return r;
