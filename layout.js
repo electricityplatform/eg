@@ -1372,6 +1372,28 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
 .nk-ol{flex-wrap:wrap}.nk-ol .nk-ln{flex:1 1 100%}
 .nk-sel{flex:1;min-width:0;height:36px;border-radius:10px;border:1px solid var(--s3-line);background:var(--s3-fld);color:var(--s3-ink);font:700 .78rem Cairo,sans-serif;padding:0 8px}`;
     document.head.appendChild(stq);
+    const stn = document.createElement('style');
+    stn.textContent = `
+.nk-tbl{border-radius:26px;padding:14px 12px 8px;margin-bottom:14px;background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,0)),var(--s3-card);box-shadow:0 18px 34px -22px rgba(0,0,0,.7)}
+.nk-tt{display:flex;align-items:center;gap:8px;font-size:1.05rem;padding:0 4px 10px;margin-bottom:2px;border-bottom:1px solid var(--s3-line)}
+.nk-ic{font-size:1.2rem;line-height:1}
+.nk-tr{grid-template-columns:1.25fr .8fr auto 1fr auto;gap:6px;padding:10px 0}
+.nk-x{width:34px;height:34px;border-radius:50%;background:#D93025;color:#fff;font-size:.9rem}
+.nk-step{gap:0;border:0;background:var(--s3-soft);border-radius:14px}
+.nk-tr .nk-step button{width:28px;height:36px;background:transparent;font-size:1.15rem}
+.nk-qin{width:34px;height:36px;border:0;border-radius:0;background:var(--s3-card);color:var(--s3-ink);text-align:center;font:800 .95rem Cairo,sans-serif;outline:0;padding:0;-moz-appearance:textfield}
+.nk-qin::-webkit-outer-spin-button,.nk-qin::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.nk-qin:focus{box-shadow:inset 0 0 0 2px var(--s3-g)}
+.nk-q{border-radius:14px;padding:9px 8px}
+.nk-q:not(.empty)::after{content:" ⌄"}
+.nk-bar{display:flex;gap:10px;margin-top:4px}
+.nk-bar .nk-btn{flex:1;padding:14px 12px;border-radius:18px}
+.nk-btn.main{background:var(--s3-g);color:#0B0B0B;box-shadow:0 0 18px -6px var(--s3-g)}
+.nk-clear{position:relative;overflow:hidden;display:block;width:100%;margin-top:12px;padding:13px;border-radius:16px;border:1px solid #D93025;background:transparent;color:#D93025;font:800 .82rem Cairo,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation;-webkit-touch-callout:none;cursor:pointer}
+.nk-clear::before{content:"";position:absolute;inset:0;background:rgba(217,48,37,.35);transform:scaleX(0);transform-origin:right}
+.nk-clear.hold::before{transform:scaleX(1);transition:transform 1.5s linear}
+.nk-clear span{position:relative}`;
+    document.head.appendChild(stn);
 
     function toast(msg) {
         const t = document.createElement('div');
@@ -1611,7 +1633,8 @@ window.nkAdd = async function (el) {
             + '<div class="nk-d" style="text-align:center">اختار الماركة عشان تشوف نواقصها</div>'
             + names.map((b, i) => '<div class="s3-sec nk-brandcard" onclick="nkPickBrand(' + i + ')"><span dir="auto">' + esc(b) + '</span>'
                 + '<span class="s3-count">' + g[b].n + ' صنف • ' + g[b].q + ' قطعة</span></div>').join('')
-                        + '<div class="nk-bar"><button type="button" class="nk-btn alt" onclick="nkCopyMine()">📄 PDF للكل</button>'
+                        + '<button type="button" class="nk-clear" onpointerdown="nkHoldStart(this)" onpointerup="nkHoldEnd(this)" onpointerleave="nkHoldEnd(this)" onpointercancel="nkHoldEnd(this)" oncontextmenu="return false"><span>🗑️ تفريغ سلة النواقص كلها (اضغط مطولاً)</span></button>'
+            + '<div class="nk-bar" style="margin-top:12px"><button type="button" class="nk-btn alt" onclick="nkCopyMine()">📄 PDF للكل</button>'
             + '<button type="button" class="nk-btn main" onclick="nkChoose()">اطلب من تاجر</button></div>';
     }
     function brandView(b) {
@@ -1619,13 +1642,13 @@ window.nkAdd = async function (el) {
         let html = '<button type="button" class="nk-btn alt" style="margin-bottom:10px" onclick="nkPickBrand(-1)">← الماركات</button>'
             + '<div class="nk-brand"><b dir="auto">' + esc(b) + '</b><span>' + list.length + '</span></div>';
         groupParts(list).forEach(pp => {
-            html += '<div class="s3-sec nk-tbl"><div class="nk-tt" dir="auto">' + esc(pp[0]) + '</div>'
+            html += '<div class="s3-sec nk-tbl"><div class="nk-tt"><span class="nk-ic">' + nkPartIcon(pp[0]) + '</span><span dir="auto">' + esc(pp[0]) + '</span></div>'
                 + '<div class="nk-tr nk-th"><span>الموديل / المجموعة</span><span>النوع</span><span>العداد</span><span>الجودة</span><span></span></div>'
                 + pp[1].map(it => '<div class="nk-tr" id="nk-i-' + it.id + '">'
                     + '<span dir="auto">' + esc(it.model_name) + '</span>'
                     + '<span dir="auto">' + esc(ar(it.part_label || it.part)) + '</span>'
                     + '<span class="nk-step"><button type="button" onclick="nkQty(' + it.id + ',-1)">−</button>'
-                    + '<span id="nk-q-' + it.id + '">' + it.qty + '</span>'
+                    + '<input type="text" inputmode="numeric" enterkeyhint="next" class="nk-qin" id="nk-q-' + it.id + '" value="' + it.qty + '" onfocus="this.select()" onchange="nkQtySet(' + it.id + ',this)" onkeydown="nkQtyKey(event,this)" aria-label="العدد">'
                     + '<button type="button" onclick="nkQty(' + it.id + ',1)">+</button></span>'
                     + '<button type="button" class="nk-q' + (it.price_type ? '' : ' empty') + '" onclick="nkPickType(' + it.id + ')" dir="auto">' + esc(it.price_type || 'اختر ▾') + '</button>'
                     + '<button type="button" class="nk-x" onclick="nkDel(' + it.id + ')" aria-label="حذف">✕</button>'
@@ -1652,6 +1675,7 @@ window.nkAdd = async function (el) {
         }
         if (nkBrand && !basket.some(x => ar(x.brand_label || x.brand) === nkBrand)) nkBrand = null;
         body.innerHTML = nkBrand ? brandView(nkBrand) : brandsView();
+        nkMarkLast();
     }
     async function saveItem(it) {
         try { await rpc('update_shortage_item', { p_user_id: currentUserId, p_id: it.id, p_qty: it.qty, p_note: it.note || null }); }
@@ -1662,9 +1686,61 @@ window.nkAdd = async function (el) {
         if (!it) return;
         it.qty = Math.max(1, Math.min(999, (Number(it.qty) || 1) + delta));
         const s = document.getElementById('nk-q-' + id);
-        if (s) s.textContent = it.qty;
+        if (s) s.value = it.qty;
         saveItem(it);
     };
+    function nkPartIcon(n) {
+        n = String(n || '');
+        if (/شاش|screen|lcd/i.test(n)) return '📱';
+        if (/بطار|battery/i.test(n)) return '🔋';
+        if (/سماع|speaker/i.test(n)) return '🔊';
+        return '🔧';
+    }
+    const nkToNum = v => Number(String(v).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace(/[^\d]/g, ''));
+    window.nkQtySet = function (id, el) {
+        const it = basket.find(x => x.id === id);
+        if (!it) return;
+        let n = nkToNum(el.value);
+        if (!n || n < 1) n = 1;
+        n = Math.min(999, n);
+        el.value = n;
+        if (Number(it.qty) === n) return;
+        it.qty = n;
+        saveItem(it);
+    };
+    window.nkQtyKey = function (e, el) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const all = Array.from(document.querySelectorAll('.nk-qin'));
+        const nx = all[all.indexOf(el) + 1];
+        if (nx) { nx.focus(); nx.select(); } else el.blur();
+    };
+    function nkMarkLast() {
+        const a = document.querySelectorAll('.nk-qin');
+        a.forEach((x, i) => x.setAttribute('enterkeyhint', i === a.length - 1 ? 'done' : 'next'));
+    }
+    let nkHoldT = null;
+    window.nkHoldStart = function (btn) {
+        clearTimeout(nkHoldT);
+        btn.classList.add('hold');
+        nkHoldT = setTimeout(function () { nkHoldT = null; btn.classList.remove('hold'); nkClearAll(); }, 1500);
+    };
+    window.nkHoldEnd = function (btn) {
+        if (!nkHoldT) return;
+        clearTimeout(nkHoldT); nkHoldT = null;
+        btn.classList.remove('hold');
+        toast('اضغط مطولاً لتفريغ السلة');
+    };
+    async function nkClearAll() {
+        const ids = basket.map(x => x.id);
+        if (!ids.length) return;
+        try {
+            await Promise.all(ids.map(id => rpc('delete_shortage_item', { p_user_id: currentUserId, p_id: id })));
+            toast('تم تفريغ سلة النواقص');
+        } catch (e) { console.error(e); alert('تعذر تفريغ السلة'); }
+        nkBrand = null;
+        renderCart('cart');
+    }
     window.nkNote = function (id, val) {
         const it = basket.find(x => x.id === id);
         if (!it) return;
