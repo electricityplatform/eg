@@ -1644,7 +1644,7 @@ window.nkAdd = async function (el) {
         groupParts(list).forEach(pp => {
             html += '<div class="s3-sec nk-tbl"><div class="nk-tt"><span class="nk-ic">' + nkPartIcon(pp[0]) + '</span><span dir="auto">' + esc(pp[0]) + '</span></div>'
                 + '<div class="nk-tr nk-th"><span>الموديل / المجموعة</span><span>النوع</span><span>العداد</span><span>الجودة</span><span></span></div>'
-                + pp[1].map(it => '<div class="nk-tr" id="nk-i-' + it.id + '">'
+               + pp[1].map(it => '<div class="nk-tr' + (it.pending_order_id ? ' nk-wt' : '') + '" id="nk-i-' + it.id + '">'
                     + '<span dir="auto">' + esc(it.model_name) + '</span>'
                     + '<span dir="auto">' + esc(ar(it.part_label || it.part)) + '</span>'
                     + '<span class="nk-step"><button type="button" onclick="nkQty(' + it.id + ',-1)">−</button>'
