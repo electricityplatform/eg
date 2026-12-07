@@ -1470,33 +1470,35 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         if (!box || box.querySelector('#nkAddCard')) return;
         const brandSlug = sdcBrandSlug(selectedBrand), partSlug = sdcPartSuffix(partName);
         if (!brandSlug || !partSlug) return;
-        let exists = false;
+        let have = [];   // الجودات المسجلة ناقصة بالفعل لهذا الموديل ('' = كل الجودات)
         try {
             const mine = await rpc('get_my_shortage_items', { p_user_id: currentUserId });
             const list = Array.isArray(mine) ? mine : [];
-            const has = function (n) {
-                return list.some(function (x) {
+            const typesFor = function (n) {
+                return list.filter(function (x) {
                     return String(x.brand) === String(brandSlug) && String(x.part) === String(partSlug)
                         && String(x.model_name).trim() === String(n).trim();
-                });
+                }).map(function (x) { return String(x.price_type || ''); });
             };
-            exists = has(selectedModel);
-            if (!exists && GROUP_PARTS.includes(String(partSlug))) {
+            let names = [selectedModel];
+            if (GROUP_PARTS.includes(String(partSlug))) {
                 const g = await rpc('get_model_part_groups', { p_brand: brandSlug, p_part: partSlug, p_model_name: selectedModel });
                 const groups = Array.isArray(g) ? g.map(String) : [];
-                exists = groups.some(has);
+                if (groups.length) names = names.concat(groups);
             }
+            names.forEach(function (n) { typesFor(n).forEach(function (t) { if (have.indexOf(t) < 0) have.push(t); }); });
         } catch (e) { console.error('nk exists check', e); }
+        const exists = have.indexOf('') >= 0;
         const box2 = document.getElementById('mprBox');
         if (!box2 || box2.querySelector('#nkAddCard') || selectedPart !== partName) return;
 
         const el = document.createElement('div');
-        el.className = 's3-sec nk-addbar' + (exists ? ' dup' : '');
+        el.className = 's3-sec nk-addbar';
         el.id = 'nkAddCard';
         el.setAttribute('role', 'button');
         el.tabIndex = 0;
         el.dataset.type = '';
-        el.innerHTML = '<span>' + (exists ? '⛔ موجودة بالفعل في سلة النواقص' : '🧺 أضف لنواقص المحل') + '</span>';
+        nkSetAddState(el, have);
         el.onclick = function () { nkAdd(el); };
 
         const place = function () {
@@ -1511,27 +1513,83 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         place();
         new MutationObserver(place).observe(box2, { childList: true, subtree: true });
     }
+    // حالة زرار الإضافة حسب الجودات المسجلة ناقصة ('' = كل الجودات)
+    function nkSetAddState(el, have) {
+        el.dataset.have = JSON.stringify(have || []);
+        const all = (have || []).indexOf('') >= 0;
+        const some = (have || []).filter(Boolean);
+        el.classList.toggle('dup', all);
+        const s = el.querySelector('span') || el.appendChild(document.createElement('span'));
+        s.textContent = all ? '⛔ موجودة بالفعل في سلة النواقص (كل الجودات)'
+            : (some.length ? '🧺 ناقص عندك: ' + some.join('، ') + ' • أضف جودة أخرى' : '🧺 أضف لنواقص المحل');
+    }
+    // قائمة اختيار الجودات الناقصة (متعددة). بترجّع مصفوفة الجودات المختارة ('' = كل الجودات) أو null لو اتلغت
+    function nkPickTypes(types, have) {
+        return new Promise(function (resolve) {
+            const opts = [''].concat(types);
+            (have || []).forEach(function (h) { if (h && opts.indexOf(h) < 0) opts.push(h); });
+            const ov = document.createElement('div');
+            ov.className = 'nk-ov';
+            ov.innerHTML = '<div class="nk-dlg"><div class="nk-dt">إيه الجودة الناقصة عندك؟</div>'
+                + '<div class="nk-dd">علّم على الجودات الناقصة (تقدر تختار أكتر من واحدة). «كل الجودات» بتخفي سعرك لهذا الموديل بالكامل.</div>'
+                + '<div class="nk-opts">' + opts.map(function (t, i) {
+                    const done = t !== '' && (have || []).indexOf(t) >= 0;
+                    return '<label class="nk-opt" style="display:flex;align-items:center;gap:8px"><input type="checkbox" data-i="' + i + '"'
+                        + (done ? ' checked disabled' : '') + '><span dir="auto">' + (t ? esc(t) : 'كل الجودات') + (done ? ' (مسجلة)' : '') + '</span></label>';
+                }).join('') + '</div>'
+                + '<div class="nk-da"><button type="button" class="nk-btn" data-ok="1">إضافة</button>'
+                + '<button type="button" class="nk-btn alt" data-no="1">إلغاء</button></div></div>';
+            const boxes = function () { return Array.from(ov.querySelectorAll('input[type=checkbox]')); };
+            ov.addEventListener('change', function (e) {
+                const c = e.target;
+                if (!c || c.type !== 'checkbox') return;
+                if (c.dataset.i === '0') {
+                    boxes().forEach(function (b) { if (b !== c && !(b.checked && b.disabled)) { b.checked = false; b.disabled = c.checked; } });
+                }
+            });
+            ov.addEventListener('click', function (e) {
+                if (e.target === ov || (e.target.closest && e.target.closest('[data-no]'))) { ov.remove(); resolve(null); return; }
+                if (e.target.closest && e.target.closest('[data-ok]')) {
+                    const picked = boxes().filter(function (b) { return b.checked && !b.disabled; })
+                        .map(function (b) { return opts[Number(b.dataset.i)]; });
+                    if (!picked.length) { toast('علّم على جودة واحدة على الأقل'); return; }
+                    ov.remove();
+                    resolve(picked);
+                }
+            });
+            document.body.appendChild(ov);
+        });
+    }
     window.nkAdd = async function (el) {
-        if (el.classList.contains('dup')) { toast('القطعة دي موجودة بالفعل في السلة'); return; }
+        if (el.classList.contains('dup')) { toast('القطعة دي موجودة بالفعل في السلة (كل الجودات)'); return; }
         if (el.classList.contains('busy')) return;
         el.classList.add('busy');
         try {
-            const r = await rpc('add_shortage_item', {
-                p_user_id: currentUserId,
-                p_brand: sdcBrandSlug(selectedBrand), p_brand_label: selectedBrand,
-                p_model: selectedModel,
-                p_part: sdcPartSuffix(selectedPart), p_part_label: selectedPart,
-                p_price_type: el.dataset.type || '',
-                p_qty: 1,
-                p_note: null
-            });
-            if (r && r.success === false) alert(r.message || 'تعذر الإضافة');
-            else {
-                toast('تمت الإضافة لسلة النواقص ✓');
-                el.classList.add('dup');
-                const s = el.querySelector('span');
-                if (s) s.textContent = '⛔ موجودة بالفعل في سلة النواقص';
+            const brandSlug = sdcBrandSlug(selectedBrand), partSlug = sdcPartSuffix(selectedPart);
+            let have = [];
+            try { have = JSON.parse(el.dataset.have || '[]'); } catch (e) {}
+            let types = [];
+            try { types = typesOf(await priceSellersForItem({ brand: brandSlug, part: partSlug, model_name: selectedModel })).filter(Boolean); }
+            catch (e) { console.error(e); }
+            // لو مفيش جودات معروفة للموديل ده نضيفه بدون تحديد جودة (زي الأول)
+            const chosen = types.length ? await nkPickTypes(types, have) : [''];
+            if (!chosen || !chosen.length) { el.classList.remove('busy'); return; }
+            let fail = null;
+            for (const t of chosen) {
+                const r = await rpc('add_shortage_item', {
+                    p_user_id: currentUserId,
+                    p_brand: brandSlug, p_brand_label: selectedBrand,
+                    p_model: selectedModel,
+                    p_part: partSlug, p_part_label: selectedPart,
+                    p_price_type: t,
+                    p_qty: 1,
+                    p_note: null
+                });
+                if (r && r.success === false) { fail = r.message || 'تعذر الإضافة'; break; }
+                if (have.indexOf(t) < 0) have.push(t);
             }
+            nkSetAddState(el, have);
+            if (fail) alert(fail); else toast('تمت الإضافة لسلة النواقص ✓');
         } catch (e) { console.error(e); alert('تعذر الإضافة: ' + (e && e.message ? e.message : e)); }
         el.classList.remove('busy');
     };
