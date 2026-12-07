@@ -1326,7 +1326,10 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
         return m ? { type: m[1].trim(), kind: m[2] } : { type: String(label).trim(), kind: 'سعر' };
     }
     async function priceSellers(brand, part, model) {
-            const GROUP_PARTS = ['screen', 'battery', 'internal_speaker', 'external_speaker', 'socket'];
+        const d = await rpc('get_spare_part_prices_for_buyers', { p_brand: brand, p_part: part, p_model_name: model, p_user_id: currentUserId });
+        return d && Array.isArray(d.sellers) ? d.sellers : [];
+    }
+    const GROUP_PARTS = ['screen', 'battery', 'internal_speaker', 'external_speaker', 'socket'];
     async function priceSellersForItem(it) {
         if (GROUP_PARTS.includes(String(it.part))) {
             try {
@@ -1336,9 +1339,6 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
             } catch (e) { console.error(e); }
         }
         return priceSellers(it.brand, it.part, it.model_name);
-    }
-        const d = await rpc('get_spare_part_prices_for_buyers', { p_brand: brand, p_part: part, p_model_name: model, p_user_id: currentUserId });
-        return d && Array.isArray(d.sellers) ? d.sellers : [];
     }
     function typesOf(sellers) {
         const out = [];
@@ -1375,22 +1375,23 @@ async function injectAddCard(partName) {
     if (!brandSlug || !partSlug) return;
     let types = [];
     try { types = typesOf(await priceSellers(brandSlug, partSlug, selectedModel)); } catch (e) { console.error(e); }
-       let exists = false;
+    let exists = false;
     try {
         const mine = await rpc('get_my_shortage_items', { p_user_id: currentUserId });
         const list = Array.isArray(mine) ? mine : [];
         const has = function (n) {
             return list.some(function (x) {
-                return String(x.brand) === String(brandSlug) && String(x.part) === String(partSlug) && String(x.model_name) === String(n);
+                return String(x.brand) === String(brandSlug) && String(x.part) === String(partSlug)
+                    && String(x.model_name).trim() === String(n).trim();
             });
         };
-        let groups = [];
-        if (GROUP_PARTS.includes(String(partSlug))) {
+        exists = has(selectedModel);
+        if (!exists && GROUP_PARTS.includes(String(partSlug))) {
             const g = await rpc('get_model_part_groups', { p_brand: brandSlug, p_part: partSlug, p_model_name: selectedModel });
-            groups = Array.isArray(g) ? g.map(String) : [];
+            const groups = Array.isArray(g) ? g.map(String) : [];
+            exists = groups.some(has);
         }
-        exists = has(selectedModel) || (groups.length > 0 && groups.every(has));
-    } catch (e) { console.error(e); }
+    } catch (e) { console.error('nk exists check', e); }
     const box2 = document.getElementById('mprBox');
     if (!box2 || box2.querySelector('#nkAddCard') || selectedPart !== partName) return;
 
@@ -1547,7 +1548,7 @@ window.nkAdd = async function (el) {
             + '<div class="nk-brand"><b dir="auto">' + esc(b) + '</b><span>' + list.length + '</span></div>';
         groupParts(list).forEach(pp => {
             html += '<div class="s3-sec nk-tbl"><div class="nk-tt" dir="auto">' + esc(pp[0]) + '</div>'
-                + '<div class="nk-tr nk-th"><span>الموديل</span><span>النوع</span><span>العداد</span><span>الجودة</span><span></span></div>'
+                + '<div class="nk-tr nk-th"><span>الموديل / المجموعة</span><span>النوع</span><span>العداد</span><span>الجودة</span><span></span></div>'
                 + pp[1].map(it => '<div class="nk-tr" id="nk-i-' + it.id + '">'
                     + '<span dir="auto">' + esc(it.model_name) + '</span>'
                     + '<span dir="auto">' + esc(ar(it.part_label || it.part)) + '</span>'
@@ -1620,7 +1621,7 @@ window.nkAdd = async function (el) {
         async function worker() {
             while (idx < keys.length) {
                 const k = keys[idx++], f = combos[k][0];
-                     try { byCombo[k] = await priceSellersForItem(f); } catch (e) { byCombo[k] = []; }
+                try { byCombo[k] = await priceSellersForItem(f); } catch (e) { byCombo[k] = []; }
             }
         }
         await Promise.all([worker(), worker(), worker(), worker()]);
