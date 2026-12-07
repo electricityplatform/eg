@@ -1921,7 +1921,7 @@ window.nkAdd = async function (el) {
                 + ' • المطلوب منه: ' + (o.to_phone ? '<a href="tel:' + esc(o.to_phone) + '">' + esc(o.to_phone) + '</a>' : '—') + '</div>';
         }
         return '<div class="s3-sec nk-order">'
-            + '<div class="s3-sec-h"><b dir="auto">' + esc(title) + '</b>' + statusChip(o.status) + '</div>'
+            + '<div class="s3-sec-h"><b dir="auto">' + esc(title) + '</b>' + esc(title) + '</b>' + nkChip(o) + '</div>'
             + lines + '<div class="nk-total"><span>' + (pending ? 'إجمالي الطلب' : 'إجمالي المتوفر') + '</span><b dir="ltr">' + fmt(total) + '</b></div>'
             + '<div class="nk-meta">' + esc(when(o.created_at)) + '</div>' + foot + '</div>';
     }
