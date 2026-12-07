@@ -1678,8 +1678,20 @@ window.nkAdd = async function (el) {
     async function renderCart(my) {
         const d = await rpc('get_my_shortage_items', { p_user_id: currentUserId });
         const all = sortItems(Array.isArray(d) ? d : []);
-        basket = all.filter(x => !x.pending_order_id);
+             basket = all.filter(x => !x.pending_order_id);
         nkLocked = all.filter(x => x.pending_order_id);
+        nkOrdSt = {};
+        if (nkLocked.length) {
+            try {
+                const od = await rpc('get_shortage_orders', { p_user_id: currentUserId, p_box: 'out' });
+                (Array.isArray(od) ? od : []).forEach(o => { nkOrdSt[o.id] = o; });
+            } catch (e) { console.error('orders status', e); }
+        }
+        // المعلّق (لسه التاجر ماردش) يفضل ظاهر في السلة. بس المؤكد (في الطريق) هو اللي يتقفل
+        const isWaiting = x => x.pending_order_id && (nkOrdSt[x.pending_order_id] || {}).status !== 'confirmed';
+        nkWaiting = all.filter(isWaiting);
+        basket = all.filter(x => !x.pending_order_id || isWaiting(x));
+        nkLocked = all.filter(x => x.pending_order_id && !isWaiting(x));
         const body = document.getElementById('nkBody');
         if (!body || tab !== my) return;
         if (!basket.length) {
