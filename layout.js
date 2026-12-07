@@ -3438,3 +3438,258 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
         return prevOpen(it);
     };
 })();
+// ================= حسابي مع التجار =================
+(function () {
+    const esc = x => escapeHtmlValue(String(x == null ? '' : x));
+    const parse = d => { if (typeof d === 'string') { try { return JSON.parse(d); } catch (e) { return null; } } return d; };
+    const rpc = async (fn, args) => { const r = await supabaseClient.rpc(fn, args); if (r.error) throw r.error; return parse(r.data); };
+    const fmt = v => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const ar = x => String(x || '').split(/\s+[-–—]\s+/)[0].trim();
+    const when = t => { try { return t ? new Date(t).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : ''; } catch (e) { return ''; } };
+    const toNum = v => Number(String(v).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace(/[^\d.]/g, '')) || 0;
+    const waLink = n => {
+        let d = String(n || '').replace(/\D/g, '');
+        if (d.indexOf('00') === 0) d = d.slice(2); else if (d.charAt(0) === '0') d = '20' + d.slice(1);
+        return d ? 'https://wa.me/' + d : '';
+    };
+    let cur = null, tok = 0, entries = [], couriers = null;
+
+    const st = document.createElement('style');
+    st.textContent = `
+.lg-sum{display:flex;gap:8px;margin-bottom:12px}
+.lg-box{flex:1;padding:10px 6px;border-radius:16px;background:var(--s3-soft);text-align:center;font-weight:800;color:var(--s3-ink)}
+.lg-box small{display:block;font-size:.68rem;color:var(--s3-sub);font-weight:700;margin-bottom:2px}
+.lg-owe{color:var(--s3-red,#D93025)}.lg-get{color:#1a8f4a}
+.lg-link{background:none;border:0;padding:0;font:inherit;font-weight:800;color:var(--s3-t);text-decoration:underline;cursor:pointer}
+.lg-card{cursor:pointer;margin-bottom:10px}
+.lg-pay{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.lg-pay .nk-in{flex:1;min-width:90px}
+.lg-line{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--s3-line);font-size:.8rem;color:var(--s3-ink)}
+.lg-line:last-child{border-bottom:0}`;
+    document.head.appendChild(st);
+
+    function toast(msg) {
+        const t = document.createElement('div');
+        t.className = 's3-toast'; t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(function () { t.remove(); }, 3500);
+    }
+    function dlg(html) {
+        const ov = document.createElement('div');
+        ov.className = 'nk-ov';
+        ov.innerHTML = '<div class="nk-dlg">' + html + '</div>';
+        ov.addEventListener('click', function (e) { if (e.target === ov) ov.remove(); });
+        document.body.appendChild(ov);
+        return ov;
+    }
+
+    // ---------- قائمة التجار ----------
+    async function renderList() {
+        if (!currentUserId) { if (typeof renderLoginScreen === 'function') renderLoginScreen(); return; }
+        cur = null;
+        const my = ++tok;
+        document.getElementById('appContainer').innerHTML = getHeaderTemplate()
+            + s3BarHtml('renderMenuScreen()', 'حسابي مع التجار')
+            + '<div class="s3-scroll"><div id="lgBody"><div class="s3-empty">جاري التحميل...</div></div></div>';
+        let list = [];
+        try { const d = await rpc('ledger_summary', { p_user_id: currentUserId }); list = Array.isArray(d) ? d : []; }
+        catch (e) {
+            const b = document.getElementById('lgBody');
+            if (b && my === tok) b.innerHTML = '<div class="s3-errt">تعذر التحميل: ' + esc(e && e.message ? e.message : e) + '</div>';
+            return;
+        }
+        const body = document.getElementById('lgBody');
+        if (!body || my !== tok) return;
+        const owe = list.reduce((s, x) => s + Number(x.i_owe || 0), 0);
+        const get = list.reduce((s, x) => s + Number(x.they_owe || 0), 0);
+        body.innerHTML = '<div class="lg-sum"><div class="lg-box"><small>عليك</small><span class="lg-owe" dir="ltr">' + fmt(owe) + '</span></div>'
+            + '<div class="lg-box"><small>ليك</small><span class="lg-get" dir="ltr">' + fmt(get) + '</span></div></div>'
+            + (list.length ? list.map(function (x) {
+                return '<div class="s3-sec s3-req lg-card" onclick="ledgerOpenWith(\'' + esc(x.other_id) + '\')">'
+                    + '<div class="s3-sec-h"><b dir="auto">' + esc(x.name) + '</b>'
+                    + (x.pending_for_me > 0 ? '<span class="s3-chip">' + x.pending_for_me + ' دفعة تنتظر ردك</span>' : '') + '</div>'
+                    + '<div class="lg-sum" style="margin:6px 0 0"><div class="lg-box"><small>عليك</small><span class="lg-owe" dir="ltr">' + fmt(x.i_owe) + '</span></div>'
+                    + '<div class="lg-box"><small>ليك</small><span class="lg-get" dir="ltr">' + fmt(x.they_owe) + '</span></div></div></div>';
+            }).join('') : '<div class="s3-empty">لا توجد معاملات مع التجار حتى الآن</div>');
+    }
+
+    // ---------- كشف حساب تاجر ----------
+    function entryCard(e, i) {
+        const rem = Number(e.amount) - Number(e.paid_amount);
+        let how;
+        if (e.pay_method === 'courier') {
+            how = '<div class="s3-ok">تم الدفع للمندوب <button type="button" class="lg-link" onclick="ledgerCourier(' + i + ')">' + esc(e.courier_name || 'مندوب') + '</button></div>';
+        } else if (rem <= 0) {
+            how = '<div class="s3-ok">تم السداد ✓</div>';
+        } else {
+            how = '<div class="s3-wait">آجل: متبقي <b dir="ltr">' + fmt(rem) + '</b>' + (e.paid_amount > 0 ? ' (مدفوع ' + fmt(e.paid_amount) + ')' : '') + '</div>';
+        }
+        const edited = e.edited ? ' <small>(معدّل من ' + fmt(e.original_amount) + ')</small>' : '';
+        return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b dir="auto">' + esc(e.title || 'طلب') + '</b>'
+            + '<span class="s3-chip">' + (e.i_am_seller ? 'بعت له' : 'اشتريت منه') + '</span></div>'
+            + '<div class="s3-req-t">المبلغ: <b dir="ltr">' + fmt(e.amount) + '</b>' + edited + '</div>' + how
+            + '<div class="s3-req-m">' + esc(when(e.created_at)) + '</div>'
+            + '<div class="s3-req-a"><button type="button" class="s3-buy alt" onclick="ledgerDetails(' + i + ')">تفاصيل الطلب</button>'
+            + (e.i_am_seller ? '<button type="button" class="s3-buy alt" onclick="ledgerEdit(' + i + ')">تعديل المبلغ / الدفع</button>' : '')
+            + '</div></div>';
+    }
+    function payCard(p) {
+        let foot = '';
+        if (p.status === 'confirmed') foot = '<div class="s3-ok">مؤكدة ✓</div>';
+        else if (p.status === 'rejected') foot = '<div class="s3-bad">مرفوضة</div>';
+        else if (p.needs_my_response) foot = '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="ledgerRespond(' + p.id + ',true,this)">تأكيد</button>'
+            + '<button type="button" class="s3-buy no" onclick="ledgerRespond(' + p.id + ',false,this)">رفض</button></div>';
+        else foot = '<div class="s3-wait">في انتظار تأكيد الطرف الآخر ⏳</div>';
+        return '<div class="s3-sec s3-req' + (p.needs_my_response ? ' new' : '') + '"><div class="s3-sec-h"><b>دفعة <span dir="ltr">' + fmt(p.amount) + '</span></b>'
+            + '</div><div class="s3-req-m">' + esc(when(p.created_at)) + '</div>' + foot + '</div>';
+    }
+    async function renderDetail(otherId) {
+        cur = otherId;
+        const my = ++tok;
+        document.getElementById('appContainer').innerHTML = getHeaderTemplate()
+            + s3BarHtml('ledgerOpen()', 'كشف الحساب')
+            + '<div class="s3-scroll"><div id="lgBody"><div class="s3-empty">جاري التحميل...</div></div></div>';
+        let d;
+        try { d = await rpc('ledger_statement', { p_user_id: currentUserId, p_other_id: otherId }); }
+        catch (e) {
+            const b = document.getElementById('lgBody');
+            if (b && my === tok) b.innerHTML = '<div class="s3-errt">تعذر التحميل: ' + esc(e && e.message ? e.message : e) + '</div>';
+            return;
+        }
+        const body = document.getElementById('lgBody');
+        if (!body || my !== tok || !d) return;
+        entries = Array.isArray(d.entries) ? d.entries : [];
+        const pays = Array.isArray(d.payments) ? d.payments : [];
+        const owe = entries.filter(e => !e.i_am_seller).reduce((s, e) => s + Number(e.amount) - Number(e.paid_amount), 0);
+        const get = entries.filter(e => e.i_am_seller).reduce((s, e) => s + Number(e.amount) - Number(e.paid_amount), 0);
+        const form = function (role, label, btn, color) {
+            return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b>' + label + ' <span class="' + color + '" dir="ltr">' + fmt(role === 'buyer' ? owe : get) + '</span></b></div>'
+                + '<div class="lg-pay"><input class="nk-in" id="lgAmt-' + role + '" type="text" inputmode="decimal" placeholder="المبلغ (جزء أو الكل)">'
+                + '<button type="button" class="s3-buy" onclick="ledgerPay(\'' + role + '\',this)">' + btn + '</button></div></div>';
+        };
+        body.innerHTML = '<div class="s3-hd"><h2 class="s3-title" dir="auto">' + esc(d.name || 'تاجر') + '</h2></div>'
+            + '<div class="lg-sum"><div class="lg-box"><small>عليك</small><span class="lg-owe" dir="ltr">' + fmt(owe) + '</span></div>'
+            + '<div class="lg-box"><small>ليك</small><span class="lg-get" dir="ltr">' + fmt(get) + '</span></div></div>'
+            + (owe > 0 ? form('buyer', 'مستحق عليك', 'تم دفع المبلغ', 'lg-owe') : '')
+            + (get > 0 ? form('seller', 'مستحق ليك', 'استلمت المبلغ', 'lg-get') : '')
+            + (pays.length ? '<div class="nk-d" style="text-align:center">الدفعات</div>' + pays.map(payCard).join('') : '')
+            + '<div class="nk-d" style="text-align:center">القيود</div>'
+            + (entries.length ? entries.map(entryCard).join('') : '<div class="s3-empty">لا توجد قيود</div>');
+    }
+    window.ledgerOpen = renderList;
+    window.ledgerOpenWith = renderDetail;
+
+    // ---------- تسديد ورد ----------
+    window.ledgerPay = async function (role, btn) {
+        const inp = document.getElementById('lgAmt-' + role);
+        const amt = toNum(inp ? inp.value : 0);
+        if (!amt || amt <= 0) { alert('اكتب المبلغ'); return; }
+        const msg = role === 'buyer' ? 'تسجيل إنك دفعت ' + fmt(amt) + ' للتاجر؟ هيتأكد لما التاجر يوافق.'
+                                     : 'تسجيل إنك استلمت ' + fmt(amt) + '؟ هيتأكد لما الطرف الآخر يوافق.';
+        if (!confirm(msg)) return;
+        btn.disabled = true;
+        try {
+            const r = await rpc('ledger_request_payment', { p_user_id: currentUserId, p_other_id: cur, p_role: role, p_amount: amt });
+            if (r && r.success === false) { alert(r.message || 'تعذر التسجيل'); btn.disabled = false; return; }
+            toast('تم إرسال الدفعة للتأكيد');
+        } catch (e) { console.error(e); alert('حدث خطأ: ' + (e && e.message ? e.message : e)); }
+        renderDetail(cur);
+    };
+    window.ledgerRespond = async function (id, ok, btn) {
+        if (!confirm(ok ? 'تأكيد الدفعة؟ هتنزل من الحساب.' : 'رفض الدفعة؟')) return;
+        btn.disabled = true;
+        try {
+            const r = await rpc('ledger_respond_payment', { p_user_id: currentUserId, p_payment_id: id, p_accept: ok });
+            if (r && r.success === false) alert(r.message || 'تعذر التنفيذ');
+            else toast(ok ? 'تم التأكيد ونزلت من الحساب ✓' : 'تم الرفض');
+        } catch (e) { console.error(e); alert('حدث خطأ: ' + (e && e.message ? e.message : e)); }
+        renderDetail(cur);
+    };
+
+    // ---------- المندوب وتفاصيل الطلب ----------
+    function detailsHtml(e) {
+        const d = e.details;
+        if (Array.isArray(d)) {
+            const ok = d.filter(x => x.ok !== false);
+            return ok.map(x => '<div class="lg-line"><span dir="auto">' + esc(ar(x.part_label || x.part)) + ' — ' + esc(x.model_name)
+                + (x.price_type ? ' (' + esc(x.price_type) + ')' : '') + ' × ' + esc(x.qty) + '</span><b dir="ltr">'
+                + (x.unit_price == null ? '—' : fmt(x.unit_price)) + '</b></div>').join('') || '<div class="nk-dd">لا توجد تفاصيل</div>';
+        }
+        if (d && typeof d === 'object') {
+            return '<div class="lg-line"><span>القطعة</span><b dir="auto">' + esc(ar(d.part)) + '</b></div>'
+                + '<div class="lg-line"><span>الموديل</span><b dir="auto">' + esc(d.model_name) + '</b></div>'
+                + (d.price_type ? '<div class="lg-line"><span>النوع</span><b dir="auto">' + esc(d.price_type) + '</b></div>' : '')
+                + (d.price_info ? '<div class="lg-line"><span>السعر المسجل</span><b dir="auto">' + esc(d.price_info) + '</b></div>' : '');
+        }
+        return '<div class="nk-dd">لا توجد تفاصيل</div>';
+    }
+    window.ledgerDetails = function (i) {
+        const e = entries[i]; if (!e) return;
+        dlg('<div class="nk-dt" dir="auto">' + esc(e.title || 'الطلب') + '</div>' + detailsHtml(e)
+            + '<div class="lg-line"><span>المبلغ</span><b dir="ltr">' + fmt(e.amount) + '</b></div>'
+            + '<button type="button" class="nk-btn alt block" onclick="this.closest(\'.nk-ov\').remove()">إغلاق</button>');
+    };
+    window.ledgerCourier = function (i) {
+        const e = entries[i]; if (!e) return;
+        const w = waLink(e.courier_phone);
+        dlg('<div class="nk-dt" dir="auto">المندوب: ' + esc(e.courier_name || '—') + '</div>'
+            + '<div class="lg-line"><span>الرقم</span><b dir="ltr">' + esc(e.courier_phone || '—') + '</b></div>'
+            + '<div class="nk-dt" style="margin-top:12px">تفاصيل الطلب</div>' + detailsHtml(e)
+            + '<div class="nk-da" style="margin-top:10px">'
+            + (e.courier_phone ? '<a class="nk-btn" href="tel:' + esc(e.courier_phone) + '">اتصال</a>' : '')
+            + (w ? '<a class="nk-btn alt" href="' + esc(w) + '" target="_blank" rel="noopener">واتساب</a>' : '') + '</div>'
+            + '<button type="button" class="nk-btn alt block" onclick="this.closest(\'.nk-ov\').remove()">إغلاق</button>');
+    };
+
+    // ---------- تعديل القيد (التاجر البائع) ----------
+    window.ledgerEdit = async function (i) {
+        const e = entries[i]; if (!e) return;
+        if (!couriers) { try { const d = await rpc('ledger_list_couriers', {}); couriers = Array.isArray(d) ? d : []; } catch (x) { couriers = []; } }
+        const ov = dlg('<div class="nk-dt" dir="auto">' + esc(e.title || 'تعديل') + '</div>'
+            + '<label class="nk-dd">المبلغ' + (e.paid_amount > 0 && e.pay_method !== 'courier' ? ' (لا يقل عن المدفوع ' + fmt(e.paid_amount) + ')' : '') + '</label>'
+            + '<input class="nk-in" id="lgE-amt" style="width:100%" type="text" inputmode="decimal" value="' + esc(e.amount) + '">'
+            + '<label class="nk-dd" style="margin-top:10px;display:block">طريقة الدفع</label>'
+            + '<select class="nk-sel" id="lgE-m" style="width:100%"><option value="credit"' + (e.pay_method === 'credit' ? ' selected' : '') + '>آجل</option>'
+            + '<option value="courier"' + (e.pay_method === 'courier' ? ' selected' : '') + '>تم الدفع لمندوب</option></select>'
+            + '<div id="lgE-cw" style="margin-top:10px;display:' + (e.pay_method === 'courier' ? 'block' : 'none') + '">'
+            + '<label class="nk-dd" style="display:block">المندوب</label>'
+            + '<select class="nk-sel" id="lgE-c" style="width:100%"><option value="">— اختر —</option>'
+            + couriers.map(c => '<option value="' + esc(c.id) + '"' + (c.id === e.courier_id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('')
+            + '</select></div>'
+            + '<div class="nk-da" style="margin-top:14px"><button type="button" class="nk-btn" id="lgE-ok">حفظ</button>'
+            + '<button type="button" class="nk-btn alt" onclick="this.closest(\'.nk-ov\').remove()">إلغاء</button></div>');
+        const m = ov.querySelector('#lgE-m');
+        m.onchange = function () { ov.querySelector('#lgE-cw').style.display = m.value === 'courier' ? 'block' : 'none'; };
+        ov.querySelector('#lgE-ok').onclick = async function () {
+            const btn = this;
+            const amt = toNum(ov.querySelector('#lgE-amt').value);
+            const method = m.value;
+            const cid = method === 'courier' ? (ov.querySelector('#lgE-c').value || null) : null;
+            if (method === 'courier' && !cid) { alert('اختر المندوب'); return; }
+            btn.disabled = true;
+            try {
+                const r = await rpc('ledger_update_entry', { p_user_id: currentUserId, p_entry_id: e.id, p_amount: amt, p_pay_method: method, p_courier_id: cid });
+                if (r && r.success === false) { alert(r.message || 'تعذر الحفظ'); btn.disabled = false; return; }
+                ov.remove(); toast('تم الحفظ ✓');
+            } catch (x) { console.error(x); alert('حدث خطأ: ' + (x && x.message ? x.message : x)); btn.disabled = false; return; }
+            renderDetail(cur);
+        };
+    };
+
+    // ---------- كارت في القائمة ----------
+    window.addEventListener('load', function () {
+        const orig = window.renderMenuScreen;
+        if (typeof orig !== 'function' || orig.__s3ledger) return;
+        window.renderMenuScreen = async function () {
+            await orig.apply(this, arguments);
+            try {
+                const box = document.getElementById('menuPageContent');
+                if (!box || !currentUserId || box.querySelector('[data-s3ledger]')) return;
+                let col = box.querySelector('.flex.flex-col');
+                if (!col) { col = document.createElement('div'); col.className = 'flex flex-col gap-3 pb-4'; box.appendChild(col); }
+                col.insertAdjacentHTML('beforeend', '<div data-s3ledger class="flex flex-col gap-3">' + menuListCardHtml('حسابي مع التجار', 'ledgerOpen()') + '</div>');
+            } catch (e) { console.error(e); }
+        };
+        window.renderMenuScreen.__s3ledger = true;
+    });
+})();
