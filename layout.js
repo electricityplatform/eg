@@ -1663,18 +1663,32 @@ window.nkAdd = async function (el) {
         nkBrand = i < 0 ? null : ((window.__nkBrands || [])[i] || null);
         renderCart('cart');
     };
+       let nkLocked = [];
+    function nkLockedHtml() {
+        if (!nkLocked.length) return '';
+        const g = {};
+        nkLocked.forEach(it => { (g[it.pending_order_id] = g[it.pending_order_id] || []).push(it); });
+        return '<div class="nk-d" style="text-align:center;margin-top:14px">🚚 أصناف أكدها التاجر وفي الطريق. مش هتتطلب تاني لحد ما تأكد الاستلام</div>'
+            + Object.keys(g).map(oid => '<div class="s3-sec nk-order">'
+                + g[oid].map(it => '<div class="nk-line"><span class="nk-ln" dir="auto">' + esc(ar(it.part_label || it.part)) + ' — ' + esc(it.model_name)
+                    + (it.price_type ? ' (' + esc(it.price_type) + ')' : '') + ' × ' + esc(it.qty) + '</span></div>').join('')
+                + '<div class="nk-acts"><button type="button" class="nk-btn" onclick="nkReceived(' + oid + ',true,this)">تم الاستلام</button>'
+                + '<button type="button" class="nk-btn no" onclick="nkReceived(' + oid + ',false,this)">لم يصلني</button></div></div>').join('');
+    }
     async function renderCart(my) {
         const d = await rpc('get_my_shortage_items', { p_user_id: currentUserId });
-        basket = sortItems(Array.isArray(d) ? d : []);
+        const all = sortItems(Array.isArray(d) ? d : []);
+        basket = all.filter(x => !x.pending_order_id);
+        nkLocked = all.filter(x => x.pending_order_id);
         const body = document.getElementById('nkBody');
         if (!body || tab !== my) return;
         if (!basket.length) {
             nkBrand = null;
-            body.innerHTML = '<div class="s3-empty">سلة النواقص فاضية.<br>افتح أي قطعة من «شراء قطع الغيار» واضغط «أضف لنواقص المحل».</div>';
+            body.innerHTML = '<div class="s3-empty">سلة النواقص فاضية.<br>افتح أي قطعة من «شراء قطع الغيار» واضغط «أضف لنواقص المحل».</div>' + nkLockedHtml();
             return;
         }
         if (nkBrand && !basket.some(x => ar(x.brand_label || x.brand) === nkBrand)) nkBrand = null;
-        body.innerHTML = nkBrand ? brandView(nkBrand) : brandsView();
+        body.innerHTML = (nkBrand ? brandView(nkBrand) : brandsView()) + nkLockedHtml();
         nkMarkLast();
     }
     async function saveItem(it) {
