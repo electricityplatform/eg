@@ -1326,6 +1326,17 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
         return m ? { type: m[1].trim(), kind: m[2] } : { type: String(label).trim(), kind: 'سعر' };
     }
     async function priceSellers(brand, part, model) {
+            const GROUP_PARTS = ['screen', 'battery', 'internal_speaker', 'external_speaker', 'socket'];
+    async function priceSellersForItem(it) {
+        if (GROUP_PARTS.includes(String(it.part))) {
+            try {
+                const d = await rpc('get_spare_part_prices_for_group', { p_brand: it.brand, p_part: it.part, p_group: it.model_name, p_user_id: currentUserId });
+                const s = d && Array.isArray(d.sellers) ? d.sellers : [];
+                if (s.length) return s;
+            } catch (e) { console.error(e); }
+        }
+        return priceSellers(it.brand, it.part, it.model_name);
+    }
         const d = await rpc('get_spare_part_prices_for_buyers', { p_brand: brand, p_part: part, p_model_name: model, p_user_id: currentUserId });
         return d && Array.isArray(d.sellers) ? d.sellers : [];
     }
