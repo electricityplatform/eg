@@ -1880,6 +1880,10 @@ window.nkAdd = async function (el) {
         if (s === 'rejected') return '<span class="s3-chip">مرفوض</span>';
         return '<span class="s3-chip">معلق ⏳</span>';
     }
+    function nkChip(o) {
+    if (o.status === 'cancelled') return '<span class="s3-chip">ملغي</span>';
+    return statusChip(o.status);
+}
     function orderCard(o, mode) {
         const items = Array.isArray(o.items) ? o.items : [];
         const pending = o.status === 'pending';
