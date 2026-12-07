@@ -1663,7 +1663,8 @@ window.nkAdd = async function (el) {
         nkBrand = i < 0 ? null : ((window.__nkBrands || [])[i] || null);
         renderCart('cart');
     };
-       let nkLocked = [];
+    let nkWaiting = [];   
+    let nkLocked = [];
     function nkLockedHtml() {
         if (!nkLocked.length) return '';
         const g = {};
