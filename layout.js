@@ -1180,9 +1180,68 @@ async function copyText(text) {
     }
     toast('تم نسخ السلة ✓');
 }
+function nkAskQuality() {
+    return new Promise(function (resolve) {
+        const ov = document.createElement('div');
+        ov.className = 'nk-ov';
+        ov.innerHTML = '<div class="nk-dlg"><div class="nk-dt">الجودة في الـ PDF</div>'
+            + '<div class="nk-dd">تحب تظهر الجودة (اقتصادية / عادي ...) جنب كل صنف في الملف؟</div>'
+            + '<div class="nk-da"><button type="button" class="nk-btn" data-v="1">مع الجودة</button>'
+            + '<button type="button" class="nk-btn alt" data-v="0">من غير جودة</button></div>'
+            + '<button type="button" class="nk-btn no block" data-v="x">إلغاء</button></div>';
+        ov.addEventListener('click', function (e) {
+            const b = e.target.closest('button');
+            if (!b && e.target !== ov) return;
+            const v = b ? b.dataset.v : 'x';
+            ov.remove();
+            resolve(v === '1' ? true : (v === '0' ? false : null));
+        });
+        document.body.appendChild(ov);
+    });
+}
+const nkTypesCache = {};
+window.nkPickType = async function (id) {
+    const it = basket.find(x => x.id === id);
+    if (!it) return;
+    const head = '<div class="nk-dt" dir="auto">' + esc(ar(it.part_label || it.part)) + ' — ' + esc(it.model_name) + '</div>';
+    const ov = document.createElement('div');
+    ov.className = 'nk-ov';
+    ov.innerHTML = '<div class="nk-dlg">' + head + '<div class="nk-dd">جاري جلب الجودات المتاحة...</div></div>';
+    ov.addEventListener('click', function (e) { if (e.target === ov) ov.remove(); });
+    document.body.appendChild(ov);
+    const key = [it.brand, it.part, it.model_name].join('|');
+    let types = nkTypesCache[key];
+    if (!types) {
+        try { types = typesOf(await priceSellersForItem(it)).filter(Boolean); nkTypesCache[key] = types; }
+        catch (e) { console.error(e); types = []; }
+    }
+    if (!ov.isConnected) return;
+    const cur = it.price_type || '';
+    const opts = [''].concat(types);
+    if (cur && opts.indexOf(cur) < 0) opts.push(cur);
+    const dlg = ov.querySelector('.nk-dlg');
+    dlg.innerHTML = head + '<div class="nk-opts">' + opts.map(function (t, i) {
+        return '<button type="button" class="nk-opt' + (t === cur ? ' on' : '') + '" data-i="' + i + '" dir="auto">' + (t ? esc(t) : 'أي جودة (بدون تحديد)') + '</button>';
+    }).join('') + '</div><button type="button" class="nk-btn alt block" data-c="1">إغلاق</button>';
+    dlg.onclick = async function (e) {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.c) { ov.remove(); return; }
+        const t = opts[Number(b.dataset.i)];
+        ov.remove();
+        if (t === cur) return;
+        try {
+            const r = await rpc('set_shortage_item_type', { p_user_id: currentUserId, p_id: id, p_type: t });
+            if (r && r.success === false) { alert(r.message || 'تعذر تعديل الجودة'); return; }
+            renderCart('cart');
+        } catch (e2) { console.error(e2); alert('تعذر تعديل الجودة: ' + (e2 && e2.message ? e2.message : e2)); }
+    };
+};
 window.nkCopyMine = async function (brand) {
     const list = brand ? basket.filter(x => ar(x.brand_label || x.brand) === brand) : basket;
     if (!list.length) return;
+    const withQ = await nkAskQuality();
+    if (withQ === null) return;
 
     const g = {};
     sortItems(list).forEach(it => { const b = ar(it.brand_label || it.brand); (g[b] = g[b] || []).push(it); });
@@ -1190,9 +1249,9 @@ window.nkCopyMine = async function (brand) {
     Object.keys(g).forEach(b => {
         body += '<h2>' + esc(b) + '</h2>';
         groupParts(g[b]).forEach(pp => {
-            body += '<h3>' + esc(pp[0]) + '</h3><table><tr><th>الموديل</th><th>النوع</th><th>العداد</th><th>الجودة</th><th>ملاحظة</th></tr>'
+            body += '<h3>' + esc(pp[0]) + '</h3><table><tr><th>الموديل / المجموعة</th><th>النوع</th><th>العداد</th>' + (withQ ? '<th>الجودة</th>' : '') + '<th>ملاحظة</th></tr>'
                 + pp[1].map(it => '<tr><td>' + esc(it.model_name) + '</td><td>' + esc(ar(it.part_label || it.part)) + '</td><td>'
-                    + esc(it.qty) + '</td><td>' + esc(it.price_type || '—') + '</td><td>' + esc(it.note || '') + '</td></tr>').join('')
+                    + esc(it.qty) + '</td>' + (withQ ? '<td>' + esc(it.price_type || '—') + '</td>' : '') + '<td>' + esc(it.note || '') + '</td></tr>').join('')
                 + '</table>';
         });
     });
@@ -1298,6 +1357,21 @@ window.nkCopyAdmin = i => { const b = window.__nkAdminBaskets[i]; if (b) copyTex
 .nk-rn{grid-column:1/-1;font-size:.7rem;color:var(--s3-sub)}
 .nk-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:100;background:#0B0B0B;color:#C8F000;padding:10px 18px;border-radius:16px;font-weight:800;font-size:.85rem;box-shadow:0 12px 30px -10px rgba(0,0,0,.6);max-width:88vw;text-align:center}`;
     document.head.appendChild(st);
+    const stq = document.createElement('style');
+    stq.textContent = `
+.nk-q{border:1px solid var(--s3-line);background:var(--s3-soft);color:var(--s3-ink);border-radius:10px;padding:4px 6px;font:700 .72rem Cairo,sans-serif;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nk-q.empty{border-style:dashed;color:var(--s3-sub)}
+.nk-ov{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:18px}
+.nk-dlg{width:min(100%,380px);max-height:80vh;overflow-y:auto;background:var(--s3-card);color:var(--s3-ink);border:1px solid var(--s3-line);border-radius:22px;padding:16px;box-shadow:0 24px 60px -20px rgba(0,0,0,.7)}
+.nk-dt{font-weight:800;font-size:.95rem;margin-bottom:6px}
+.nk-dd{font-size:.8rem;color:var(--s3-sub);margin-bottom:12px;line-height:1.7}
+.nk-da{display:flex;gap:8px;margin-bottom:8px}.nk-da .nk-btn{flex:1}
+.nk-opts{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.nk-opt{border:1.5px solid var(--s3-line);background:var(--s3-fld);color:var(--s3-ink);border-radius:14px;padding:10px 12px;font:700 .85rem Cairo,sans-serif;cursor:pointer;text-align:start}
+.nk-opt.on{background:var(--s3-g);color:#0B0B0B;border-color:transparent}
+.nk-ol{flex-wrap:wrap}.nk-ol .nk-ln{flex:1 1 100%}
+.nk-sel{flex:1;min-width:0;height:36px;border-radius:10px;border:1px solid var(--s3-line);background:var(--s3-fld);color:var(--s3-ink);font:700 .78rem Cairo,sans-serif;padding:0 8px}`;
+    document.head.appendChild(stq);
 
     function toast(msg) {
         const t = document.createElement('div');
@@ -1373,8 +1447,6 @@ async function injectAddCard(partName) {
     if (!box || box.querySelector('#nkAddCard')) return;
     const brandSlug = sdcBrandSlug(selectedBrand), partSlug = sdcPartSuffix(partName);
     if (!brandSlug || !partSlug) return;
-    let types = [];
-    try { types = typesOf(await priceSellers(brandSlug, partSlug, selectedModel)); } catch (e) { console.error(e); }
     let exists = false;
     try {
         const mine = await rpc('get_my_shortage_items', { p_user_id: currentUserId });
@@ -1400,7 +1472,7 @@ async function injectAddCard(partName) {
     el.id = 'nkAddCard';
     el.setAttribute('role', 'button');
     el.tabIndex = 0;
-    el.dataset.type = types[0] || '';
+    el.dataset.type = '';
     el.innerHTML = '<span>' + (exists ? '⛔ موجودة بالفعل في سلة النواقص' : '🧺 أضف لنواقص المحل') + '</span>';
     el.onclick = function () { nkAdd(el); };
 
@@ -1555,7 +1627,7 @@ window.nkAdd = async function (el) {
                     + '<span class="nk-step"><button type="button" onclick="nkQty(' + it.id + ',-1)">−</button>'
                     + '<span id="nk-q-' + it.id + '">' + it.qty + '</span>'
                     + '<button type="button" onclick="nkQty(' + it.id + ',1)">+</button></span>'
-                    + '<span dir="auto">' + esc(it.price_type || '—') + '</span>'
+                    + '<button type="button" class="nk-q' + (it.price_type ? '' : ' empty') + '" onclick="nkPickType(' + it.id + ')" dir="auto">' + esc(it.price_type || 'اختر ▾') + '</button>'
                     + '<button type="button" class="nk-x" onclick="nkDel(' + it.id + ')" aria-label="حذف">✕</button>'
                     + (it.note ? '<div class="nk-rn" dir="auto">📝 ' + esc(it.note) + '</div>' : '')
                     + '</div>').join('')
@@ -1632,42 +1704,94 @@ window.nkAdd = async function (el) {
             const k = [it.brand, it.part, it.model_name].join('|');
             (byCombo[k] || []).forEach(s => {
                 if (String(s.seller_id) === String(currentUserId)) return;
-                const p = pickPrice(s, it.price_type);
-                if (!p) return;
-                const c = cand[s.seller_id] = cand[s.seller_id] || { id: s.seller_id, name: s.seller_name, lines: [], total: 0 };
-                c.lines.push({ it: it, price: p.value, kind: p.kind });
-                c.total += p.value * (Number(it.qty) || 1);
+                const opts = wholesaleOptions(s);
+                if (!opts.length) return;
+                let sel;
+                if (it.price_type) {
+                    const m = opts.find(o => o.type === it.price_type);
+                    if (!m) return;
+                    sel = m.type;
+                } else {
+                    sel = opts.slice().sort((x, y) => x.value - y.value)[0].type;
+                }
+                const c = cand[s.seller_id] = cand[s.seller_id] || { id: s.seller_id, name: s.seller_name, lines: [] };
+                c.lines.push({ it: it, opts: opts, sel: sel });
             });
         });
-        const list = Object.values(cand).sort((a, b) => b.lines.length - a.lines.length || a.total - b.total);
+        const list = Object.values(cand);
+        list.forEach(c => { c.total = candTotal(c); });
+        list.sort((x, y) => y.lines.length - x.lines.length || x.total - y.total);
         window.__nkCand = list;
+        nkDrawCands();
+    };
 
-        const back = '<button type="button" class="nk-btn alt" style="margin-bottom:10px" onclick="nkOpen(\'cart\')">← رجوع للسلة</button>';
+    // الجملة بس: بنعرض أسعار الجملة (أو السعر الموحّد) ونتجاهل القطاعى
+    function wholesaleOptions(seller) {
+        const out = [];
+        (seller.items || []).forEach(si => (si.prices || []).forEach(p => {
+            const L = parseLabel(p.label);
+            if (L.kind === 'قطاعى') return;
+            const v = Number(p.value);
+            if (!isFinite(v)) return;
+            if (out.some(o => o.type === L.type)) return;
+            out.push({ type: L.type, value: v, kind: L.kind });
+        }));
+        return out;
+    }
+    const curOpt = l => l.opts.find(o => o.type === l.sel) || l.opts[0];
+    const candTotal = c => c.lines.reduce((t, l) => t + curOpt(l).value * (Number(l.it.qty) || 1), 0);
+
+    function nkDrawCands() {
         const b = document.getElementById('nkBody');
-        if (!b) return;
+        if (!b || tab !== 'cart') return;
+        const back = '<button type="button" class="nk-btn alt" style="margin-bottom:10px" onclick="nkOpen(\'cart\')">← رجوع للسلة</button>';
+        const all = window.__nkCand || [];
+        const list = all.filter(c => c.lines.length);
         if (!list.length) {
-            b.innerHTML = back + '<div class="s3-empty">مفيش تاجر عنده سعر لأي صنف في سلتك حالياً.</div>';
+            b.innerHTML = back + '<div class="s3-empty">' + (all.length ? 'شلت كل الأصناف من العرض، ارجع للسلة.' : 'مفيش تاجر عنده سعر جملة لأي صنف في سلتك حالياً.') + '</div>';
             return;
         }
-        b.innerHTML = back + list.map((c, i) => '<div class="s3-sec nk-seller">'
-            + '<div class="s3-sec-h"><b dir="auto">' + esc(c.name) + '</b><span class="s3-count">' + c.lines.length + ' / ' + basket.length + '</span></div>'
-            + c.lines.map(l => '<div class="nk-line"><span class="nk-ln" dir="auto">' + esc(ar(l.it.part_label || l.it.part)) + ' — ' + esc(l.it.model_name)
-                + (l.it.price_type ? ' (' + esc(l.it.price_type) + ')' : '') + ' × ' + esc(l.it.qty) + '</span>'
-                + '<span class="nk-pr" dir="ltr">' + fmt(l.price) + ' <small>' + esc(l.kind) + '</small></span></div>').join('')
-            + '<div class="nk-total"><span>الإجمالي</span><b dir="ltr">' + fmt(c.total) + '</b></div>'
-            + '<button type="button" class="nk-btn block" onclick="nkSend(' + i + ',this)">اطلب هذه الأصناف (' + c.lines.length + ') من هذا التاجر</button></div>').join('')
-            + '<div class="nk-meta" style="text-align:center">الأصناف اللي مش مسعّرة عند التاجر بتفضل في سلتك تطلبها من تاجر تاني.</div>';
+        b.innerHTML = back + list.map(c => {
+            const ci = all.indexOf(c);
+            return '<div class="s3-sec nk-seller">'
+                + '<div class="s3-sec-h"><b dir="auto">' + esc(c.name) + '</b><span class="s3-count">' + c.lines.length + ' / ' + basket.length + '</span></div>'
+                + c.lines.map((l, li) => {
+                    const o = curOpt(l);
+                    return '<div class="nk-line nk-ol"><span class="nk-ln" dir="auto">' + esc(ar(l.it.part_label || l.it.part)) + ' — ' + esc(l.it.model_name) + ' × ' + esc(l.it.qty) + '</span>'
+                        + '<select class="nk-sel" onchange="nkLineType(' + ci + ',' + li + ',this.value)">'
+                        + l.opts.map((op, oi) => '<option value="' + oi + '"' + (op.type === o.type ? ' selected' : '') + '>' + esc(op.type || 'السعر') + ' — ' + fmt(op.value) + '</option>').join('')
+                        + '</select>'
+                        + '<span class="nk-pr" dir="ltr">' + fmt(o.value) + ' <small>' + esc(o.kind) + '</small></span>'
+                        + '<button type="button" class="nk-x" onclick="nkLineDrop(' + ci + ',' + li + ')" aria-label="شيل من الطلب">✕</button></div>';
+                }).join('')
+                + '<div class="nk-total"><span>الإجمالي</span><b dir="ltr">' + fmt(candTotal(c)) + '</b></div>'
+                + '<button type="button" class="nk-btn block" onclick="nkSend(' + ci + ',this)">اطلب هذه الأصناف (' + c.lines.length + ') من هذا التاجر</button></div>';
+        }).join('')
+            + '<div class="nk-meta" style="text-align:center">الصنف اللي تشيله (✕) أو مش مسعّر عند التاجر بيفضل في سلتك تطلبه من تاجر تاني.</div>';
+    }
+    window.nkLineType = function (ci, li, oi) {
+        const c = (window.__nkCand || [])[ci];
+        const l = c && c.lines[li];
+        if (!l || !l.opts[Number(oi)]) return;
+        l.sel = l.opts[Number(oi)].type;
+        nkDrawCands();
+    };
+    window.nkLineDrop = function (ci, li) {
+        const c = (window.__nkCand || [])[ci];
+        if (!c) return;
+        c.lines.splice(li, 1);
+        nkDrawCands();
     };
 
     window.nkSend = async function (i, btn) {
         const c = (window.__nkCand || [])[i];
-        if (!c) return;
-        if (!confirm('إرسال ' + c.lines.length + ' صنف إلى ' + c.name + '؟\nالإجمالي: ' + fmt(c.total) + '\nالأصناف الأخرى هتفضل في سلتك.')) return;
+        if (!c || !c.lines.length) return;
+        if (!confirm('إرسال ' + c.lines.length + ' صنف إلى ' + c.name + '؟\nالإجمالي: ' + fmt(candTotal(c)) + '\nالأصناف الأخرى هتفضل في سلتك.')) return;
         btn.disabled = true;
         try {
             const r = await rpc('send_shortage_order', {
                 p_user_id: currentUserId, p_to_id: c.id,
-                p_prices: c.lines.map(l => ({ id: l.it.id, unit_price: l.price, price_kind: l.kind }))
+                p_prices: c.lines.map(l => { const o = curOpt(l); return { id: l.it.id, unit_price: o.value, price_kind: o.kind, price_type: o.type }; })
             });
             if (r && r.success) { toast('تم إرسال الطلب، في انتظار رد التاجر'); tab = 'out'; render(); }
             else { alert((r && r.message) || 'تعذر إرسال الطلب'); btn.disabled = false; }
