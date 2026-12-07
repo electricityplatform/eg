@@ -1375,12 +1375,21 @@ async function injectAddCard(partName) {
     if (!brandSlug || !partSlug) return;
     let types = [];
     try { types = typesOf(await priceSellers(brandSlug, partSlug, selectedModel)); } catch (e) { console.error(e); }
-    let exists = false;
+       let exists = false;
     try {
         const mine = await rpc('get_my_shortage_items', { p_user_id: currentUserId });
-        exists = (Array.isArray(mine) ? mine : []).some(function (x) {
-            return String(x.brand) === String(brandSlug) && String(x.part) === String(partSlug) && String(x.model_name) === String(selectedModel);
-        });
+        const list = Array.isArray(mine) ? mine : [];
+        const has = function (n) {
+            return list.some(function (x) {
+                return String(x.brand) === String(brandSlug) && String(x.part) === String(partSlug) && String(x.model_name) === String(n);
+            });
+        };
+        let groups = [];
+        if (GROUP_PARTS.includes(String(partSlug))) {
+            const g = await rpc('get_model_part_groups', { p_brand: brandSlug, p_part: partSlug, p_model_name: selectedModel });
+            groups = Array.isArray(g) ? g.map(String) : [];
+        }
+        exists = has(selectedModel) || (groups.length > 0 && groups.every(has));
     } catch (e) { console.error(e); }
     const box2 = document.getElementById('mprBox');
     if (!box2 || box2.querySelector('#nkAddCard') || selectedPart !== partName) return;
