@@ -429,6 +429,7 @@ function emptyTableRowHtml(colspan, message) {
     document.addEventListener('click', addGuard, true);
 
     function isBackButton(btn) {
+             if (btn.getAttribute('aria-label') === 'رجوع') return true;   
         // يقبل "رجوع" لوحدها أو "رجوع لمركز البيانات" / "رجوع للماركات" (أول كلمة رجوع/عودة/السابق)
         return /^(رجوع|عودة|السابق)(\s|$)/.test((btn.textContent || '').replace(/\s+/g, ' ').trim());
     }
