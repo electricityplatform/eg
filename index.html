@@ -76,11 +76,10 @@
     <!-- Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- SheetJS للتصدير إلى XLSX -->
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <!-- التنسيقات -->
     <link rel="stylesheet" href="style.css?v=20261107-12">
     <link rel="stylesheet" href="theme.css?v=20261120-85">
-    <link rel="stylesheet" href="assistant.css?v=20261110-3">
     <style>
         /* ===== تخطيط الكمبيوتر (شاشات 1024px فأكتر) ===== */
         @media (min-width: 1024px) {
@@ -158,20 +157,18 @@
        <script src="native-speech.js?v=20261205-1"></script>
     <script src="config.js?v=20261101-1"></script>
     <script src="utils.js?v=20261208-1"></script>
-    <script src="layout.js?v=20261208-30"></script>
+    <script src="layout.js?v=20261208-31"></script>
     <script src="notifications.js?v=20261205-1"></script>
     <script src="orders-flow.js?v=20261206-3"></script>
     <script src="staff.js?v=20261207-1"></script>
     <script src="back-nav.js?v=20261208-2"></script>
 
-    <script src="app-device.js?v=20261108-1"></script>
     <script src="auth.js?v=20261108-14"></script>
     <script src="signup.js?v=20261203-1"></script>
     <script src="dashboard.js?v=20261203-3"></script>
     <script src="hero.js?v=20261203-2"></script>
     <script src="phone3d.js?v=20261107-16"></script>
     <script src="welcome.js?v=20261208-1"></script>
-    <script src="account-settings.js?v=20261108-5"></script>
     <!-- مركز البيانات (متقسم لـ 10 ملفات، الترتيب مهم: core الأول) -->
     <script src="1-data-center-core.js?v=20261106-1"></script>
     <script src="2-data-center-menu.js?v=20261107-1"></script>
@@ -184,14 +181,11 @@
     <script src="9-data-center-spare-parts.js?v=20261106-1"></script>
     <script src="10-data-center-partitions.js?v=20261106-1"></script>
     <script src="general-settings.js?v=20261107-2"></script>
-    <script src="friends.js?v=20261120-6"></script>
-    <script src="nav-motion.js?v=20261120-13"></script>
     <script src="my-products.js?v=20261122-2"></script>
     <script src="operation-center.js?v=20261107-1"></script>
     <script src="profile.js?v=20261106-1"></script>
-    <script src="assistant.js?v=20261110-3"></script>
         <script src="main.js?v=20261208-1"></script>
-    <script src="contrast-guard.js?v=20261205-1"></script>
+    <script src="contrast-guard.js?v=20261208-2"></script>
     <script>
         // تسجيل الـ service worker: بيخلي التطبيق يفتح ويتحدّث حتى لو مفيش نت (بعد أول زيارة بنت شغال)
         if ('serviceWorker' in navigator) {
