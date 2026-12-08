@@ -6,9 +6,9 @@
 // - ملفات الـ CDN (tailwind / daisyui / supabase / الخطوط): نعرض المخزن فوراً ونحدّثه في الخلفية.
 // - أي طلبات تانية (زي API بتاع Supabase) بنسيبها تعدّي من غير تدخل.
 
-const VERSION = '20261229-13';
+const VERSION = '20261229-14';
 const CACHE = 'electricity-shell-' + VERSION;
-const NETWORK_TIMEOUT_MS = 8000;
+const NETWORK_TIMEOUT_MS = 3000;
 
 // صور كروت الأقسام في الشاشة الرئيسية (في نفس فولدر index.html): بتتحمّل مع التثبيت عشان تظهر حتى لو مفيش نت.
 const CARD_IMAGES = ['buy-parts.jpg', 'compat.jpg', 'maintenance-alerts.jpg', 'repair-shops.jpg', 'phone-3d/phone-front.webp', 'phone-3d/phone-back.webp', 'phone-3d/phone-side-r.png', 'phone-3d/phone-side-l.png'];
@@ -91,6 +91,13 @@ async function networkFirst(req) {
     }
 }
 
+async function cacheFirst(req) {
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(req);
+    if (cached) return cached;
+    return networkFirst(req);
+}
+
 async function staleWhileRevalidate(req) {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(req);
@@ -112,7 +119,9 @@ self.addEventListener('fetch', (event) => {
     if (url.pathname.endsWith('.apk')) return;   // ملف التطبيق: تحميل مباشر من غير كاش
 
     if (url.origin === self.location.origin) {
-        event.respondWith(networkFirst(req));
+        // ملف ليه رقم نسخة (?v=) أو صورة: من المخزن على طول. لازم تغيّر الرقم في index.html لما تعدّل الملف.
+        const fixed = url.searchParams.has('v') || /\.(png|jpe?g|webp)$/i.test(url.pathname);
+        event.respondWith(fixed ? cacheFirst(req) : networkFirst(req));
     } else if (CDN_HOSTS.includes(url.hostname)) {
         event.respondWith(staleWhileRevalidate(req));
     }
