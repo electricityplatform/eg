@@ -369,11 +369,7 @@ function emptyTableRowHtml(colspan, message) {
 // هنا بنسجّل كل شاشة جديدة في history المتصفح، ولما تدوس رجوع بنشغّل زر "رجوع" بتاع الشاشة الحالية.
 (function setupBackNavigation() {
     const container = document.getElementById('appContainer');
-            if (sidebarOpen()) {
-            toggleSidebar();
-            return true;
-        }
-        return false;
+  
     if (!container || !window.history || !history.pushState) return;
 
     const SID = String(Date.now()) + Math.random().toString(36).slice(2);
