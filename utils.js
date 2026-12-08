@@ -404,10 +404,14 @@ function emptyTableRowHtml(colspan, message) {
             closeProfilePhotoSheet();
             return true;
         }
-        if (sidebarOpen()) {
+              if (sidebarOpen()) {
             toggleSidebar();
             return true;
         }
+        const ov = document.querySelector('.s3-nov, .ofx-ov');
+        if (ov) { ov.remove(); return true; }
+        const ad = document.querySelector('.s3-aov.on');
+        if (ad) { ad.classList.remove('on'); return true; }
         return false;
     }
 
