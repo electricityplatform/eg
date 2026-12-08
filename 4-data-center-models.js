@@ -105,7 +105,7 @@ async function renderDataCenterModelsSheet(brandKey, brandLabel) {
         <input id="modelsSearchInput" type="text" oninput="modelsSheetApplyFilter(this.value)" placeholder="ابحث بالاسم أو كود الموديل أو كود البطارية" class="input input-bordered bg-base-200 w-full mb-2 flex-shrink-0" dir="auto">
         <div id="modelsSearchCount" class="text-xs text-base-content/60 mb-1 flex-shrink-0 hidden"></div>
 
-        <div id="modelsSheetContainer" class="flex-1 overflow-y-auto p-1 border border-base-300 rounded-xl bg-base-100 shadow-inner">
+        <div id="modelsSheetContainer" class="flex-1 overflow-auto p-1 border border-base-300 rounded-xl bg-base-100 shadow-inner">
             <div class="text-center text-base-content/50 text-sm py-8"><span class="loading loading-spinner loading-sm align-middle ms-2"></span> جاري جلب الموديلات...</div>
         </div>
     `;
