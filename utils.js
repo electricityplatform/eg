@@ -369,7 +369,7 @@ function emptyTableRowHtml(colspan, message) {
 // هنا بنسجّل كل شاشة جديدة في history المتصفح، ولما تدوس رجوع بنشغّل زر "رجوع" بتاع الشاشة الحالية.
 (function setupBackNavigation() {
     const container = document.getElementById('appContainer');
-  
+
     if (!container || !window.history || !history.pushState) return;
 
     const SID = String(Date.now()) + Math.random().toString(36).slice(2);
@@ -404,7 +404,7 @@ function emptyTableRowHtml(colspan, message) {
             closeProfilePhotoSheet();
             return true;
         }
-              if (sidebarOpen()) {
+        if (sidebarOpen()) {
             toggleSidebar();
             return true;
         }
@@ -429,8 +429,8 @@ function emptyTableRowHtml(colspan, message) {
     document.addEventListener('click', addGuard, true);
 
     function isBackButton(btn) {
-             if (btn.getAttribute('aria-label') === 'رجوع') return true;   
         // يقبل "رجوع" لوحدها أو "رجوع لمركز البيانات" / "رجوع للماركات" (أول كلمة رجوع/عودة/السابق)
+        if (btn.getAttribute('aria-label') === 'رجوع') return true;
         return /^(رجوع|عودة|السابق)(\s|$)/.test((btn.textContent || '').replace(/\s+/g, ' ').trim());
     }
     function currentBackButton() {
@@ -485,6 +485,28 @@ function emptyTableRowHtml(colspan, message) {
         }
     }, true);
 
+    function exitToast() {
+        const t = document.createElement('div');
+        t.textContent = 'اضغط رجوع مرة تانية للخروج';
+        t.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:100000;background:#0B0B0B;color:#C8F000;padding:10px 18px;border-radius:16px;font-weight:800;white-space:nowrap';
+        document.body.appendChild(t);
+        setTimeout(function () { t.remove(); }, 2000);
+    }
+
+    // زر الرجوع في تطبيق الـ APK
+    const nativeApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    let lastExit = 0;
+    if (nativeApp) {
+        nativeApp.addListener('backButton', function () {
+            if (closeTopOverlay()) return;
+            if (navDepth > 0) { history.back(); return; }
+            if (!isHomeScreen()) { renderMainDashboard(); return; }
+            if (Date.now() - lastExit < 2000) { nativeApp.exitApp(); return; }
+            lastExit = Date.now();
+            exitToast();
+        });
+    }
+
     window.addEventListener('popstate', function (e) {
         if (ignoreNextPop) { ignoreNextPop = false; return; }
         const st = e.state;
@@ -496,7 +518,7 @@ function emptyTableRowHtml(colspan, message) {
             return;
         }
 
-        if (st.base) { history.back(); return; }   // رجوع من الرئيسية: نخرج من الموقع
+        if (st.base) { guardAdded = false; navDepth = 0; exitToast(); return; }
         if (st.d >= navDepth) return;
         navDepth = st.d;
         pendingBack = true;
