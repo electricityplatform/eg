@@ -1652,7 +1652,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         if (!tabs.some(t => t[0] === tab)) tab = 'cart';
         const my = tab;
         document.getElementById('appContainer').innerHTML = getHeaderTemplate()
-            + s3BarHtml('renderMainDashboard()', 'سلة النواقص')
+            + s3BarHtml('renderMenuScreen()', 'سلة النواقص')
             + '<div class="s3-scroll"><div class="nk-tabs">'
             + tabs.map(t => '<button type="button" class="nk-tab' + (t[0] === my ? ' on' : '') + '" onclick="nkOpen(\'' + t[0] + '\')">' + t[1]
                 + (t[0] === 'in' && badge.in ? '<i>' + badge.in + '</i>' : '')
@@ -2603,29 +2603,30 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         if (!nav) return;
         layoutInjectStyles();
 
+        // الترتيب هنا من اليمين للشمال: الرئيسية | طلباتي | ميك | سلة الطلبات | القائمة
+        nav.setAttribute('dir', 'rtl');
         nav.innerHTML = `
-            <button type="button" onclick="renderMainDashboard()" class="bottom-nav-item" aria-label="الرئيسية">
+            <button type="button" onclick="renderMainDashboard()" class="bottom-nav-item" data-tab="home" aria-label="الرئيسية">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
                 <span class="bottom-nav-label">الرئيسية</span>
             </button>
-            <button type="button" onclick="renderMenuScreen()" class="bottom-nav-item" aria-label="القائمة">
-                ${uiIcon('menu', 'w-6 h-6')}
-                <span class="bottom-nav-label">القائمة</span>
+            <button type="button" onclick="s3OpenOrders()" class="bottom-nav-item" data-tab="orders" aria-label="طلباتي">
+                ${uiIcon('bell', 'w-6 h-6')}
+                <b class="s3-nbadge s3-nb-orders" hidden></b>
+                <span class="bottom-nav-label">طلباتي</span>
             </button>
             <button type="button" onclick="s3NavMic()" class="s3-mid" aria-label="بحث صوتي">
                 ${uiIcon('mic', 'w-6 h-6')}
             </button>
-            <button type="button" onclick="nkOpen()" class="bottom-nav-item" aria-label="سلة النواقص">
+            <button type="button" onclick="bkOpenCart()" class="bottom-nav-item" data-tab="cart" aria-label="سلة الطلبات">
                 ${uiIcon('cart', 'w-6 h-6')}
+                <span class="bottom-nav-label">سلة الطلبات</span>
+            </button>
+            <button type="button" onclick="renderMenuScreen()" class="bottom-nav-item" data-tab="menu" aria-label="القائمة">
+                ${uiIcon('menu', 'w-6 h-6')}
                 <b class="s3-nbadge s3-nb-cart" hidden></b>
-                <span class="bottom-nav-label">النواقص</span>
+                <span class="bottom-nav-label">القائمة</span>
             </button>
-            <button type="button" onclick="s3OpenOrders()" class="bottom-nav-item" aria-label="الطلبات">
-                ${uiIcon('bell', 'w-6 h-6')}
-                <b class="s3-nbadge s3-nb-orders" hidden></b>
-                <span class="bottom-nav-label">الطلبات</span>
-            </button>
-          
         `;
         sync();
     };
@@ -2718,279 +2719,6 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         };
         window.renderMenuScreen.__s3ops = true;
     });
-})();
-// ================= لوحة إعلانات التجار في الرئيسية (نفس فكرة اللوحة اللي فوق في 3S__4_.html) =================
-// حطها في آخر layout.js. بتظهر تحت الهيدر في الشاشة الرئيسية بس (اللي فيها #partitionsContainer).
-// الإعلانات بتتجاب من get_active_ads، ولو الدالة مش موجودة أو مفيش إعلانات بتظهر كروت "مثال".
-(function () {
-    const esc = x => escapeHtmlValue(String(x == null ? '' : x));
-    const parse = d => { if (typeof d === 'string') { try { return JSON.parse(d); } catch (e) { return null; } } return d; };
-
-    const CATS = [
-        ['screen', 'الشاشات', '📱'], ['battery', 'البطاريات', '🔋'], ['board', 'البوردات', '🧩'],
-        ['cam', 'الكاميرات', '📷'], ['port', 'منافذ الشحن', '🔌'], ['back', 'الأغطية الخلفية', '🛡️']
-    ];
-    const PLACES = ['الواجهة الرئيسية', 'داخل القسم', 'الاتنين'];
-    const DURS = ['3 أيام', 'أسبوع', 'شهر'];
-    const DEMO = [
-        { demo: true, store_name: 'اسم المتجر', headline: 'شاشات أصلية بضمان', sub: 'مساحة لعرض التاجر: وصف قصير للعرض.', category: 'screen' },
-        { demo: true, store_name: 'اسم المتجر', headline: 'بطاريات بجودة عالية', sub: 'مساحة لعرض التاجر: وصف قصير للعرض.', category: 'battery' }
-    ];
-    const catIcon = c => (CATS.find(x => x[0] === c) || CATS[0])[2];
-
-    // ---------- ستايل ----------
-    const st = document.createElement('style');
-    st.textContent = `
-.s3-hero{position:relative;isolation:isolate;margin:-10px calc(-1 * var(--s3-pad)) 14px;padding:14px 0 12px;border-radius:0 0 30px 30px;background:var(--s3-grad);color:#0B0B0B;overflow:hidden;box-shadow:0 18px 36px -22px rgba(255,212,0,.8)}
-.s3-hero:before{content:"";position:absolute;z-index:-1;width:220px;height:220px;left:-70px;bottom:-100px;border-radius:50%;background:rgba(255,255,255,.16)}
-.s3-hero-h{display:flex;align-items:center;justify-content:space-between;padding:0 14px;margin-bottom:10px}
-.s3-hero-h h3{font-size:1.02rem;font-weight:800;color:#0B0B0B}
-.s3-adl{border:0;background:#111;color:#C8F000;font:800 .74rem Cairo,sans-serif;padding:6px 14px;border-radius:14px;cursor:pointer}
-.s3-ads{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:0 14px 4px;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
-.s3-ads::-webkit-scrollbar{display:none}
-.s3-adc{flex:0 0 80%;scroll-snap-align:center;border-radius:24px;background:var(--s3-card);border:1px solid var(--s3-line);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 14px 28px -20px rgba(0,0,0,.5);color:var(--s3-ink)}
-.s3-adc .am{height:112px;display:grid;place-items:center;background:linear-gradient(135deg,#F6FADB,#FFF8CC);position:relative;overflow:hidden;font-size:3.2rem}
-html.dark .s3-adc .am,html.dk .s3-adc .am{background:linear-gradient(135deg,#1A1A12,#14140C)}
-.s3-adc .am img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.s3-adb{position:absolute;top:10px;right:10px;background:var(--s3-fld);color:var(--s3-t);font-size:.62rem;font-weight:800;padding:2px 9px;border-radius:20px;border:1px solid var(--s3-line);z-index:1}
-.s3-ex{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.6);color:#fff;font-style:normal;font-size:.6rem;font-weight:700;padding:2px 8px;border-radius:20px;z-index:1}
-.s3-adt{padding:12px 13px 13px}
-.s3-ast{display:flex;align-items:center;gap:8px;font-size:.72rem;font-weight:700;color:var(--s3-sub)}
-.s3-ast i{width:24px;height:24px;border-radius:8px;background:var(--s3-grad);color:#0B0B0B;display:grid;place-items:center;font-style:normal;font-size:.72rem}
-.s3-adt h4{font-size:.95rem;font-weight:800;margin:8px 0 2px;color:var(--s3-ink)}
-.s3-adt p{font-size:.74rem;color:var(--s3-sub);line-height:1.5;margin:0}
-.s3-acts{display:flex;gap:8px;margin-top:10px}
-.s3-acts button{flex:1;height:38px;border-radius:12px;border:0;background:var(--s3-grad);color:#0B0B0B;font:800 .8rem Cairo,sans-serif;cursor:pointer}
-.s3-acts .wa{flex:0 0 42px;background:#25D366}
-.s3-adn{flex:0 0 80%;scroll-snap-align:center;border-radius:24px;border:2px dashed rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px;text-align:center;min-height:230px;cursor:pointer;color:#0B0B0B}
-.s3-adn .pl{width:52px;height:52px;border-radius:18px;background:#111;color:#C8F000;display:grid;place-items:center;font-size:1.8rem}
-.s3-adn b{font-size:1rem}.s3-adn small{color:rgba(0,0,0,.75);font-size:.74rem;line-height:1.6}
-.s3-adn .go{margin-top:4px;background:#111;color:#C8F000;font-weight:800;font-size:.8rem;padding:8px 20px;border-radius:13px}
-.s3-dots{display:flex;gap:6px;justify-content:center;margin-top:10px}
-.s3-dots i{width:7px;height:7px;border-radius:9px;background:rgba(0,0,0,.3);transition:.3s}
-.s3-dots i.on{width:22px;background:#111}
-/* شاشة "أعلن هنا" */
-.s3-aov{position:fixed;inset:0;z-index:90;background:#fff;overflow-y:auto;opacity:0;pointer-events:none;transform:translateY(24px);transition:.35s}
-html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
-.s3-aov.on{opacity:1;pointer-events:auto;transform:none}
-.s3-aovh{background:var(--s3-grad);color:#0B0B0B;display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 16px;font-size:1.1rem;font-weight:800}
-.s3-aovh button{width:40px;height:40px;border-radius:14px;border:0;background:rgba(0,0,0,.14);color:#0B0B0B;font-size:1.6rem;line-height:1;cursor:pointer}
-.s3-aovh span{width:40px}
-.s3-aovc{max-width:520px;margin:auto;padding:16px 18px 60px;color:var(--s3-ink)}
-.s3-aovc h4{font-size:1.2rem;font-weight:800;margin-bottom:6px}
-.s3-fl{display:block;font-size:.78rem;font-weight:800;margin:14px 0 6px}
-.s3-fi{width:100%;height:46px;border-radius:15px;border:1.5px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);padding:0 14px;font:600 .9rem Cairo,sans-serif;outline:0}
-.s3-fi:focus{border-color:var(--s3-g)}.s3-fi.err{border-color:#E5484D}
-.s3-cs{display:flex;flex-wrap:wrap;gap:8px}
-.s3-cs button{border:1.5px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);border-radius:14px;padding:8px 14px;font:700 .8rem Cairo,sans-serif;cursor:pointer}
-.s3-cs button.on{background:var(--s3-grad);color:#0B0B0B;border-color:transparent}
-.s3-up{display:flex;align-items:center;justify-content:center;gap:8px;height:46px;margin-top:16px;border-radius:15px;border:1.5px dashed var(--s3-t);color:var(--s3-t);font-weight:800;font-size:.85rem;cursor:pointer}
-.s3-pvh{margin:22px 0 10px}
-.s3-pvc .s3-adc{flex:auto}
-.s3-sb2{width:100%;height:50px;margin-top:18px;border:0;border-radius:17px;background:var(--s3-grad);color:#0B0B0B;font:800 .95rem Cairo,sans-serif;box-shadow:0 12px 22px -10px rgba(255,212,0,.7);cursor:pointer}
-.s3-sb2[disabled]{opacity:.6}
-.s3-done{display:none;text-align:center;padding-top:50px}.s3-done.on{display:block}
-.s3-done .ck{width:72px;height:72px;border-radius:50%;background:var(--s3-grad);color:#0B0B0B;display:grid;place-items:center;font-size:2rem;margin:0 auto 14px}
-.s3-done p{color:var(--s3-sub);font-size:.85rem;margin:6px 0}
-@media (min-width:900px){.s3-adc,.s3-adn{flex-basis:46%}}`;
-    document.head.appendChild(st);
-
-    function toast(msg) {
-        const t = document.createElement('div');
-        t.className = 's3-toast'; t.textContent = msg;
-        document.body.appendChild(t);
-        setTimeout(function () { t.remove(); }, 3000);
-    }
-    function waLink(n, text) {
-        let d = String(n || '').replace(/\D/g, '');
-        if (d.indexOf('00') === 0) d = d.slice(2);
-        else if (d.charAt(0) === '0') d = '20' + d.slice(1);
-        return d ? 'https://wa.me/' + d + '?text=' + encodeURIComponent(text) : '';
-    }
-
-    // ---------- جلب الإعلانات ----------
-    let cache = null, cacheT = 0;
-    async function loadAds() {
-        if (cache && Date.now() - cacheT < 60000) return cache;
-        let list = [];
-        try {
-            const r = await supabaseClient.rpc('get_active_ads', { p_placement: 'home' });
-            if (!r.error) { const d = parse(r.data); if (Array.isArray(d)) list = d; }
-        } catch (e) { console.error('Ads load error:', e); }
-        cache = list.length ? list : DEMO;
-        cacheT = Date.now();
-        return cache;
-    }
-
-    // ---------- كارت إعلان ----------
-    window.__s3Ads = [];
-    function cardHtml(ad, preview) {
-        const idx = preview ? -1 : window.__s3Ads.push(ad) - 1;
-        const name = String(ad.store_name || '');
-        const media = ad.image ? '<img src="' + esc(ad.image) + '" alt="">' : esc(catIcon(ad.category));
-        return '<div class="s3-adc"><div class="am">' + media + '<span class="s3-adb">إعلان</span>'
-            + (ad.demo ? '<i class="s3-ex">مثال</i>' : '') + '</div>'
-            + '<div class="s3-adt"><div class="s3-ast"><i>' + esc(name.trim().charAt(0) || 'م') + '</i><span dir="auto">' + esc(name || 'اسم متجرك') + '</span></div>'
-            + '<h4 dir="auto">' + esc(ad.headline || 'عنوان إعلانك') + '</h4>'
-            + '<p dir="auto">' + esc(ad.sub || 'وصف قصير يظهر هنا') + '</p>'
-            + '<div class="s3-acts"><button type="button" onclick="s3AdOrder(' + idx + ')">اطلب الآن</button>'
-            + '<button type="button" class="wa" aria-label="واتساب" onclick="s3AdOrder(' + idx + ')">💬</button></div></div></div>';
-    }
-    window.s3AdOrder = function (i) {
-        const ad = window.__s3Ads[i];
-        if (!ad || ad.demo) { toast('ده إعلان تجريبي. اضغط «أعلن هنا» لإضافة إعلانك'); return; }
-        const w = waLink(ad.whatsapp, 'أهلاً، شفت إعلانك على 3S: ' + (ad.headline || ''));
-        if (w) window.open(w, '_blank', 'noopener');
-        else toast('التاجر لم يضف رقم واتساب');
-    };
-
-    function railHtml(list) {
-        window.__s3Ads = [];
-        return list.map(a => cardHtml(a, false)).join('')
-            + '<div class="s3-adn" onclick="s3OpenAdForm()"><span class="pl">+</span><b>أعلن هنا</b>'
-            + '<small>اعرض قطعك قدام الفنيين وأصحاب المحلات</small><span class="go">ابدأ إعلانك</span></div>';
-    }
-    function fillHero(hero, list) {
-        const rail = hero.querySelector('.s3-ads'), dots = hero.querySelector('.s3-dots');
-        rail.innerHTML = railHtml(list);
-        const n = rail.children.length;
-        dots.innerHTML = Array.from({ length: n }, (_, i) => '<i' + (i === 0 ? ' class="on"' : '') + '></i>').join('');
-        rail.onscroll = function () {
-            const c = rail.children[0], step = c ? c.offsetWidth + 12 : 1;
-            const i = Math.min(n - 1, Math.round(Math.abs(rail.scrollLeft) / step));
-            Array.from(dots.children).forEach((d, k) => d.classList.toggle('on', k === i));
-        };
-    }
-
-    // ---------- تركيب اللوحة تحت الهيدر في الرئيسية ----------
-    let busy = false;
-        async function mount() {
-        const host = document.getElementById('appContainer');
-        if (!host || !host.querySelector('#partitionsContainer') || host.querySelector('.s3-hero')) return;
-        const bar = host.querySelector('.app-topbar');
-        if (!bar) return;
-        const hero = document.createElement('section');
-        hero.className = 's3-hero';
-        hero.innerHTML = '<div class="s3-hero-h"><h3>إعلانات التجار</h3><button type="button" class="s3-adl" onclick="s3OpenAdForm()">+ أعلن هنا</button></div>'
-            + '<div class="s3-ads"></div><div class="s3-dots"></div>';
-        bar.insertAdjacentElement('afterend', hero);
-        fillHero(hero, cache || DEMO);
-        if (busy) return;
-        busy = true;
-        try {
-            const list = await loadAds();
-            if (hero.isConnected) fillHero(hero, list);
-        } finally { busy = false; }
-    }
-    const appHost = document.getElementById('appContainer');
-    if (appHost) new MutationObserver(function () { requestAnimationFrame(mount); }).observe(appHost, { childList: true });
-    mount();
-
-    // ---------- شاشة "أعلن هنا" ----------
-    const F = { cat: 'screen', place: PLACES[0], dur: DURS[0], image: '' };
-
-    function chipsHtml(id, list) {
-        return '<div class="s3-cs" id="' + id + '">' + list.map((x, i) =>
-            '<button type="button" data-v="' + esc(Array.isArray(x) ? x[0] : x) + '"' + (i === 0 ? ' class="on"' : '') + '>' + esc(Array.isArray(x) ? x[1] : x) + '</button>').join('') + '</div>';
-    }
-    function buildOverlay() {
-        if (document.getElementById('s3AdOv')) return;
-        const ov = document.createElement('div');
-        ov.className = 's3-aov'; ov.id = 's3AdOv';
-        ov.innerHTML = '<div class="s3-aovh"><button type="button" id="s3AdBack" aria-label="رجوع">›</button><b>إعلان جديد</b><span></span></div>'
-            + '<div class="s3-aovc"><div id="s3AdForm"><h4>جهّز إعلانك</h4>'
-            + '<label class="s3-fl">اسم المتجر</label><input class="s3-fi" id="s3f-name" placeholder="اسم متجرك">'
-            + '<label class="s3-fl">عنوان الإعلان</label><input class="s3-fi" id="s3f-head" placeholder="مثال: شاشات أصلية بضمان">'
-            + '<label class="s3-fl">وصف قصير</label><input class="s3-fi" id="s3f-sub" placeholder="سطر واحد يوضح العرض">'
-            + '<label class="s3-fl">رقم الواتساب</label><input class="s3-fi" id="s3f-wa" type="tel" dir="ltr" placeholder="01xxxxxxxxx">'
-            + '<label class="s3-fl">القسم</label>' + chipsHtml('s3f-cat', CATS)
-            + '<label class="s3-fl">مكان الظهور</label>' + chipsHtml('s3f-pl', PLACES)
-            + '<label class="s3-fl">مدة الإعلان</label>' + chipsHtml('s3f-du', DURS)
-            + '<label class="s3-up" for="s3f-img">📷 ارفع صورة الإعلان</label><input type="file" id="s3f-img" accept="image/*" hidden>'
-            + '<h4 class="s3-pvh">معاينة إعلانك</h4><div class="s3-pvc" id="s3Pv"></div>'
-            + '<button type="button" class="s3-sb2" id="s3f-go">أرسل الإعلان للمراجعة</button></div>'
-            + '<div class="s3-done" id="s3AdDone"><div class="ck">✓</div><h4>تم إرسال إعلانك</h4>'
-            + '<p>هيظهر في الواجهة بعد المراجعة والموافقة عليه.</p><button type="button" class="s3-sb2" id="s3f-close">تمام</button></div></div>';
-        document.body.appendChild(ov);
-
-        const $ = id => document.getElementById(id);
-        const refresh = function () {
-            $('s3Pv').innerHTML = cardHtml({
-                store_name: $('s3f-name').value.trim(), headline: $('s3f-head').value.trim(),
-                sub: $('s3f-sub').value.trim(), category: F.cat, image: F.image
-            }, true);
-        };
-        ['s3f-name', 's3f-head', 's3f-sub'].forEach(function (id) {
-            $(id).addEventListener('input', function () { $(id).classList.remove('err'); refresh(); });
-        });
-        [['s3f-cat', 'cat'], ['s3f-pl', 'place'], ['s3f-du', 'dur']].forEach(function (p) {
-            const g = $(p[0]);
-            g.querySelectorAll('button').forEach(function (b) {
-                b.onclick = function () {
-                    g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-                    F[p[1]] = b.dataset.v; refresh();
-                };
-            });
-        });
-        // تصغير الصورة قبل الإرسال عشان ما تتقلش
-        $('s3f-img').addEventListener('change', function (e) {
-            const f = e.target.files[0];
-            if (!f) return;
-            const rd = new FileReader();
-            rd.onload = function () {
-                const im = new Image();
-                im.onload = function () {
-                    const w = Math.min(640, im.width), h = Math.round(im.height * w / im.width);
-                    const c = document.createElement('canvas');
-                    c.width = w; c.height = h;
-                    c.getContext('2d').drawImage(im, 0, 0, w, h);
-                    F.image = c.toDataURL('image/jpeg', 0.72);
-                    refresh();
-                };
-                im.src = rd.result;
-            };
-            rd.readAsDataURL(f);
-        });
-        $('s3AdBack').onclick = $('s3f-close').onclick = function () { ov.classList.remove('on'); };
-        $('s3f-go').onclick = async function () {
-            const n = $('s3f-name'), h = $('s3f-head');
-            let bad = false;
-            [n, h].forEach(function (x) { if (!x.value.trim()) { x.classList.add('err'); bad = true; } });
-            if (bad) { (n.value.trim() ? h : n).focus(); return; }
-            const btn = $('s3f-go');
-            btn.disabled = true;
-            try {
-                const r = await supabaseClient.rpc('create_ad', {
-                    p_user_id: String(currentUserId),
-                    p_store_name: n.value.trim(), p_headline: h.value.trim(),
-                    p_sub: $('s3f-sub').value.trim(), p_whatsapp: $('s3f-wa').value.trim(),
-                    p_category: F.cat, p_placement: F.place, p_duration: F.dur, p_image: F.image || null
-                });
-                if (r.error) throw r.error;
-                const d = parse(r.data);
-                if (d && d.success === false) throw new Error(d.message || 'تعذر إرسال الإعلان');
-                $('s3AdForm').style.display = 'none';
-                $('s3AdDone').classList.add('on');
-                ov.scrollTop = 0;
-            } catch (e) {
-                console.error(e);
-                alert('تعذر إرسال الإعلان: ' + (e && e.message ? e.message : e));
-            }
-            btn.disabled = false;
-        };
-        ov._refresh = refresh;
-    }
-
-    window.s3OpenAdForm = function () {
-        if (!currentUserId) { if (typeof renderLoginScreen === 'function') renderLoginScreen(); return; }
-        buildOverlay();
-        const ov = document.getElementById('s3AdOv');
-        document.getElementById('s3AdForm').style.display = '';
-        document.getElementById('s3AdDone').classList.remove('on');
-        ov._refresh();
-        ov.classList.add('on');
-        ov.scrollTop = 0;
-    };
 })();
 // ================= لوحة إعلانات التجار في الرئيسية (نفس فكرة اللوحة اللي فوق في 3S__4_.html) =================
 // حطها في آخر layout.js. بتظهر تحت الهيدر في الشاشة الرئيسية بس (اللي فيها #partitionsContainer).
@@ -3805,7 +3533,7 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
                         p_price_type: it.type || '', p_price_info: it.info || '', p_qty: q
                     });
                     if (r && r.success === false) { alert(r.message || 'تعذر الإضافة'); ov.querySelectorAll('button').forEach(x => x.disabled = false); return; }
-                    toast('تمت الإضافة لسلة الطلبات 🛒 (من القائمة ← سلة الطلبات)');
+                    toast('تمت الإضافة لسلة الطلبات 🛒');
                 }
                 ov.remove();
             } catch (x) {
@@ -3896,7 +3624,7 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
         if (!currentUserId) { if (typeof renderLoginScreen === 'function') renderLoginScreen(); return; }
         const my = ++cTok;
         document.getElementById('appContainer').innerHTML = getHeaderTemplate()
-            + s3BarHtml('renderMenuScreen()', 'سلة الطلبات')
+            + s3BarHtml('renderMainDashboard()', 'سلة الطلبات')
             + '<div class="s3-scroll"><div id="bkBody"><div class="s3-empty">جاري التحميل...</div></div></div>';
         try { const d = await rpc('cart_list', { p_user_id: currentUserId }); cart = Array.isArray(d) ? d : []; }
         catch (e) {
@@ -4000,11 +3728,85 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
                 let col = box.querySelector('.flex.flex-col');
                 if (!col) { col = document.createElement('div'); col.className = 'flex flex-col gap-3 pb-4'; box.appendChild(col); }
                 col.insertAdjacentHTML('beforeend', '<div data-s3bk class="flex flex-col gap-3">'
-                    + menuListCardHtml('سلة الطلبات', 'bkOpenCart()')
+                    + menuListCardHtml('سلة النواقص', 'nkOpen()')
                     + (isAdmin() ? menuListCardHtml('متابعة الشراء', 'bkOpenAdmin()') : '')
                     + '</div>');
             } catch (e) { console.error(e); }
         };
         window.renderMenuScreen.__s3bk = true;
     });
+})();
+// ================= التنقل بالسحب بين شاشات الشريط السفلي =================
+(function () {
+    // من اليمين للشمال زي ترتيب الشريط. id = عنصر بيميّز الشاشة
+    const TABS = [
+        { tab: 'home', id: 'partitionsContainer', open: () => renderMainDashboard() },
+        { tab: 'orders', id: 's3OrdersBody', open: () => s3OpenOrders() },
+        { tab: 'cart', id: 'bkBody', open: () => bkOpenCart() },
+        { tab: 'menu', id: 'menuPageContent', open: () => renderMenuScreen() }
+    ];
+    // 1 = السحب لليمين يفتح اللي على اليمين. خليها -1 لو عايز العكس
+    const DIR = 1;
+
+    const st = document.createElement('style');
+    st.textContent = '@keyframes s3inR{from{transform:translateX(35%);opacity:.3}to{transform:none;opacity:1}}'
+        + '@keyframes s3inL{from{transform:translateX(-35%);opacity:.3}to{transform:none;opacity:1}}'
+        + '#appContainer.s3-in-r{animation:s3inR .22s ease-out}#appContainer.s3-in-l{animation:s3inL .22s ease-out}'
+        + 'html,body{overscroll-behavior-x:none}';
+    document.head.appendChild(st);
+
+    const current = () => TABS.findIndex(t => document.getElementById(t.id));
+
+    // أماكن السحب فيها له وظيفة تانية: خانات الكتابة، المجسم، النوافذ، والصفوف اللي بتتسحب بالعرض
+    function blocked(el) {
+        if (document.querySelector('.nk-ov, .bk-ov, .s3-aov.on, dialog[open], .modal-open')) return true;
+        if (!el || !el.closest) return true;
+        if (el.closest('input, textarea, select, canvas, model-viewer, iframe, nav.bottom-nav, .s3-ads, .s3-sellers-box')) return true;
+        for (let n = el; n && n !== document.body; n = n.parentElement) {
+            const cs = getComputedStyle(n);
+            if (cs.touchAction === 'none') return true;
+            if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(cs.overflowX)) return true;
+        }
+        return false;
+    }
+
+    let start = null;
+    document.addEventListener('touchstart', function (e) {
+        start = null;
+        if (e.touches.length !== 1 || blocked(e.target)) return;
+        const t = e.touches[0];
+        start = { x: t.clientX, y: t.clientY, time: Date.now() };
+    }, { passive: true, capture: true });
+    document.addEventListener('touchcancel', function () { start = null; }, { passive: true, capture: true });
+    document.addEventListener('touchend', function (e) {
+        if (!start) return;
+        const t = e.changedTouches[0];
+        const dx = t.clientX - start.x, dy = t.clientY - start.y, ms = Date.now() - start.time;
+        start = null;
+        if (ms > 600 || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+        const i = current();
+        if (i < 0) return;                                   // شاشة داخلية: السحب ملوش تأثير
+        const toRight = (dx > 0 ? 1 : -1) * DIR > 0;
+        const next = TABS[i + (toRight ? -1 : 1)];
+        if (!next) return;
+        next.open();
+        const box = document.getElementById('appContainer');
+        box.classList.remove('s3-in-r', 's3-in-l');
+        void box.offsetWidth;
+        const cls = toRight ? 's3-in-r' : 's3-in-l';
+        box.classList.add(cls);
+        setTimeout(function () { box.classList.remove(cls); }, 260);
+        window.scrollTo(0, 0);
+    }, { passive: true, capture: true });
+
+    // تعليم الزرار بتاع الشاشة المفتوحة في الشريط السفلي
+    function mark() {
+        const i = current();
+        document.querySelectorAll('nav.bottom-nav [data-tab]').forEach(function (b) {
+            b.classList.toggle('active', i >= 0 && b.dataset.tab === TABS[i].tab);
+        });
+    }
+    const host = document.getElementById('appContainer');
+    if (host) new MutationObserver(function () { requestAnimationFrame(mark); }).observe(host, { childList: true, subtree: true });
+    mark();
 })();
