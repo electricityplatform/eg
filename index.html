@@ -76,7 +76,7 @@
     <!-- Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- SheetJS للتصدير إلى XLSX -->
-    <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <!-- التنسيقات -->
     <link rel="stylesheet" href="style.css?v=20261107-12">
     <link rel="stylesheet" href="theme.css?v=20261120-85">
@@ -139,6 +139,7 @@
         /* عنوان لوحة الإعلانات يبقى أبيض على الخلفية الغامقة */
         html body #appContainer .s3-hero .s3-hero-h h3 { color: #FFFFFF !important; }
     </style>
+    <style>nav.bottom-nav:not(:has(.bottom-nav-item)) { display: none !important; }</style>
 </head>
 <body class="h-[100dvh] bg-base-100 text-base-content flex items-center justify-center overflow-hidden">
 
@@ -184,7 +185,7 @@
     <script src="my-products.js?v=20261122-2"></script>
     <script src="operation-center.js?v=20261107-1"></script>
     <script src="profile.js?v=20261106-1"></script>
-        <script src="main.js?v=20261208-1"></script>
+        <script src="main.js?v=20261208-2"></script>
     <script src="contrast-guard.js?v=20261208-2"></script>
     <script>
         // تسجيل الـ service worker: بيخلي التطبيق يفتح ويتحدّث حتى لو مفيش نت (بعد أول زيارة بنت شغال)
