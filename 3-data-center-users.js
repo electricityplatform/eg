@@ -48,7 +48,7 @@ async function renderUsersDataCenterSheet(keepFilters = false) {
 
         <div id="usersFilterStatus" class="hidden mb-2 flex-shrink-0 flex items-center justify-between gap-2 flex-wrap bg-primary/10 border border-primary/30 text-primary rounded-xl px-3 py-2 text-xs font-semibold"></div>
 
-        <div id="usersSheetContainer" class="flex-1 overflow-y-auto p-1 border border-base-300 rounded-xl bg-base-100 shadow-inner">
+        <div id="usersSheetContainer" class="flex-1 overflow-auto p-1 border border-base-300 rounded-xl bg-base-100 shadow-inner">
             <div class="text-center text-base-content/50 text-sm py-8"><span class="loading loading-spinner loading-sm align-middle ms-2"></span> جاري جلب بيانات المستخدمين كشيت...</div>
         </div>
     `;
@@ -329,7 +329,7 @@ async function renderActiveUsersScreen() {
                 المستخدمون النشطون
             </h2>
         </div>
-        <div id="activeUsersTableContainer" class="flex-1 overflow-y-auto p-1">
+        <div id="activeUsersTableContainer" class="flex-1 overflow-auto p-1">
             <div class="text-center text-base-content/50 text-sm py-8"><span class="loading loading-spinner loading-sm align-middle ms-2"></span> جاري جلب المستخدمين النشطين...</div>
         </div>
     `;
@@ -462,7 +462,7 @@ async function renderLoginHistoryScreen() {
                 سجل دخول المستخدمين
             </h2>
         </div>
-        <div id="loginHistoryTableContainer" class="flex-1 overflow-y-auto p-1">
+        <div id="loginHistoryTableContainer" class="flex-1 overflow-auto p-1">
             <div class="text-center text-base-content/50 text-sm py-8"><span class="loading loading-spinner loading-sm align-middle ms-2"></span> جاري جلب سجل الدخول...</div>
         </div>
     `;
@@ -539,6 +539,7 @@ async function fetchAndDisplayLoginHistory() {
                         <thead class="bg-base-200 text-base-content/80 border-b border-base-300">
                             <tr>
                                 <th class="p-3.5 font-bold whitespace-nowrap min-w-[130px]">آخر دخول</th>
+                                <th class="p-3.5 font-bold">نوع الجهاز</th>
                                 <th class="p-3.5 font-bold">الرتبة</th>
                                 <th class="p-3.5 font-bold">الاسم</th>
                                 <th class="p-3.5 font-bold">اسم المتجر</th>
@@ -560,7 +561,7 @@ async function fetchAndDisplayLoginHistory() {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-base-200 bg-base-100">
-                            ${historyList.length === 0 ? emptyTableRowHtml(19, 'لا توجد سجلات دخول متاحة حالياً') : historyList.map(item => {
+                            ${historyList.length === 0 ? emptyTableRowHtml(20, 'لا توجد سجلات دخول متاحة حالياً') : historyList.map(item => {
                                 let rawTime = item.login_times || '';
                                 let datePart = '---';
                                 let timePart = '';
@@ -582,6 +583,7 @@ async function fetchAndDisplayLoginHistory() {
                                         <td class="p-3.5 font-mono text-base-content/80 leading-tight min-w-[130px]" dir="ltr">
                                             <div class="font-bold text-base-content">${escapeHtmlValue(datePart)}</div>${timePart ? `<div class="text-[11px] text-base-content/60 mt-0.5">${escapeHtmlValue(timePart)}</div>` : ''}
                                         </td>
+                                        <td class="p-3.5 text-base-content/80" dir="auto">${escapeHtmlValue(item.device_type || '---')}</td>
                                         <td class="p-3.5">
                                             <span class="px-2.5 py-1 rounded-full text-xs font-bold ${
                                                 (item.user_role === 'admin' || item.user_role === 'أدمن') ? 'bg-error/20 text-error' : 'bg-primary/20 text-primary'
@@ -647,7 +649,7 @@ async function renderNewUsersScreen() {
             </h2>
         </div>
 
-        <div id="newUsersTableContainer" class="flex-1 overflow-y-auto p-1">
+        <div id="newUsersTableContainer" class="flex-1 overflow-auto p-1">
             <div class="text-center text-base-content/50 text-sm py-8"><span class="loading loading-spinner loading-sm align-middle ms-2"></span> جاري جلب المستخدمين الجدد...</div>
         </div>
     `;
