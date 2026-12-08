@@ -3736,3 +3736,12 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
         window.renderMenuScreen.__s3bk = true;
     });
 })();
+// ================= البحث يستنى لحظة بعد آخر حرف (أسلس في الكتابة) =================
+(function () {
+    const search = window.s3SearchInput;
+    let timer = null;
+    window.s3SearchInput = function (q) {
+        clearTimeout(timer);
+        timer = setTimeout(function () { search(q); }, String(q || '').trim() ? 180 : 0);
+    };
+})();
