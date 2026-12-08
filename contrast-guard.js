@@ -171,7 +171,7 @@
                 }
             }
             schedule();
-        }).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+        }).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-theme'] });
         window.addEventListener('load', function () { full = true; schedule(); });
     }
 
