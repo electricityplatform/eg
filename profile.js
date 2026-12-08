@@ -148,7 +148,7 @@ async function fetchAndDisplayPersonalProfile(isEditMode = false) {
                     let value = (profileData[key] !== null && profileData[key] !== undefined && profileData[key] !== '') ? profileData[key] : 'غير متوفر';
                     const isLtr = (key === 'phone_number' || key === 'whatsapp_number' || key === 'gmail' || key === 'password');
 
-                    if (key === 'password' && value !== 'غير متوفر') {
+                    if (key === 'password') {
                         value = '••••••••';
                     }
 
