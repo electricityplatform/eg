@@ -28,7 +28,12 @@ function giIsAdmin() {
     st.textContent = '.gi-wrap{display:inline-flex;align-items:center;gap:4px}'
         + '.s3-chip-img{display:inline-flex;align-items:center;gap:8px;padding:4px}'
         + '.s3-chip-img img{width:44px;height:44px;border-radius:12px;object-fit:cover;background:#fff;flex:none;cursor:zoom-in}'
-        + '.gi-cam{border:0;background:rgba(127,127,127,.18);border-radius:999px;width:28px;height:28px;font-size:14px;cursor:pointer;flex:none}'
+        + '.gi-gal[hidden],.gi-gal figure[hidden]{display:none!important}'
+        + '.gi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}'
+        + '.gi-grid figure{margin:0;text-align:center}'
+        + '.gi-grid img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:14px;cursor:zoom-in}'
+        + '.gi-grid figcaption{font-size:11px;margin-top:4px;opacity:.85;word-break:break-word}'
++ '.gi-cam{border:0;background:rgba(127,127,127,.18);border-radius:999px;width:28px;height:28px;font-size:14px;cursor:pointer;flex:none}'
         + '.gi-bar{margin:8px 0 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}'
         + '.gi-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:100000;background:#111;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;max-width:90vw}';
     document.head.appendChild(st);
@@ -43,6 +48,20 @@ function mprGroupChipHtml(brand, part, name) {
     const chip = `<span class="s3-chip" dir="auto">${img}<span>${escapeHtmlValue(name)}</span></span>`;
     if (!giIsAdmin() || !url) return chip;
     return `<span class="gi-wrap">${chip}<button type="button" class="gi-cam" title="رفع/تغيير صورة المجموعة" onclick="giPickOne(${jsArg(brand)}, ${jsArg(part)}, ${jsArg(name)}, this)">📷</button></span>`;
+}
+
+// ---------- معرض صور المجموعات: كارت واضح في صفحة القطعة لكل الناس ----------
+// بيظهر بس لو في صورة واحدة على الأقل اتحمّلت، وبيخفي أي مجموعة ملهاش صورة.
+function giGalleryHtml(brand, part, items) {
+    const seen = new Set();
+    const figs = (items || []).map(name => {
+        const url = giUrl(brand, part, name);
+        if (!url || seen.has(url)) return '';
+        seen.add(url);
+        return `<figure hidden><img src="${url}" alt="" loading="lazy" decoding="async" onload="this.closest('figure').hidden=false;this.closest('.gi-gal').hidden=false" onerror="this.closest('figure').remove()" onclick="openGroupImage(this.src, ${jsArg(name)})"><figcaption dir="auto">${escapeHtmlValue(name)}</figcaption></figure>`;
+    }).join('');
+    if (!figs) return '';
+    return `<div class="s3-sec gi-gal" hidden><div class="s3-sec-h"><b>صور القطعة</b></div><div class="gi-grid">${figs}</div></div>`;
 }
 
 function openGroupImage(url, name) {
