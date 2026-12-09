@@ -33,7 +33,14 @@ function giIsAdmin() {
         + '.gi-grid figure{margin:0;text-align:center}'
         + '.gi-grid img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:14px;cursor:zoom-in}'
         + '.gi-grid figcaption{font-size:11px;margin-top:4px;opacity:.85;word-break:break-word}'
-+ '.gi-cam{border:0;background:rgba(127,127,127,.18);border-radius:999px;width:28px;height:28px;font-size:14px;cursor:pointer;flex:none}'
+        + 'html body #appContainer .s3-head2 .gi-head{position:relative;width:112px;height:112px;padding:6px 6px 5px;justify-content:flex-start;gap:4px}'
+        + 'html body #appContainer .s3-head2 .gi-head[hidden]{display:none}'
+        + 'html body #appContainer .s3-head2 .gi-head img{flex:1;min-height:0;width:100%;object-fit:contain;border-radius:14px;background:#fff;cursor:zoom-in}'
+        + 'html body #appContainer .s3-head2 .gi-head img[hidden]{display:none}'
+        + 'html body #appContainer .s3-head2 .gi-head small{margin-top:0;font-size:.6rem;line-height:1.2}'
+        + 'html body #appContainer .s3-head2 .gi-head .gi-next{position:absolute;top:-6px;inset-inline-start:-6px;border:0;border-radius:999px;min-width:26px;height:22px;padding:0 7px;background:var(--s3-g,#C8F000);color:#0B0B0B;font-size:.62rem;font-weight:800;cursor:pointer;box-shadow:0 4px 10px -4px rgba(0,0,0,.6)}'
+        + 'html body #appContainer .s3-head2 .gi-head .gi-next[hidden]{display:none}'
+        + '.gi-cam{border:0;background:rgba(127,127,127,.18);border-radius:999px;width:28px;height:28px;font-size:14px;cursor:pointer;flex:none}'
         + '.gi-bar{margin:8px 0 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}'
         + '.gi-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:100000;background:#111;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;max-width:90vw}';
     document.head.appendChild(st);
@@ -62,6 +69,49 @@ function giGalleryHtml(brand, part, items) {
     }).join('');
     if (!figs) return '';
     return `<div class="s3-sec gi-gal" hidden><div class="s3-sec-h"><b>صور القطعة</b></div><div class="gi-grid">${figs}</div></div>`;
+}
+
+// ---------- صورة المجموعة جوه مربع هيدر صفحة القطعة ----------
+// المربع مخفي لحد ما أول صورة تتحمّل. لو في أكتر من صورة بيظهر زرار صغير بيبدّل بينهم. الصورة اللي مالهاش ملف بتتشال لوحدها.
+function giHeadImgHtml(brand, part, items) {
+    const seen = new Set();
+    const imgs = (items || []).map(name => {
+        const url = giUrl(brand, part, name);
+        if (!url || seen.has(url)) return '';
+        seen.add(url);
+        return `<img src="${url}" alt="" hidden decoding="async" data-n="${escapeHtmlValue(name)}" onload="giHeadLoaded(this)" onerror="giHeadDrop(this)" onclick="openGroupImage(this.src, this.dataset.n)">`;
+    }).join('');
+    if (!imgs) return '';
+    return `<div class="s3-head-img gi-head" hidden>${imgs}<small dir="auto"></small><button type="button" class="gi-next" hidden onclick="giHeadNext(this.closest('.gi-head'))"></button></div>`;
+}
+function giHeadOk(box) { return Array.from(box.querySelectorAll('img.ok')); }
+function giHeadShow(box, img) {
+    box.querySelectorAll('img').forEach(i => { i.hidden = i !== img; i.classList.toggle('on', i === img); });
+    const cap = box.querySelector('small');
+    if (cap) cap.textContent = img ? (img.dataset.n || '') : '';
+    const ok = giHeadOk(box), btn = box.querySelector('.gi-next');
+    if (btn) { btn.hidden = ok.length < 2; btn.textContent = (ok.indexOf(img) + 1) + '/' + ok.length; }
+    box.hidden = !img;
+}
+function giHeadLoaded(img) {
+    const box = img.closest('.gi-head');
+    if (!box) return;
+    img.classList.add('ok');
+    giHeadShow(box, box.querySelector('img.on') || img);
+}
+function giHeadDrop(img) {
+    const box = img.closest('.gi-head');
+    if (!box) return;
+    const wasOn = img.classList.contains('on');
+    img.remove();
+    const ok = giHeadOk(box);
+    if (!ok.length) { giHeadShow(box, null); return; }
+    giHeadShow(box, wasOn ? ok[0] : box.querySelector('img.on'));
+}
+function giHeadNext(box) {
+    const ok = giHeadOk(box);
+    if (ok.length < 2) return;
+    giHeadShow(box, ok[(ok.indexOf(box.querySelector('img.on')) + 1) % ok.length]);
 }
 
 function openGroupImage(url, name) {
