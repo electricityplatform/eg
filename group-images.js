@@ -179,7 +179,8 @@ function giPickMany(brand, part) {
             const items = [];
             for (const f of chunk) {
                 try {
-                    const name = f.name.replace(/\.[^.]+$/, '').trim();
+                    const noImgExt = f.name.replace(/(\.(jpe?g|png|webp|gif|heic|heif|avif|bmp))+$/i, '');
+                    const name = (noImgExt !== f.name ? noImgExt : f.name.replace(/\.[^.]+$/, '')).trim();
                     if (!giSlug(name)) throw new Error('اسم غير صالح');
                     items.push({ brand, part, name, blob: await giResize(f) });
                 } catch (e) { failed.push(f.name); lastErr = (e && e.message) || String(e); }
