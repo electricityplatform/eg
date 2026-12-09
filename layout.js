@@ -809,16 +809,15 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         const mine = !!currentUserId && String(seller.seller_id) === String(currentUserId);
         const items = (seller.items || []).map(function (it) {
             const R = rowsOf(it.prices);
-            const cols = (R.hasW ? '1.5fr 1fr 1fr' : '1.5fr 1fr') + ' auto';
-            const cell = function (v, span) { return '<div class="v" ' + (span ? 'style="grid-column:span 2"' : '') + ' dir="ltr">' + esc(fmt(v)) + '</div>'; };
+            const cell = function (label, v) { return '<div class="pc"><small>' + label + '</small><b dir="ltr">' + esc(fmt(v)) + '</b></div>'; };
             const rows = R.types.map(function (type) {
                 const r = R.map[type];
                 let cells, info;
                 if (r['سعر'] !== undefined) {
-                    cells = cell(r['سعر'], R.hasW);
+                    cells = cell('سعر', r['سعر']);
                     info = fmt(r['سعر']);
                 } else {
-                    cells = (R.hasW ? cell(r['جملة']) : '') + cell(r['قطاعى']);
+                    cells = (R.hasW ? cell('جملة', r['جملة']) : '') + cell('قطاعى', r['قطاعى']);
                     const a = [];
                     if (R.hasW && r['جملة'] !== undefined) a.push('جملة ' + fmt(r['جملة']));
                     if (r['قطاعى'] !== undefined) a.push('قطاعى ' + fmt(r['قطاعى']));
@@ -834,11 +833,10 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
                     }) - 1;
                     btn = '<button type="button" class="s3-buy" onclick="s3Buy(' + idx + ',this)">اشتري</button>';
                 }
-                return '<div class="s3-pr" style="grid-template-columns:' + cols + '">'
-                    + '<div class="n" dir="auto">' + esc(type || 'السعر') + '</div>' + cells + btn + '</div>';
+                return '<div class="s3-pr s3-pr2"><div class="n" dir="auto">' + esc(type || 'السعر') + '</div>'
+                    + '<div class="pcs">' + cells + '</div>' + btn + '</div>';
             }).join('');
-            const head = '<div class="s3-ph" style="grid-template-columns:' + cols + '"><div>النوع</div>'
-                + (R.hasW ? '<div class="c">جملة</div>' : '') + '<div class="c">قطاعى</div><div></div></div>';
+            const head = '';
             return '<div class="s3-item">'
                 + (groupBased && it.key ? '<div class="s3-chips">' + mprChipHtml(it.key) + '</div>' : '')
                 + head + rows + '</div>';
@@ -1519,6 +1517,8 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         const all = (have || []).indexOf('') >= 0;
         const some = (have || []).filter(Boolean);
         el.classList.toggle('dup', all);
+        const pg = document.getElementById('mprBox');
+        if (pg) pg.classList.toggle('nk-allout', all);   // نور أحمر خفيف على الصفحة لما كل الجودات تتضاف
         const s = el.querySelector('span') || el.appendChild(document.createElement('span'));
         s.textContent = all ? '⛔ موجودة بالفعل في سلة النواقص (كل الجودات)'
             : (some.length ? '🧺 ناقص عندك: ' + some.join('، ') + ' • أضف جودة أخرى' : '🧺 أضف لنواقص المحل');
