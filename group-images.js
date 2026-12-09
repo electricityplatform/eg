@@ -112,7 +112,7 @@ function giToBase64(blob) {
 async function giUpload(items) {
     const files = [];
     for (const it of items) files.push({ brand: it.brand, part: it.part, name: it.name, data: await giToBase64(it.blob) });
-    const { data, error } = await supabaseClient.functions.invoke('upload-group-images', {
+    const { data, error } = await supabaseClient.functions.invoke('quick-worker', {
         body: { user_id: currentUserId, files }
     });
     if (error) {
