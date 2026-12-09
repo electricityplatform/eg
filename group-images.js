@@ -43,7 +43,7 @@ function giIsAdmin() {
 function mprGroupChipHtml(brand, part, name) {
     const url = giUrl(brand, part, name);
     const img = url
-        ? `<img src="${url}" alt="" hidden loading="lazy" decoding="async" onload="this.hidden=false;this.parentNode.classList.add('s3-chip-img')" onerror="this.remove()" onclick="openGroupImage(this.src, ${jsArg(name)})">`
+        ? `<img src="${url}" alt="" hidden decoding="async" onload="this.hidden=false;this.parentNode.classList.add('s3-chip-img')" onerror="this.remove()" onclick="openGroupImage(this.src, ${jsArg(name)})">`
         : '';
     const chip = `<span class="s3-chip" dir="auto">${img}<span>${escapeHtmlValue(name)}</span></span>`;
     if (!giIsAdmin() || !url) return chip;
@@ -58,7 +58,7 @@ function giGalleryHtml(brand, part, items) {
         const url = giUrl(brand, part, name);
         if (!url || seen.has(url)) return '';
         seen.add(url);
-        return `<figure hidden><img src="${url}" alt="" loading="lazy" decoding="async" onload="this.closest('figure').hidden=false;this.closest('.gi-gal').hidden=false" onerror="this.closest('figure').remove()" onclick="openGroupImage(this.src, ${jsArg(name)})"><figcaption dir="auto">${escapeHtmlValue(name)}</figcaption></figure>`;
+        return `<figure hidden><img src="${url}" alt="" decoding="async" onload="this.closest('figure').hidden=false;this.closest('.gi-gal').hidden=false" onerror="this.closest('figure').remove()" onclick="openGroupImage(this.src, ${jsArg(name)})"><figcaption dir="auto">${escapeHtmlValue(name)}</figcaption></figure>`;
     }).join('');
     if (!figs) return '';
     return `<div class="s3-sec gi-gal" hidden><div class="s3-sec-h"><b>صور القطعة</b></div><div class="gi-grid">${figs}</div></div>`;
