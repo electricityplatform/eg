@@ -476,14 +476,15 @@ function mprBackAction() {
 
 function mprHeaderCardHtml(partName) {
     return `
-        <div class="s3-head">
-            <div>
-                <small>الموديل</small>
-                <b dir="auto">${escapeHtmlValue(selectedModel)}</b>
+        <div class="s3-head s3-head2">
+            <div class="s3-head-img">
+                <span>صورة القطعة</span>
+                <small dir="auto">${escapeHtmlValue(selectedModel)}</small>
             </div>
-            <div style="text-align:end">
-                <small>قطعة الغيار</small>
-                <b dir="auto">${escapeHtmlValue(partName)}</b>
+            <div class="s3-head-info">
+                <small dir="auto">${escapeHtmlValue(selectedBrand)}</small>
+                <b dir="auto">${escapeHtmlValue(selectedModel)}</b>
+                <span class="s3-head-chip" dir="auto">${escapeHtmlValue(partName)}</span>
             </div>
         </div>`;
 }
@@ -658,9 +659,9 @@ async function mprBuildPurchaseSection(partName) {
     const groupBased = !!(payload && payload.group_based);
 
     const title = `
-        <div class="s3-sec-h" style="padding:0 4px;margin:4px 0 -2px">
-            <b>الشراء</b>
-            <span class="s3-count">${sellers.length}</span>
+        <div class="s3-buy-title">
+            <b>الشراء · ${sellers.length} ${sellers.length === 1 ? 'عرض' : 'عروض'}</b>
+            ${sellers.length > 1 ? '<small>اسحب لعروض أكثر</small>' : ''}
         </div>`;
 
     if (!sellers.length) {
