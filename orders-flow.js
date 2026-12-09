@@ -26,7 +26,7 @@
     var ROLE_LABEL = { 'فنى': 'فني', 'فني': 'فني', 'تاجر': 'تاجر', 'مندوب': 'مندوب', 'مدير': 'مدير', 'أدمن': 'أدمن' };
     var roleLabel = function (r) { return ROLE_LABEL[r] || r || ''; };
     var fmtMoney = function (n) { return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
-    var amtMap = {};
+    var amtMap = {}, prefMap = {};
 
     var st = document.createElement('style');
     st.textContent =
@@ -144,7 +144,15 @@
         act('set_order_shipping', { p_type: 'purchase', p_id: id, p_ship_mode: sm.value, p_collect_mode: cm.value }, 'تم حفظ الشحن والتحصيل ✓');
     };
 
+    function prefLines(r) {
+        if (!r) return '';
+        var out = '';
+        if (r.ship_pref) out += '<div class="ofx-p"><b>الشحن المطلوب</b>' + (r.ship_pref === 'app' ? '🛵 مندوب' : '🏪 عن طريق التاجر') + '</div>';
+        if (r.note) out += '<div class="ofx-p"><b>ملاحظة العميل</b><span dir="auto">' + esc(r.note) + '</span></div>';
+        return out;
+    }
     function mineCard(r, mode, f) {
+        prefMap[r.id] = r.ship_pref || null;
         var what = ar(r.part) + ' لموديل ' + (r.model_name || '');
         var other = mode === 'in' ? (r.buyer_name || 'مشتري') : (r.seller_name || 'تاجر');
         var foot = '';
@@ -196,7 +204,7 @@
             + '<div class="s3-sec-h"><b dir="auto">' + esc(other) + '</b>' + chip(r.status) + '</div>'
             + '<div class="s3-req-t" dir="auto">' + esc(mode === 'in' ? (r.buyer_name || 'مشتري') + ' طلب منك ' + what : what) + '</div>'
             + (det.length ? '<div class="s3-req-d" dir="auto">' + det.join(' • ') + '</div>' : '')
-            + '<div class="s3-req-m">' + esc(when(r.created_at)) + '</div>' + loc + foot + '</div>';
+            + '<div class="s3-req-m">' + esc(when(r.created_at)) + '</div>' + prefLines(r) + loc + foot + '</div>';
     }
 
     async function renderMine() {
@@ -243,13 +251,41 @@
         else if (window.__s3Badge && window.__s3Badge.buyer > 0) tab = 'out';
         renderMine();
     };
+    function collectSheet(id, btn) {
+        var ov = document.createElement('div');
+        ov.className = 'ofx-ov';
+        ov.innerHTML = '<div class="ofx-sheet"><h4>التحصيل على مين؟</h4>'
+            + '<div class="ofx-p" style="margin:0 0 10px">العميل طلب الشحن بالمندوب. الطلب هيروح للمناديب بعد التأكيد.</div>'
+            + '<button type="button" class="s3-buy" data-cm="rep">على المندوب (يحصّل من العميل)</button>'
+            + '<button type="button" class="s3-buy alt" data-cm="deferred">آجل (العميل يدفعلك بعدين)</button>'
+            + '<button type="button" class="s3-buy no" data-cm="">رجوع</button></div>';
+        document.body.appendChild(ov);
+        ov.addEventListener('click', function (e) {
+            if (e.target === ov) { ov.remove(); return; }
+            var b = e.target.closest('button[data-cm]');
+            if (!b) return;
+            var cm = b.getAttribute('data-cm');
+            ov.remove();
+            if (!cm) return;
+            if (btn) btn.disabled = true;
+            tab = 'in';
+            act('respond_to_purchase_request', { p_id: id, p_action: 'confirm', p_collect_mode: cm }, 'تم تأكيد الطلب وإرساله للمندوب ✓');
+        });
+    }
     window.s3Respond = function (id, action, btn) {
         if (action === 'reject' && !confirm('تأكيد رفض الطلب؟')) return;
-        if (action === 'confirm' && !confirm('تأكيد الطلب؟ بعدها هتختار طريقة الشحن والتحصيل.')) return;
+        var pref = prefMap[id] || null;
+        if (action === 'confirm' && pref === 'app') { collectSheet(id, btn); return; }
+        if (action === 'confirm') {
+            var msg = pref === 'seller'
+                ? 'تأكيد الطلب؟ العميل اختار الشحن عن طريقك، والمبلغ هيتسجل عليه في حسابه.'
+                : 'تأكيد الطلب؟ بعدها هتختار طريقة الشحن والتحصيل.';
+            if (!confirm(msg)) return;
+        }
         if (btn) btn.disabled = true;
         tab = 'in';
         act('respond_to_purchase_request', { p_id: id, p_action: action },
-            action === 'confirm' ? 'تم تأكيد الطلب. اختار الشحن والتحصيل ✓' : 'تم رفض الطلب');
+            action === 'confirm' ? (pref === 'seller' ? 'تم تأكيد الطلب ✓ اشحنه للعميل' : 'تم تأكيد الطلب. اختار الشحن والتحصيل ✓') : 'تم رفض الطلب');
     };
     window.s3OfxCancel = function (id, btn) {
         if (!confirm('إلغاء الطلب؟')) return;
