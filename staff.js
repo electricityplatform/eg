@@ -21,6 +21,7 @@
     var RPC_RULES = {
         update_model_spare_part_price_tabls_for_seller_data_center: ['edit_prices', 'عدّل جدول أسعار'],
         respond_to_purchase_request: ['respond_orders', 'رد على طلب وارد'],
+        respond_to_purchase_group:   ['respond_orders', 'رد على طلب وارد (مجمّع)'],
         set_order_shipping:          ['set_shipping', 'حدّد شحن وتحصيل طلب'],
         set_order_amount:            ['set_shipping', 'عدّل مبلغ طلب'],
         seller_respond_settlement:   ['confirm_money', 'رد على تسليم فلوس من مندوب'],
@@ -38,7 +39,7 @@
     // الدوال دي السيرفر نفسه بيفحص فيها الصلاحية وبيسجّل النشاط (p_staff_id) — راجع staff-server-enforcement.sql
     var SERVER_GATED = {
         add_shortage_item: 1, send_shortage_order: 1, respond_shortage_order: 1,
-        respond_to_purchase_request: 1, set_order_shipping: 1, set_order_amount: 1,
+        respond_to_purchase_request: 1, respond_to_purchase_group: 1, set_order_shipping: 1, set_order_amount: 1,
         seller_mark_collected: 1, seller_respond_settlement: 1
     };
     // دول للتاجر نفسه بس، الموظف مالوش فيهم أي صلاحية
