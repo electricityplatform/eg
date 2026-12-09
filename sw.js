@@ -6,7 +6,7 @@
 // - ملفات الـ CDN (tailwind / daisyui / supabase / الخطوط): نعرض المخزن فوراً ونحدّثه في الخلفية.
 // - أي طلبات تانية (زي API بتاع Supabase) بنسيبها تعدّي من غير تدخل.
 
-const VERSION = '20261229-15';
+const VERSION = '20261229-16';
 const CACHE = 'electricity-shell-' + VERSION;
 const NETWORK_TIMEOUT_MS = 3000;
 
@@ -120,6 +120,8 @@ self.addEventListener('fetch', (event) => {
 
     if (url.origin === self.location.origin) {
         // ملف ليه رقم نسخة (?v=) أو صورة: من المخزن على طول. لازم تغيّر الرقم في index.html لما تعدّل الملف.
+        // صور المجموعات (group-img/): تظهر من المخزن فوراً وتتحدّث في الخلفية، فالصورة اللي المدير يغيّرها توصل من غير تغيير VERSION.
+        if (url.pathname.indexOf('/group-img/') !== -1) { event.respondWith(staleWhileRevalidate(req)); return; }
         const fixed = url.searchParams.has('v') || /\.(png|jpe?g|webp)$/i.test(url.pathname);
         event.respondWith(fixed ? cacheFirst(req) : networkFirst(req));
     } else if (CDN_HOSTS.includes(url.hostname)) {
