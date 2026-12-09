@@ -474,13 +474,11 @@ function mprBackAction() {
     return `renderModelsScreen(${jsArg(selectedBrand)})`;
 }
 
-function mprHeaderCardHtml(partName) {
+// headImgHtml: مربع صورة المجموعة (من giHeadImgHtml). لو فاضي → المربع مش بيظهر خالص لحد ما تتحمّل صورة.
+function mprHeaderCardHtml(partName, headImgHtml = '') {
     return `
         <div class="s3-head s3-head2">
-            <div class="s3-head-img">
-                <span>صورة القطعة</span>
-                <small dir="auto">${escapeHtmlValue(selectedModel)}</small>
-            </div>
+            ${headImgHtml}
             <div class="s3-head-info">
                 <small dir="auto">${escapeHtmlValue(selectedBrand)}</small>
                 <b dir="auto">${escapeHtmlValue(selectedModel)}</b>
@@ -551,7 +549,8 @@ async function mprBuildSections(kind, partName) {
     }
     if (groupsCol) {
         const items = row ? mprItems(row[groupsCol], cfg.splitRe) : [];
-        sections.push(giGalleryHtml(slug, partKey, items));
+        // صورة المجموعة بتتحط جوه مربع الهيدر فوق (مش قسم لوحده)
+        sections.headImg = giHeadImgHtml(slug, partKey, items);
         sections.push(mprSectionHtml(`مجموعات توافق ${partName}`, items, kind, cfg.empty, x => mprGroupChipHtml(slug, partKey, x)) + giAdminBarHtml(slug, partKey));
     }
     return sections;
@@ -565,7 +564,7 @@ async function renderModelPartResultScreen(kind, partName = '') {
 
     try {
         const sections = await mprBuildSections(kind, partName);
-        box.innerHTML = mprHeaderCardHtml(partName) + sections.join('');
+        box.innerHTML = mprHeaderCardHtml(partName, sections.headImg || '') + sections.join('');
     } catch (err) {
         console.error('Model part result error:', err);
         box.innerHTML = mprHeaderCardHtml(partName) + mprErrorSectionHtml(MPR_CONFIG[kind].title, err.message);
@@ -691,7 +690,7 @@ async function renderBuyPartScreen(partName = '') {
         : mprErrorSectionHtml(title, res.reason && res.reason.message ? res.reason.message : 'حدث خطأ');
 
     box.innerHTML = [
-        mprHeaderCardHtml(partName),
+        mprHeaderCardHtml(partName, compatRes.status === 'fulfilled' ? (compatRes.value.headImg || '') : ''),
         partKey === 'battery' ? mprBatteryCodeHtml() : '',
         part(purchaseRes, 'الشراء'),
         part(compatRes, `توافقات ${partName}`),
