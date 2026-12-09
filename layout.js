@@ -3471,7 +3471,11 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
 .bk-it-a{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
 .bk-it .bk-step button{width:36px;height:36px}.bk-it .bk-step input{width:44px;height:36px}
 .bk-del{width:34px;height:34px;border-radius:50%;border:0;background:#D93025;color:#fff;font-weight:800;cursor:pointer}
-.bk-line{display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:.8rem}`;
+.bk-line{display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:.8rem}
+.bk-f{margin:6px 0 10px}.bk-f>label{display:block;font-size:.76rem;font-weight:800;color:var(--s3-sub);margin-bottom:5px}
+.bk-ta{width:100%;min-height:58px;resize:vertical;padding:10px 12px;border-radius:14px;border:1px solid var(--s3-line);background:var(--s3-soft);color:var(--s3-ink);font:600 .82rem Cairo,sans-serif;outline:0;box-sizing:border-box}
+.bk-ship{display:flex;gap:8px}.bk-ship label{flex:1;margin:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 6px;border-radius:14px;border:1.5px solid var(--s3-line);background:var(--s3-soft);color:var(--s3-ink);font-size:.8rem;font-weight:800;cursor:pointer;text-align:center}
+.bk-ship input{display:none}.bk-ship label:has(input:checked){border-color:var(--s3-t);background:var(--s3-card);box-shadow:inset 0 0 0 1px var(--s3-t)}`;
     document.head.appendChild(st);
 
     function toast(msg) {
@@ -3486,6 +3490,20 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
             + '<button type="button" data-d="1">+</button></div>';
     }
 
+    function extraFields(note, ship) {
+        const sh = ship === 'seller' ? 'seller' : 'app';
+        return '<div class="bk-f"><label>طريقة الشحن</label><div class="bk-ship">'
+            + '<label><input type="radio" name="bkShip" value="app"' + (sh === 'app' ? ' checked' : '') + '>🛵 مندوب</label>'
+            + '<label><input type="radio" name="bkShip" value="seller"' + (sh === 'seller' ? ' checked' : '') + '>🏪 عن طريق التاجر</label></div></div>'
+            + '<div class="bk-f"><label>ملاحظة للتاجر (اختياري)</label>'
+            + '<textarea class="bk-ta" id="bkNote" maxlength="500" placeholder="مثال: عايزها أصلي، أو ابعتها قبل المغرب">' + esc(note || '') + '</textarea></div>';
+    }
+    function readExtra(ov) {
+        const r = ov.querySelector('input[name="bkShip"]:checked');
+        const n = ov.querySelector('#bkNote');
+        return { ship: r ? r.value : 'app', note: n ? n.value.trim() : '' };
+    }
+
     // ---------- نافذة الشراء ----------
     function openBuyDialog(it, btn) {
         const unit = unitOf(it.info);
@@ -3496,7 +3514,8 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
             + '<div class="bk-rows">' + row('القطعة', ar(it.part)) + row('الموديل', it.model) + row('النوع', it.type) + row('السعر', it.info) + '</div>'
             + '<div class="bk-q"><span>العدد</span>' + stepper('bkQty', 1) + '</div>'
             + (unit > 0 ? '<div class="bk-total"><span>الإجمالي التقريبي</span><b dir="ltr" id="bkTot">' + fmt(unit) + '</b></div>' : '')
-            + '<div class="bk-note">التاجر هو اللي يحدد المبلغ النهائي عند التأكيد، وتقدر تتابعه من «حسابي مع التجار».</div>'
+            + extraFields('', 'app')
+            + '<div class="bk-note">التاجر ممكن يعدّل المبلغ قبل الشحن، وتقدر تتابعه من «حسابي مع التجار».</div>'
             + '<button type="button" class="bk-btn main" data-act="now">طلب مباشر</button>'
             + '<button type="button" class="bk-btn alt" data-act="cart">🛒 أضف لسلة الطلبات</button>'
             + '<button type="button" class="bk-btn ghost" data-act="x">إلغاء</button></div>';
@@ -3515,13 +3534,15 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
             if (act === 'x') { ov.remove(); return; }
             if (!act) return;
             const q = qty();
+            const ex = readExtra(ov);
             ov.querySelectorAll('button').forEach(x => x.disabled = true);
             try {
                 if (act === 'now') {
                     const r = await rpc('create_purchase_request', {
                         p_buyer_id: currentUserId, p_seller_id: it.seller_id,
                         p_brand: it.brand || '', p_model_name: it.model || '', p_part: it.part || '',
-                        p_price_type: it.type || '', p_price_info: it.info || '', p_qty: q
+                        p_price_type: it.type || '', p_price_info: it.info || '', p_qty: q,
+                        p_note: ex.note || null, p_ship_pref: ex.ship
                     });
                     if (r && r.success === false) { alert(r.message || 'تعذر إرسال الطلب'); ov.querySelectorAll('button').forEach(x => x.disabled = false); return; }
                     if (btn) { btn.textContent = 'الطلب معلق ⏳'; btn.className = 's3-buy alt'; }
@@ -3530,7 +3551,8 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
                     const r = await rpc('cart_add', {
                         p_user_id: currentUserId, p_seller_id: it.seller_id,
                         p_brand: it.brand || '', p_model_name: it.model || '', p_part: it.part || '',
-                        p_price_type: it.type || '', p_price_info: it.info || '', p_qty: q
+                        p_price_type: it.type || '', p_price_info: it.info || '', p_qty: q,
+                        p_note: ex.note || null, p_ship_pref: ex.ship
                     });
                     if (r && r.success === false) { alert(r.message || 'تعذر الإضافة'); ov.querySelectorAll('button').forEach(x => x.disabled = false); return; }
                     toast('تمت الإضافة لسلة الطلبات 🛒');
@@ -3598,7 +3620,8 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
         ov.innerHTML = '<div class="bk-dlg"><div class="bk-h"><b>إرسال الطلب</b><span dir="auto">' + esc(items[0].seller_name) + '</span></div>'
             + '<div class="bk-rows">' + items.map(x => '<div><span dir="auto">' + esc(ar(x.part)) + ' — ' + esc(x.model_name) + '</span><b dir="ltr">× ' + x.qty + '</b></div>').join('') + '</div>'
             + (total > 0 ? '<div class="bk-total"><span>الإجمالي التقريبي</span><b dir="ltr">' + fmt(total) + '</b></div>' : '')
-            + '<div class="bk-note">التاجر هيرد على كل صنف لوحده، وبيتسجل في حسابك لما يأكد.</div>'
+            + extraFields((items.find(x => x.note) || {}).note || '', (items.find(x => x.ship_pref) || {}).ship_pref || 'app')
+            + '<div class="bk-note">التاجر هيرد على كل صنف لوحده، وبيتسجل في حسابك لما الطلب يتشحن.</div>'
             + '<button type="button" class="bk-btn main" data-go="1">تأكيد الإرسال</button>'
             + '<button type="button" class="bk-btn ghost" data-x="1">إلغاء</button></div>';
         document.body.appendChild(ov);
@@ -3608,7 +3631,8 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
             if (!b) return;
             ov.querySelectorAll('button').forEach(x => x.disabled = true);
             try {
-                const r = await rpc('cart_checkout', { p_user_id: currentUserId, p_seller_id: sid });
+                const ex = readExtra(ov);
+                const r = await rpc('cart_checkout', { p_user_id: currentUserId, p_seller_id: sid, p_note: ex.note || null, p_ship_pref: ex.ship });
                 if (r && r.success === false) { alert(r.message || 'تعذر الإرسال'); ov.querySelectorAll('button').forEach(x => x.disabled = false); return; }
                 ov.remove();
                 toast('تم إرسال ' + (r && r.count ? r.count : '') + ' صنف للتاجر');
