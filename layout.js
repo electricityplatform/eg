@@ -3589,7 +3589,12 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
         if (!cart.length) { body.innerHTML = '<div class="s3-empty">سلة الطلبات فاضية.<br>من صفحة أي قطعة اضغط «اشتري» ثم «أضف لسلة الطلبات».</div>'; return; }
         const sellers = [];
         cart.forEach(x => { if (!sellers.some(s => String(s.id) === String(x.seller_id))) sellers.push({ id: x.seller_id, name: x.seller_name }); });
-        body.innerHTML = sellers.map(function (s) {
+        const allBox = sellers.length >= 2
+            ? '<div class="s3-sec s3-req"><div class="s3-sec-h"><b>كل التجار</b><span class="s3-count">' + sellers.length + ' تجار • ' + cart.length + ' صنف</span></div>'
+              + '<div class="bk-note">كل تاجر يستلم رسالة واحدة. لو تجار جهزوا قبل غيرهم هنسألك: ابعت المندوب بالجاهز / استنى / ألغي. ولو كلهم أكدوا كامل، المندوب يستلم علطول.</div>'
+              + '<button type="button" class="bk-btn main" data-sendall="1">اطلب من كل التجار</button></div>'
+            : '';
+        body.innerHTML = allBox + sellers.map(function (s) {
             const items = itemsOf(s.id);
             const total = totalOf(items);
             return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b dir="auto">' + esc(s.name) + '</b><span class="s3-count">' + items.length + ' صنف</span></div>'
@@ -3644,6 +3649,38 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
             }
         });
     }
+    function confirmSendAll() {
+        if (!cart.length) return;
+        const sellers = [];
+        cart.forEach(x => { if (!sellers.some(s => String(s.id) === String(x.seller_id))) sellers.push({ id: x.seller_id, name: x.seller_name }); });
+        const ov = document.createElement('div');
+        ov.className = 'bk-ov';
+        ov.innerHTML = '<div class="bk-dlg"><div class="bk-h"><b>إرسال الطلب لكل التجار</b><span>' + sellers.length + ' تجار</span></div>'
+            + '<div class="bk-rows">' + sellers.map(s => '<div><span dir="auto">' + esc(s.name) + '</span><b dir="ltr">× ' + itemsOf(s.id).length + '</b></div>').join('') + '</div>'
+            + extraFields((cart.find(x => x.note) || {}).note || '', (cart.find(x => x.ship_pref) || {}).ship_pref || 'app')
+            + '<div class="bk-note">الشحن والملاحظة هيتطبقوا على كل التجار. هتستلم إشعار لما التجار يردوا.</div>'
+            + '<button type="button" class="bk-btn main" data-go="1">تأكيد الإرسال</button>'
+            + '<button type="button" class="bk-btn ghost" data-x="1">إلغاء</button></div>';
+        document.body.appendChild(ov);
+        ov.addEventListener('click', async function (e) {
+            if (e.target === ov || (e.target.closest && e.target.closest('[data-x]'))) { ov.remove(); return; }
+            const b = e.target.closest && e.target.closest('[data-go]');
+            if (!b) return;
+            ov.querySelectorAll('button').forEach(x => x.disabled = true);
+            try {
+                const ex = readExtra(ov);
+                const r = await rpc('cart_checkout_all', { p_user_id: currentUserId, p_note: ex.note || null, p_ship_pref: ex.ship });
+                if (r && r.success === false) { alert(r.message || 'تعذر الإرسال'); ov.querySelectorAll('button').forEach(x => x.disabled = false); return; }
+                ov.remove();
+                toast('تم إرسال ' + (r && r.count ? r.count : '') + ' صنف لـ ' + (r && r.sellers ? r.sellers : '') + ' تجار');
+                if (typeof s3OpenOrders === 'function') s3OpenOrders('out'); else renderCart();
+            } catch (x) {
+                console.error(x);
+                alert('حدث خطأ: ' + (x && x.message ? x.message : x));
+                ov.querySelectorAll('button').forEach(y => y.disabled = false);
+            }
+        });
+    }
     async function renderCart() {
         if (!currentUserId) { if (typeof renderLoginScreen === 'function') renderLoginScreen(); return; }
         const my = ++cTok;
@@ -3669,6 +3706,7 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
                 rpc('cart_delete', { p_user_id: currentUserId, p_id: id }).catch(function () { toast('تعذر الحذف'); });
                 return;
             }
+            if (e.target.closest('[data-sendall]')) { confirmSendAll(); return; }
             const send = e.target.closest('[data-send]');
             if (send) { confirmSend(send.dataset.send); return; }
             const step = e.target.closest('.bk-step button');
