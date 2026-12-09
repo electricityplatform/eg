@@ -444,11 +444,11 @@ function mprChipHtml(text) {
     return `<span class="s3-chip" dir="auto">${escapeHtmlValue(text)}</span>`;
 }
 
-function mprSectionHtml(title, items, kind, emptyText) {
+function mprSectionHtml(title, items, kind, emptyText, chipFn) {
     const body = items.length
         ? (kind === 'alerts'
             ? `<div class="s3-alerts">${items.map(mprAlertItemHtml).join('')}</div>`
-            : `<div class="s3-chips">${items.map(mprChipHtml).join('')}</div>`)
+            : `<div class="s3-chips">${items.map(x => (chipFn || mprChipHtml)(x)).join('')}</div>`)
         : `<div class="s3-note">${escapeHtmlValue(emptyText)}</div>`;
     return `
         <div class="s3-sec">
@@ -550,7 +550,7 @@ async function mprBuildSections(kind, partName) {
     }
     if (groupsCol) {
         const items = row ? mprItems(row[groupsCol], cfg.splitRe) : [];
-        sections.push(mprSectionHtml(`مجموعات توافق ${partName}`, items, kind, cfg.empty));
+        sections.push(mprSectionHtml(`مجموعات توافق ${partName}`, items, kind, cfg.empty, x => mprGroupChipHtml(slug, partKey, x)) + giAdminBarHtml(slug, partKey));
     }
     return sections;
 }
