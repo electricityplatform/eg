@@ -550,6 +550,7 @@ async function mprBuildSections(kind, partName) {
     }
     if (groupsCol) {
         const items = row ? mprItems(row[groupsCol], cfg.splitRe) : [];
+        sections.push(giGalleryHtml(slug, partKey, items));
         sections.push(mprSectionHtml(`مجموعات توافق ${partName}`, items, kind, cfg.empty, x => mprGroupChipHtml(slug, partKey, x)) + giAdminBarHtml(slug, partKey));
     }
     return sections;
