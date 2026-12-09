@@ -115,7 +115,17 @@ async function giUpload(items) {
     const { data, error } = await supabaseClient.functions.invoke('upload-group-images', {
         body: { user_id: currentUserId, files }
     });
-    if (error) throw new Error(error.message || 'فشل الرفع');
+    if (error) {
+        // supabase-js بيدّي رسالة عامة؛ نقرا رد الدالة الفعلي لو موجود
+        let why = error.message || 'فشل الرفع';
+        try {
+            if (error.context && typeof error.context.json === 'function') {
+                const j = await error.context.json();
+                if (j && (j.error || j.message)) why = (j.error || j.message) + ' [' + (error.context.status || '') + ']';
+            }
+        } catch (e) { /* نسيب الرسالة العامة */ }
+        throw new Error(why);
+    }
     if (!data || data.ok !== true) throw new Error((data && data.error) || 'فشل الرفع');
     return data;
 }
