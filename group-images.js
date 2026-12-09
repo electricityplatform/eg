@@ -172,7 +172,7 @@ function giPickOne(brand, part, name, btn) {
 // صور كتير: اسم الملف = اسم المجموعة
 function giPickMany(brand, part) {
     giChoose(true, async (files) => {
-        let done = 0, failed = [];
+        let done = 0, failed = [], lastErr = '';
         const t = giToast(`جاري التجهيز (0/${files.length})...`);
         for (let i = 0; i < files.length; i += GI_BATCH) {
             const chunk = files.slice(i, i + GI_BATCH);
@@ -182,7 +182,7 @@ function giPickMany(brand, part) {
                     const name = f.name.replace(/\.[^.]+$/, '').trim();
                     if (!giSlug(name)) throw new Error('اسم غير صالح');
                     items.push({ brand, part, name, blob: await giResize(f) });
-                } catch (e) { failed.push(f.name); }
+                } catch (e) { failed.push(f.name); lastErr = (e && e.message) || String(e); }
             }
             if (!items.length) continue;
             try {
@@ -190,10 +190,12 @@ function giPickMany(brand, part) {
                 done += items.length;
             } catch (e) {
                 items.forEach(it => failed.push(it.name));
+                lastErr = (e && e.message) || String(e);
+                console.error('group image upload failed:', e);
             }
             t.textContent = `جاري الرفع (${Math.min(i + GI_BATCH, files.length)}/${files.length})...`;
         }
         t.remove();
-        giToast(`تم رفع ${done} صورة` + (failed.length ? `، وفشل ${failed.length}: ${failed.slice(0, 5).join('، ')}${failed.length > 5 ? '...' : ''}` : '') + '. هتظهر بعد نشر الموقع.', 9000);
+        giToast(`تم رفع ${done} صورة` + (failed.length ? `، وفشل ${failed.length}: ${failed.slice(0, 5).join('، ')}${failed.length > 5 ? '...' : ''}` : '') + (failed.length && lastErr ? `\nالسبب: ${lastErr}` : '') + (done ? '. هتظهر بعد نشر الموقع.' : ''), 15000);
     });
 }
