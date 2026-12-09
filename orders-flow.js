@@ -35,6 +35,7 @@
         + '.ofx-box{margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--s3-card);border:1px solid var(--s3-line)}'
         + '.ofx-box label{display:block;font-size:.74rem;font-weight:800;color:var(--s3-sub);margin:6px 0 4px}'
         + '.ofx-loc{margin-top:8px;padding:8px 12px;border-radius:14px;background:var(--s3-soft);color:var(--s3-t);font-weight:800;font-size:.82rem}'
+        + '.ofx-gl{margin:8px 0}.ofx-gi{display:flex;align-items:center;gap:10px;padding:9px 12px;margin-bottom:6px;border-radius:14px;background:var(--s3-card);border:1px solid var(--s3-line);font-size:.82rem;font-weight:700;color:var(--s3-ink);cursor:pointer}.ofx-gi input{width:18px;height:18px;flex:none;accent-color:var(--s3-t)}'
         + '.ofx-p{margin-top:8px;padding:9px 12px;border-radius:14px;background:var(--s3-card);border:1px solid var(--s3-line);font-size:.8rem;line-height:1.8;color:var(--s3-ink)}'
         + '.ofx-p b{display:block;color:var(--s3-sub);font-size:.7rem;margin-bottom:2px}'
         + '.ofx-p a{color:var(--s3-t);font-weight:800}'
@@ -178,8 +179,16 @@
             var ph = mode === 'in' ? r.buyer_phone : r.seller_phone, wa = mode === 'in' ? r.buyer_whatsapp : r.seller_whatsapp;
             var contact = '<div class="s3-req-a">' + contactBtns(ph, wa, 'أهلاً، بخصوص طلب: ' + what) + '</div>';
             if (!f) {
-                foot = mode === 'in' ? shipChooser(r.id) + contact
-                    : '<div class="s3-ok">تم تأكيد طلبك ✓ التاجر بيجهز الشحن</div>' + contact;
+                if (r.held) {
+                    foot = mode === 'in'
+                        ? '<div class="s3-wait">أكّدت الطلب ✓ هيتشحن لما باقي التجار يردوا أو العميل يقرر</div>' + contact
+                        : '<div class="s3-ok">التاجر جهّز طلبك ✓ — بانتظار باقي التجار أو قرارك</div>' + contact;
+                } else if (r.ship_pref) {
+                    foot = '<div class="s3-wait">جاري تحديد الشحن...</div>' + contact;
+                } else {
+                    foot = mode === 'in' ? shipChooser(r.id) + contact
+                        : '<div class="s3-ok">تم تأكيد طلبك ✓ التاجر بيجهز الشحن</div>' + contact;
+                }
             } else if (f.stage === 'cancelled') {
                 foot = '<div class="s3-bad">تم إلغاء الطلب</div>';
             } else {
@@ -207,6 +216,29 @@
             + '<div class="s3-req-m">' + esc(when(r.created_at)) + '</div>' + prefLines(r) + loc + foot + '</div>';
     }
 
+    function batchBanner(b) {
+        var nm = function (a) { return (a || []).map(esc).join('، '); };
+        var rows = '<div class="ofx-p"><b>✅ جاهز عند</b>' + nm(b.ready) + '</div>';
+        if ((b.pending || []).length) rows += '<div class="ofx-p"><b>⏳ لسه مردّوش</b>' + nm(b.pending) + '</div>';
+        if ((b.missing || []).length) rows += '<div class="ofx-p"><b>❌ ناقص / مرفوض</b>' + nm(b.missing) + '</div>';
+        var id = esc(b.batch_id);
+        return '<div class="s3-sec s3-req new"><div class="s3-sec-h"><b>جزء من طلبك جاهز للشحن</b></div>' + rows
+            + '<div class="s3-req-a">'
+            + '<button type="button" class="s3-buy" onclick="s3OfxBatch(\'' + id + '\',\'send\',this)">ابعت المندوب بالجاهز</button>'
+            + '<button type="button" class="s3-buy alt" onclick="s3OfxBatch(\'' + id + '\',\'wait\',this)">استنى</button>'
+            + '<button type="button" class="s3-buy no" onclick="s3OfxBatch(\'' + id + '\',\'cancel\',this)">ألغي الكل</button></div></div>';
+    }
+    window.s3OfxBatch = function (id, action, btn) {
+        if (action === 'wait') { toast('تمام، هنستنى باقي التجار'); return; }
+        var q = action === 'send'
+            ? 'الجاهز هيتشحن دلوقتي. الناقص هيرجع لسلتك، واللي لسه معلق هيتشحن لوحده لما يتأكد. تمام؟'
+            : 'إلغاء كل الطلب (الجاهز والمعلق)؟';
+        if (!confirm(q)) return;
+        if (btn) btn.disabled = true;
+        tab = 'out';
+        act('batch_decide', { p_batch_id: id, p_action: action }, action === 'send' ? 'تم إرسال الجاهز للمندوب ✓' : 'تم إلغاء الطلب');
+    };
+
     async function renderMine() {
         if (!uid()) { needLogin(); return; }
         cur = renderMine;
@@ -226,8 +258,23 @@
         var box = document.getElementById('ofxBody');
         if (!box || my !== tok) return;
         if (err) { box.innerHTML = '<div class="s3-errt">تعذر تحميل الطلبات: ' + esc(err) + '</div>'; return; }
-        box.innerHTML = list.length ? list.map(function (r) { return mineCard(r, tab, flow[r.id]); }).join('')
+        var cards = [], doneG = {};
+        list.forEach(function (r) {
+            if (tab === 'in' && r.status === 'pending' && r.group_id) {
+                if (doneG[r.group_id]) return;
+                doneG[r.group_id] = 1;
+                cards.push(groupCard(list.filter(function (x) { return x.group_id === r.group_id && x.status === 'pending'; })));
+            } else cards.push(mineCard(r, tab, flow[r.id]));
+        });
+        box.innerHTML = cards.length ? cards.join('')
             : '<div class="s3-empty">' + (tab === 'in' ? 'لا توجد طلبات واردة حتى الآن' : 'لم تطلب أي قطعة حتى الآن') + '</div>';
+        if (tab === 'out') {
+            try {
+                var bt = await rpc('get_my_batches', { p_user_id: uid() });
+                var b3 = document.getElementById('ofxBody');
+                if (Array.isArray(bt) && bt.length && b3 && my === tok) b3.insertAdjacentHTML('afterbegin', bt.map(batchBanner).join(''));
+            } catch (e) {}
+        }
         if (tab === 'in') {
             try {
                 var lg = await rpc('get_seller_ledger', { p_user_id: uid() });
@@ -251,11 +298,11 @@
         else if (window.__s3Badge && window.__s3Badge.buyer > 0) tab = 'out';
         renderMine();
     };
-    function collectSheet(id, btn) {
+    function collectSheetCb(btn, cb) {
         var ov = document.createElement('div');
         ov.className = 'ofx-ov';
         ov.innerHTML = '<div class="ofx-sheet"><h4>التحصيل على مين؟</h4>'
-            + '<div class="ofx-p" style="margin:0 0 10px">العميل طلب الشحن بالمندوب. الطلب هيروح للمناديب بعد التأكيد.</div>'
+            + '<div class="ofx-p" style="margin:0 0 10px">العميل طلب الشحن بالمندوب. بعد التأكيد الطلب يروح للمندوب (أو يستنى باقي التجار لو العميل طالب من أكتر من تاجر).</div>'
             + '<button type="button" class="s3-buy" data-cm="rep">على المندوب (يحصّل من العميل)</button>'
             + '<button type="button" class="s3-buy alt" data-cm="deferred">آجل (العميل يدفعلك بعدين)</button>'
             + '<button type="button" class="s3-buy no" data-cm="">رجوع</button></div>';
@@ -268,9 +315,62 @@
             ov.remove();
             if (!cm) return;
             if (btn) btn.disabled = true;
-            tab = 'in';
-            act('respond_to_purchase_request', { p_id: id, p_action: 'confirm', p_collect_mode: cm }, 'تم تأكيد الطلب وإرساله للمندوب ✓');
+            cb(cm);
         });
+    }
+    function collectSheet(id, btn) {
+        collectSheetCb(btn, function (cm) {
+            tab = 'in';
+            act('respond_to_purchase_request', { p_id: id, p_action: 'confirm', p_collect_mode: cm }, 'تم تأكيد الطلب ✓');
+        });
+    }
+    // رد التاجر على المجموعة كلها برسالة واحدة
+    var groupPref = {};
+    window.s3RespondGroup = function (gid, mode, btn) {
+        var card = btn && btn.closest('.s3-sec');
+        var ids = [];
+        if (card) card.querySelectorAll('input[data-gi]:checked').forEach(function (c) { ids.push(Number(c.getAttribute('data-gi'))); });
+        if (mode === 'reject') ids = [];
+        if (!ids.length) {
+            if (!confirm('مفيش صنف متوفر. رفض الطلب كله؟')) return;
+            btn && (btn.disabled = true); tab = 'in';
+            act('respond_to_purchase_group', { p_group_id: gid, p_confirm_ids: [] }, 'تم رفض الطلب');
+            return;
+        }
+        var pref = groupPref[gid] || null;
+        var total = card ? card.querySelectorAll('input[data-gi]').length : ids.length;
+        var go = function (cm) {
+            btn && (btn.disabled = true); tab = 'in';
+            var args = { p_group_id: gid, p_confirm_ids: ids };
+            if (cm) args.p_collect_mode = cm;
+            act('respond_to_purchase_group', args, ids.length < total ? 'تم الرد: ' + ids.length + ' متوفر والباقي ناقص ✓' : 'تم تأكيد الطلب كله ✓');
+        };
+        if (pref === 'app') { collectSheetCb(btn, go); return; }
+        var msg = ids.length < total
+            ? 'تأكيد ' + ids.length + ' من ' + total + ' صنف؟ الباقي هيتبلّغ للعميل إنه ناقص.'
+            : 'تأكيد الطلب كله؟';
+        if (!confirm(msg)) return;
+        go(null);
+    };
+    function groupCard(rows) {
+        var f0 = rows[0], gid = f0.group_id;
+        groupPref[gid] = f0.ship_pref || null;
+        rows.forEach(function (r) { prefMap[r.id] = r.ship_pref || null; });
+        var seen = rows.every(function (r) { return r.seller_seen; });
+        var lines = rows.map(function (r) {
+            var what = ar(r.part) + ' لموديل ' + (r.model_name || '');
+            var q = r.qty && r.qty > 1 ? ' × ' + r.qty : '';
+            return '<label class="ofx-gi"><input type="checkbox" data-gi="' + r.id + '" checked><span dir="auto">' + esc(what + q)
+                + (r.price_info ? ' — ' + esc(String(r.price_info).replace(/ • العدد: \d+$/, '')) : '') + '</span></label>';
+        }).join('');
+        return '<div class="s3-sec s3-req' + (!seen ? ' new' : '') + '">'
+            + '<div class="s3-sec-h"><b dir="auto">' + esc(f0.buyer_name || 'مشتري') + '</b><span class="s3-count">' + rows.length + ' صنف</span></div>'
+            + '<div class="s3-req-t">طلب جديد منك — علّم على المتوفر</div>'
+            + '<div class="ofx-gl">' + lines + '</div>'
+            + '<div class="s3-req-m">' + esc(when(f0.created_at)) + '</div>' + prefLines(f0)
+            + (f0.batch_id ? '<div class="s3-wait">العميل طالب من أكتر من تاجر. هيتشحن لما الباقي يردوا أو العميل يقرر.</div>' : '')
+            + '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3RespondGroup(\'' + esc(gid) + '\',\'confirm\',this)">تأكيد المتوفر</button>'
+            + '<button type="button" class="s3-buy no" onclick="s3RespondGroup(\'' + esc(gid) + '\',\'reject\',this)">رفض الكل</button></div></div>';
     }
     window.s3Respond = function (id, action, btn) {
         if (action === 'reject' && !confirm('تأكيد رفض الطلب؟')) return;
@@ -341,6 +441,34 @@
             + '<div class="ofx-p"><b>التحصيل</b>' + (j.collect_mode === 'rep' && j.amount != null ? 'المبلغ ' + fmtMoney(j.amount) + ' ج — ' : '') + (j.collect_mode === 'rep' ? (j.collected ? 'على المندوب — تم التحصيل ✓' : 'على المندوب — لازم تحصّل') : 'آجل (مفيش تحصيل منك)') + '</div>'
             + (btns ? '<div class="s3-req-a">' + btns + '</div>' : '') + '</div>';
     }
+    function repAvailCards(avail) {
+        var byBuyer = {}, order = [];
+        avail.forEach(function (j) {
+            var k = j.buyer_id || ('o' + j.order_id);
+            if (!byBuyer[k]) { byBuyer[k] = []; order.push(k); }
+            byBuyer[k].push(j);
+        });
+        return order.map(function (k) {
+            var g = byBuyer[k];
+            if (g.length < 2 || !g[0].buyer_id) return g.map(repCard).join('');
+            var sellers = {}; g.forEach(function (j) { sellers[j.seller_name] = 1; });
+            var ns = Object.keys(sellers).length;
+            var lines = g.map(function (j) {
+                return '<div class="ofx-p"><b dir="auto">' + esc(j.seller_name || 'تاجر') + '</b><span dir="auto">' + esc(j.summary || '') + '</span>'
+                    + (j.collect_mode === 'rep' && j.amount != null ? ' — تحصيل ' + fmtMoney(j.amount) + ' ج' : '') + '</div>';
+            }).join('');
+            return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b dir="auto">توصيلة: ' + esc(g[0].buyer_name || 'مشتري') + '</b>'
+                + '<span class="s3-count">' + g.length + ' استلامات • ' + ns + ' تجار</span></div>'
+                + lines
+                + party('المشتري', g[0].buyer_role, g[0].buyer_name, g[0].buyer_phone, g[0].buyer_address)
+                + '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3OfxRepBatch(\'' + esc(g[0].buyer_id) + '\',this)">هوصّل التوصيلة كلها</button></div></div>';
+        }).join('');
+    }
+    window.s3OfxRepBatch = function (buyerId, btn) {
+        if (!confirm('هتوصّل التوصيلة كلها (هتستلم من كل التجار وتسلّم للعميل مرة واحدة)؟')) return;
+        if (btn) btn.disabled = true;
+        act('rep_accept_batch', { p_buyer_id: buyerId }, 'تم قبول التوصيلة ✓');
+    };
     async function renderRep() {
         if (!uid()) { needLogin(); return; }
         cur = renderRep;
@@ -357,7 +485,7 @@
         var mine = list.filter(function (j) { return j.stage !== 'awaiting_rep'; });
         var h = '';
         if (mine.length) h += '<div class="s3-title" style="margin:4px 4px 8px">طلباتي (' + mine.length + ')</div>' + mine.map(repCard).join('');
-        if (avail.length) h += '<div class="s3-title" style="margin:10px 4px 8px">طلبات متاحة (' + avail.length + ')</div>' + avail.map(repCard).join('');
+        if (avail.length) h += '<div class="s3-title" style="margin:10px 4px 8px">طلبات متاحة (' + avail.length + ')</div>' + repAvailCards(avail);
         box.innerHTML = '<div class="s3-req-a" style="margin:0 0 10px"><button type="button" class="s3-buy alt" onclick="s3OfxLedger(\'rep\')">💰 حسابي مع التجار</button></div>'
             + (h || '<div class="s3-empty">لا توجد طلبات توصيل حالياً</div>');
     }
