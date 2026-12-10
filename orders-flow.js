@@ -45,7 +45,17 @@
         + '.ofx-sheet{width:100%;max-width:560px;max-height:75vh;overflow:auto;background:var(--s3-card,#161616);color:var(--s3-ink,#f2f2f2);border-radius:20px 20px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));direction:rtl}'
         + '.ofx-sheet h4{font-size:1rem;font-weight:800;margin-bottom:10px}'
         + '.ofx-sheet button.s3-buy{display:block;width:100%;margin-bottom:8px;padding:11px}'
-        + '.ofx-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:100000;background:#0B0B0B;color:#C8F000;padding:10px 18px;border-radius:16px;font-weight:800;font-size:.85rem;max-width:88vw;text-align:center}';
+        + '.ofx-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:100000;background:#0B0B0B;color:#C8F000;padding:10px 18px;border-radius:16px;font-weight:800;font-size:.85rem;max-width:88vw;text-align:center}'
+        + 'html body #appContainer .s3-sec.s3-req[data-cat]{border-inline-start:6px solid var(--oc);background:color-mix(in srgb,var(--oc) 11%,var(--s3-card))}'
+        + 'html body #appContainer .s3-sec.s3-req[data-cat] .s3-sec-h .s3-count,html body #appContainer .s3-sec.s3-req[data-cat] .s3-sec-h .s3-chip{background:var(--oc);color:#fff;border-color:transparent}'
+        + '.ofx-c-pending{--oc:#F59E0B}.ofx-c-confirmed{--oc:#3B82F6}.ofx-c-transit{--oc:#8B5CF6}.ofx-c-done{--oc:#22C55E}.ofx-c-cancel{--oc:#EF4444}'
+        + '.ofx-fl{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;-webkit-overflow-scrolling:touch}'
+        + '.ofx-fc{flex:none;display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:20px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);font:800 .74rem Cairo,sans-serif;cursor:pointer;white-space:nowrap}'
+        + '.ofx-fc:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--oc,var(--s3-g))}'
+        + '.ofx-fc b{font-size:.68rem;opacity:.85}'
+        + '.ofx-fc.on{background:var(--oc,var(--s3-g));color:#fff;border-color:transparent}.ofx-fc.on:before{background:#fff}'
+        + '.ofx-fc.all.on{color:#0B0B0B}.ofx-fc.all.on:before{background:#0B0B0B}'
+        + '.ofx-dr{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.ofx-dr label{display:flex;align-items:center;gap:6px;flex:1;min-width:130px;font-size:.72rem;font-weight:800;color:var(--s3-sub)}.ofx-dr input.ofx-sel{width:100%}';
     document.head.appendChild(st);
 
     function toast(msg) {
@@ -355,6 +365,82 @@
         act('batch_decide', { p_batch_id: id, p_action: action }, action === 'send' ? 'تم إرسال الجاهز للمندوب ✓' : 'تم إلغاء الطلب');
     };
 
+    // ================= ألوان + فلتر متابعة الطلبات =================
+    var flt = { cat: 'all', rng: 'all', from: '', to: '' };
+    var CATS = [['pending', 'معلق', '#F59E0B'], ['confirmed', 'مؤكد', '#3B82F6'], ['transit', 'في الطريق', '#8B5CF6'], ['done', 'منتهي', '#22C55E'], ['cancel', 'ملغي / مرفوض', '#EF4444']];
+    var TRANSIT = ['rep_accepted', 'picked_up', 'shipped_by_seller'];
+    function rowCat(r, f) {
+        if (r.status === 'cancelled' || r.status === 'rejected') return 'cancel';
+        if (r.status === 'pending') return 'pending';
+        if (f) {
+            if (f.stage === 'cancelled') return 'cancel';
+            if (f.stage === 'delivered' || f.stage === 'received') return 'done';
+            if (TRANSIT.indexOf(f.stage) >= 0) return 'transit';
+        }
+        return 'confirmed';
+    }
+    function groupCat(rows, flow) {
+        var cs = rows.map(function (r) { return rowCat(r, flow[r.id]); });
+        var order = ['pending', 'transit', 'confirmed', 'done', 'cancel'];
+        for (var i = 0; i < order.length; i++) if (cs.indexOf(order[i]) >= 0) return order[i];
+        return 'confirmed';
+    }
+    function tagCard(html, cat, ts) {
+        var t = ts ? new Date(ts).getTime() : 0;
+        return html.replace('<div class="s3-sec s3-req', '<div data-cat="' + cat + '" data-ts="' + (t || 0) + '" class="ofx-c-' + cat + ' s3-sec s3-req');
+    }
+    function inRange(ts) {
+        if (flt.rng === 'all') return true;
+        var n = new Date(), d0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime(), DAY = 86400000;
+        if (flt.rng === 'today') return ts >= d0;
+        if (flt.rng === '7') return ts >= d0 - 6 * DAY;
+        if (flt.rng === '30') return ts >= d0 - 29 * DAY;
+        if (flt.rng === 'custom') {
+            if (flt.from && ts < new Date(flt.from + 'T00:00:00').getTime()) return false;
+            if (flt.to && ts > new Date(flt.to + 'T23:59:59').getTime()) return false;
+        }
+        return true;
+    }
+    function drawFilter(cnt) {
+        var el = document.getElementById('ofxFlt');
+        if (!el) return;
+        var h = '<div class="ofx-fl"><button type="button" class="ofx-fc all' + (flt.cat === 'all' ? ' on' : '') + '" onclick="s3OfxFlt(\'cat\',\'all\')">الكل <b>' + (cnt.all || 0) + '</b></button>'
+            + CATS.map(function (c) {
+                return '<button type="button" class="ofx-fc' + (flt.cat === c[0] ? ' on' : '') + '" style="--oc:' + c[2] + '" onclick="s3OfxFlt(\'cat\',\'' + c[0] + '\')">' + c[1] + ' <b>' + (cnt[c[0]] || 0) + '</b></button>';
+            }).join('') + '</div>'
+            + '<div class="ofx-dr"><select class="ofx-sel" onchange="s3OfxFlt(\'rng\',this.value)">'
+            + [['all', 'كل التواريخ'], ['today', 'النهاردة'], ['7', 'آخر 7 أيام'], ['30', 'آخر 30 يوم'], ['custom', 'تاريخ محدد...']].map(function (o) {
+                return '<option value="' + o[0] + '"' + (flt.rng === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+            }).join('') + '</select>'
+            + (flt.rng === 'custom'
+                ? '<label>من <input type="date" class="ofx-sel" value="' + esc(flt.from) + '" onchange="s3OfxFlt(\'from\',this.value)"></label>'
+                + '<label>إلى <input type="date" class="ofx-sel" value="' + esc(flt.to) + '" onchange="s3OfxFlt(\'to\',this.value)"></label>' : '')
+            + '</div>';
+        el.innerHTML = h;
+    }
+    function applyFilter() {
+        var box = document.getElementById('ofxBody');
+        if (!box) return;
+        var cnt = { all: 0 }, shown = 0, total = 0;
+        box.querySelectorAll('[data-cat]').forEach(function (el) {
+            total++;
+            var c = el.getAttribute('data-cat'), ts = Number(el.getAttribute('data-ts')) || 0;
+            var okD = inRange(ts);
+            if (okD) { cnt.all++; cnt[c] = (cnt[c] || 0) + 1; }
+            var vis = okD && (flt.cat === 'all' || flt.cat === c);
+            el.style.display = vis ? '' : 'none';
+            if (vis) shown++;
+        });
+        drawFilter(cnt);
+        var em = document.getElementById('ofxNone');
+        if (em) em.style.display = (total && !shown) ? '' : 'none';
+    }
+    window.s3OfxFlt = function (k, v) {
+        flt[k] = v;
+        if (k === 'rng' && v !== 'custom') { flt.from = ''; flt.to = ''; }
+        applyFilter();
+    };
+
     async function renderMine() {
         if (!uid()) { needLogin(); return; }
         cur = renderMine;
@@ -378,20 +464,21 @@
         list.forEach(function (r) {
             var fl = flow[r.id];
             if (r.status === 'rejected' || r.status === 'cancelled' || (r.status === 'confirmed' && fl && ['delivered', 'received', 'cancelled'].indexOf(fl.stage) >= 0)) finished++;
-            if (!r.group_id) { cards.push(mineCard(r, tab, fl)); return; }
+            if (!r.group_id) { cards.push(tagCard(mineCard(r, tab, fl), rowCat(r, fl), r.created_at)); return; }
             if (doneG[r.group_id]) return;
             doneG[r.group_id] = 1;
             var rows = list.filter(function (x) { return x.group_id === r.group_id; });
             var pend = rows.filter(function (x) { return x.status === 'pending'; });
             var rest = rows.filter(function (x) { return x.status !== 'pending'; });
             if (tab === 'in' && pend.length) {
-                cards.push(groupCard(pend));
-                if (rest.length) cards.push(orderGroupCard(rest, tab, flow));
-            } else cards.push(orderGroupCard(rows, tab, flow));
+                cards.push(tagCard(groupCard(pend), 'pending', pend[0].created_at));
+                if (rest.length) cards.push(tagCard(orderGroupCard(rest, tab, flow), groupCat(rest, flow), rest[0].created_at));
+            } else cards.push(tagCard(orderGroupCard(rows, tab, flow), groupCat(rows, flow), rows[0].created_at));
         });
         box.innerHTML = (finished ? '<div class="s3-req-a" style="margin:0 0 10px"><button type="button" class="s3-buy no" onclick="s3OfxClear()">🗑️ مسح ' + (tab === 'in' ? 'سجل الطلبات الواردة' : 'سجل طلباتي') + '</button></div>' : '')
-            + (cards.length ? cards.join('')
+            + (cards.length ? '<div id="ofxFlt"></div>' + cards.join('') + '<div id="ofxNone" class="s3-empty" style="display:none">مفيش طلبات بالفلتر ده</div>'
             : '<div class="s3-empty">' + (tab === 'in' ? 'لا توجد طلبات واردة حتى الآن' : 'لم تطلب أي قطعة حتى الآن') + '</div>');
+        if (cards.length) applyFilter();
         if (tab === 'out') {
             try {
                 var bt = await rpc('get_my_batches', { p_user_id: uid() });
