@@ -313,7 +313,7 @@ async function renderBrandsScreen(partName = '') {
 
     if (brands.length > 0) {
         container.innerHTML = '<div class="s3-grid">' + brands.map(brand => `
-            <button type="button" onclick="renderModelsScreen(${jsArg(brand)})" class="s3-tile">
+           <button type="button" onclick="renderModelsScreen(${jsArg(brand)})"${brandTileAttrs(brand)}> 
                 <div class="s3-ci">${uiIcon('device', 'w-6 h-6')}</div>
                 <h3>${bilingualLabelHtml(brand)}</h3>
             </button>`).join('') + '</div>';
