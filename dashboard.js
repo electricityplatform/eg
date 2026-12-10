@@ -733,7 +733,7 @@ function brandTileAttrs(brand) {
     const k = brandImgKey(brand);
     if (!k) return ' class="s3-tile"';
     brandTileCss();
-    return ` class="s3-tile brand-tile" style="--card-img:url('brand-img/${k}.webp')"`;
+   return ` class="s3-tile brand-tile" style="--card-img:url('${k}.webp')"`;
 }
 function brandPicHtml(brand) {
     return brandImgKey(brand) ? '' : `<div class="s3-ci">${uiIcon('device', 'w-6 h-6')}</div>`;
