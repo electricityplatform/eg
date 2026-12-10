@@ -128,3 +128,13 @@ self.addEventListener('fetch', (event) => {
         event.respondWith(staleWhileRevalidate(req));
     }
 });
+async function pageFromCache(event, req) {
+    const cache = await caches.open(CACHE);
+    const cached = (await cache.match('./index.html')) || (await cache.match('./'));
+    const refresh = fetch(req.url, { cache: 'no-cache' })
+        .then((res) => { if (res && res.ok) cache.put('./index.html', res.clone()); return res; })
+        .catch(() => null);
+    event.waitUntil(refresh);
+    if (cached) return cached;
+    return (await refresh) || Response.error();
+}
