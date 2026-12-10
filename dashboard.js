@@ -172,7 +172,7 @@ async function renderFlowPartsScreen() {
 
     if (sparePartsList.length > 0) {
         container.innerHTML = '<div class="s3-grid">' + sparePartsList.map(part => `
-            <button type="button" onclick="selectFlowPart(${jsArg(part)})" class="s3-tile">
+         <button type="button" onclick="selectFlowPart(${jsArg(part)})"${partTileAttrs(part)}>
                                 ${partPicHtml(part)}
                 <h3>${bilingualLabelHtml(part)}</h3>
             </button>`).join('') + '</div>';
