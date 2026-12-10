@@ -35,6 +35,7 @@
         + '.ofx-box{margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--s3-card);border:1px solid var(--s3-line)}'
         + '.ofx-box label{display:block;font-size:.74rem;font-weight:800;color:var(--s3-sub);margin:6px 0 4px}'
         + '.ofx-loc{margin-top:8px;padding:8px 12px;border-radius:14px;background:var(--s3-soft);color:var(--s3-t);font-weight:800;font-size:.82rem}'
+        + '.ofx-rs{margin-top:10px;padding:10px;border-radius:16px;border:1px dashed var(--s3-line)}.ofx-rsh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;font-size:.88rem;color:var(--s3-ink)}'
         + '.ofx-det{margin:8px 0}.ofx-det>summary{cursor:pointer;font-size:.78rem;font-weight:800;color:var(--s3-sub);padding:4px 2px}.ofx-li{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 10px;margin-top:6px;border-radius:12px;background:var(--s3-card);border:1px solid var(--s3-line);font-size:.78rem}.ofx-li.bad{opacity:.6}.ofx-lt{display:flex;flex-direction:column;gap:2px;min-width:0;font-weight:700;color:var(--s3-ink)}.ofx-lt small{font-weight:600;color:var(--s3-sub)}.ofx-ls{text-align:left;font-size:.72rem;font-weight:700;color:var(--s3-sub);flex:none;max-width:48%}.ofx-mini{display:block;margin-top:4px;padding:3px 9px;border-radius:9px;border:1px solid var(--s3-line);background:transparent;color:var(--s3-ink);font:700 .7rem Cairo,sans-serif;cursor:pointer}'
         + '.ofx-gl{margin:8px 0}.ofx-gi{display:flex;align-items:center;gap:10px;padding:9px 12px;margin-bottom:6px;border-radius:14px;background:var(--s3-card);border:1px solid var(--s3-line);font-size:.82rem;font-weight:700;color:var(--s3-ink);cursor:pointer}.ofx-gi input{width:18px;height:18px;flex:none;accent-color:var(--s3-t)}'
         + '.ofx-p{margin-top:8px;padding:9px 12px;border-radius:14px;background:var(--s3-card);border:1px solid var(--s3-line);font-size:.8rem;line-height:1.8;color:var(--s3-ink)}'
@@ -573,47 +574,81 @@
             + '<div class="ofx-p"><b>التحصيل</b>' + (j.collect_mode === 'rep' && j.amount != null ? 'المبلغ ' + fmtMoney(j.amount) + ' ج — ' : '') + (j.collect_mode === 'rep' ? (j.collected ? 'على المندوب — تم التحصيل ✓' : 'على المندوب — لازم تحصّل') : 'آجل (مفيش تحصيل منك)') + '</div>'
             + (btns ? '<div class="s3-req-a">' + btns + '</div>' : '') + '</div>';
     }
-    function tripLine(j) {
-        var t = esc(j.order_type), id = Number(j.order_id), b = '';
-        if (j.stage === 'rep_accepted') b = '<button type="button" class="s3-buy" onclick="s3OfxRep(\'rep_mark_picked_up\',\'' + t + '\',' + id + ',this,\'تم تسجيل الاستلام من التاجر ✓\',\'استلمت الطلب من هذا التاجر؟\')">استلمت من التاجر</button>';
-        else if (j.stage === 'picked_up') b = '<button type="button" class="s3-buy" onclick="s3OfxRep(\'rep_mark_delivered\',\'' + t + '\',' + id + ',this,\'تم تسجيل التسليم ✓\',\'سلّمت الطلب ده للمشتري؟\')">سلّمت للمشتري</button>';
-        if (j.collect_mode === 'rep' && !j.collected && (j.stage === 'picked_up' || j.stage === 'delivered'))
-            b += '<button type="button" class="s3-buy alt" onclick="s3OfxRep(\'rep_mark_collected\',\'' + t + '\',' + id + ',this,\'تم تسجيل التحصيل ✓\',\'حصّلت المبلغ من المشتري؟\')">تم التحصيل</button>';
-        if (j.stage === 'picked_up' && !j.collected) b += notDelBtn(t, id);
+    // كرت توصيلة واحد لكل فني، جواه قسم لكل تاجر وله «استلمت» بتاعه. التسليم والتحصيل مرة واحدة تحت.
+    function repLineHtml(j) {
+        var st = j.stage, id = Number(j.order_id);
+        var collectable = j.collect_mode === 'rep' && !j.collected && (st === 'picked_up' || st === 'delivered');
+        var tick = st === 'rep_accepted' || st === 'picked_up' || collectable;
+        var q = j.qty && j.qty > 1 ? ' × ' + j.qty : '';
         var pay = j.collect_mode === 'rep'
-            ? 'تحصيل ' + (j.amount != null ? fmtMoney(j.amount) + ' ج' : '') + (j.collected ? ' ✓' : '')
-            : 'آجل (من غير تحصيل)';
-        return '<div class="ofx-p"><b dir="auto">' + esc(j.seller_name || 'تاجر') + '</b>'
-            + '<span dir="auto">' + esc(j.summary || '') + '</span>'
-            + '<div class="ofx-loc" style="margin:6px 0">' + esc(STAGE_AR[j.stage] || j.stage) + ' • ' + esc(pay) + '</div>'
-            + party('التاجر', j.seller_role, j.seller_name, j.seller_phone, j.seller_address)
-            + (b ? '<div class="s3-req-a">' + b + '</div>' : '') + '</div>';
+            ? ' • تحصيل ' + (j.amount != null ? fmtMoney(j.amount) + ' ج' : 'غير محدد') + (j.collected ? ' ✓' : '')
+            : ' • آجل';
+        return '<label class="ofx-gi">' + (tick ? '<input type="checkbox" data-ji="' + id + '" data-st="' + esc(st) + '" data-cm="' + esc(j.collect_mode || '') + '" data-col="' + (j.collected ? 1 : 0) + '" checked>' : '')
+            + '<span dir="auto"><b>' + esc((j.summary || 'قطعة') + q) + '</b><small style="display:block;font-weight:600;opacity:.75">' + esc(STAGE_AR[st] || st) + esc(pay) + '</small></span></label>';
+    }
+    function repSellerSection(rows) {
+        var f0 = rows[0], hasPick = rows.some(function (j) { return j.stage === 'rep_accepted'; });
+        return '<div class="ofx-rs"><div class="ofx-rsh"><b dir="auto">' + esc(f0.seller_name || 'تاجر') + '</b><span class="s3-count">' + rows.length + ' صنف</span></div>'
+            + '<div class="ofx-gl">' + rows.map(repLineHtml).join('') + '</div>'
+            + party('التاجر', f0.seller_role, f0.seller_name, f0.seller_phone, f0.seller_address)
+            + (hasPick ? '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3OfxRepAct(this,\'pick\')">استلمت من ' + esc(f0.seller_name || 'التاجر') + '</button></div>' : '')
+            + '</div>';
+    }
+    function repTripCard(bid, b) {
+        var all = [];
+        b.so.forEach(function (sid) { all = all.concat(b.sellers[sid]); });
+        var f0 = all[0];
+        var awaiting = all.some(function (j) { return j.stage === 'awaiting_rep'; });
+        var hold = all.some(function (j) { return j.stage === 'picked_up'; });
+        var col = all.some(function (j) { return j.collect_mode === 'rep' && !j.collected && (j.stage === 'picked_up' || j.stage === 'delivered'); });
+        var btns = '';
+        if (awaiting) btns += '<button type="button" class="s3-buy" onclick="s3OfxRepBatch(\'' + esc(bid) + '\',this)">هوصّل التوصيلة كلها</button>';
+        if (hold) btns += '<button type="button" class="s3-buy" onclick="s3OfxRepAct(this,\'deliver\')">تسليم للمشتري</button>';
+        if (col) btns += '<button type="button" class="s3-buy alt" onclick="s3OfxRepAct(this,\'collect\')">تم التحصيل</button>';
+        if (hold) btns += '<button type="button" class="s3-buy no" onclick="s3OfxRepAct(this,\'notdel\')">لم يُسلَّم</button>';
+        return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b dir="auto">توصيلة: ' + esc(f0.buyer_name || 'مشتري') + '</b>'
+            + '<span class="s3-count">' + all.length + ' صنف • ' + b.so.length + ' تجار</span></div>'
+            + (awaiting ? '' : '<div class="ofx-loc">استلم من كل تاجر على حدة، وبعدها سلّم للمشتري مرة واحدة</div>')
+            + b.so.map(function (sid) { return repSellerSection(b.sellers[sid]); }).join('')
+            + party('المشتري', f0.buyer_role, f0.buyer_name, f0.buyer_phone, f0.buyer_address)
+            + (btns ? '<div class="s3-req-a">' + btns + '</div>' : '') + '</div>';
     }
     function repAvailCards(jobs) {
-        var byBuyer = {}, order = [];
+        var out = '', buyers = {}, order = [], other = [];
         jobs.forEach(function (j) {
-            var k = j.buyer_id || ('o' + j.order_id);
-            if (!byBuyer[k]) { byBuyer[k] = []; order.push(k); }
-            byBuyer[k].push(j);
+            if (j.order_type !== 'purchase' || !j.buyer_id || !j.seller_id) { other.push(j); return; }
+            if (!buyers[j.buyer_id]) { buyers[j.buyer_id] = { sellers: {}, so: [] }; order.push(j.buyer_id); }
+            var b = buyers[j.buyer_id];
+            if (!b.sellers[j.seller_id]) { b.sellers[j.seller_id] = []; b.so.push(j.seller_id); }
+            b.sellers[j.seller_id].push(j);
         });
-        return order.map(function (k) {
-            var g = byBuyer[k];
-            if (g.length < 2 || !g[0].buyer_id) return g.map(repCard).join('');
-            var sellers = {}; g.forEach(function (j) { sellers[j.seller_name] = 1; });
-            var ns = Object.keys(sellers).length;
-            var bid = esc(g[0].buyer_id);
-            var nAwait = g.filter(function (j) { return j.stage === 'awaiting_rep'; }).length;
-            var nHold = g.filter(function (j) { return j.stage === 'picked_up'; }).length;
-            var top = '';
-            if (nAwait) top += '<button type="button" class="s3-buy" onclick="s3OfxRepBatch(\'' + bid + '\',this)">هوصّل التوصيلة كلها (' + nAwait + ')</button>';
-            if (nHold > 1) top += '<button type="button" class="s3-buy alt" onclick="s3OfxDelAll(\'' + bid + '\',this)">سلّمت كل اللي معايا (' + nHold + ')</button>';
-            return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b dir="auto">توصيلة: ' + esc(g[0].buyer_name || 'مشتري') + '</b>'
-                + '<span class="s3-count">' + g.length + ' طلبات • ' + ns + ' تجار</span></div>'
-                + g.map(tripLine).join('')
-                + party('المشتري', g[0].buyer_role, g[0].buyer_name, g[0].buyer_phone, g[0].buyer_address)
-                + (top ? '<div class="s3-req-a">' + top + '</div>' : '') + '</div>';
-        }).join('');
+        order.forEach(function (bid) { out += repTripCard(bid, buyers[bid]); });
+        return out + other.map(repCard).join('');
     }
+    window.s3OfxRepAct = function (btn, kind) {
+        // الاستلام على مستوى التاجر، والباقي على مستوى الكرت كله
+        var scope = btn && (kind === 'pick' ? btn.closest('.ofx-rs') : btn.closest('.s3-sec')), ids = [];
+        if (!scope) return;
+        scope.querySelectorAll('input[data-ji]:checked').forEach(function (c) {
+            var st = c.getAttribute('data-st'), cm = c.getAttribute('data-cm'), col = c.getAttribute('data-col') === '1';
+            var ok = kind === 'pick' ? st === 'rep_accepted'
+                : kind === 'deliver' ? st === 'picked_up'
+                : kind === 'notdel' ? (st === 'picked_up' && !col)
+                : (cm === 'rep' && !col && (st === 'picked_up' || st === 'delivered'));
+            if (ok) ids.push(Number(c.getAttribute('data-ji')));
+        });
+        if (!ids.length) { alert('علّم على القطع الأول'); return; }
+        var n = ids.length;
+        var cfg = {
+            pick: ['rep_pickup_items', 'استلمت ' + n + ' قطعة من التاجر؟', 'تم تسجيل الاستلام ✓'],
+            deliver: ['rep_deliver_items', 'سلّمت ' + n + ' قطعة للمشتري؟', 'تم تسجيل التسليم ✓'],
+            collect: ['rep_collect_items', 'حصّلت المبلغ عن ' + n + ' قطعة من المشتري؟', 'تم تسجيل التحصيل ✓'],
+            notdel: ['rep_not_delivered_items', n + ' قطعة هترجع للتاجر ومش هتتسجل على المشتري. متأكد إنك ما سلّمتهاش؟', 'تم تسجيل إنها ما اتسلّمتش']
+        }[kind];
+        if (!confirm(cfg[1])) return;
+        if (btn) btn.disabled = true;
+        act(cfg[0], { p_ids: ids }, cfg[2]);
+    };
     window.s3OfxDelAll = function (buyerId, btn) {
         if (!confirm('سلّمت كل الطلبات اللي معاك لهذا المشتري؟')) return;
         if (btn) btn.disabled = true;
