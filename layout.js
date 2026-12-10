@@ -694,7 +694,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
     };
 
     // تحميل مسبق للموديلات عشان أول بحث يبقى فوري
-    setTimeout(function () { try { loadModels().catch(function () {}); } catch (e) {} }, 3000);
+       document.addEventListener('focusin', function f(e) { if (e.target && e.target.closest && e.target.closest('.app-search-bar')) { document.removeEventListener('focusin', f); try { loadModels().catch(function () {}); } catch (x) {} } }); 
 })();
 // ================= البحث يختصر الرحلة الأصلية (من غير شاشات جديدة) =================
 (function () {
