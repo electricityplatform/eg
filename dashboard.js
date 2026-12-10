@@ -698,9 +698,17 @@ async function renderBuyPartScreen(partName = '') {
     ].join('');
 }
 // ===== صور قطع الغيار في شاشة "اختر قطعة الغيار" =====
+const PART_IMG_KEYS = ['screen', 'battery', 'back_cover', 'charging_flex_cable', 'charging_linking_flex_cable', 'screen_linking_flex_cable', 'power_flex_cable', 'frame', 'middle_frame', 'external_speaker', 'loud_speaker', 'socket'];
+function partImgKey(part) {
+    let k = '';
+    try { k = sdcPartSuffix(part); } catch (e) { k = ''; }
+    return PART_IMG_KEYS.includes(k) ? k : '';
+}
 function partPicHtml(part) {
-    const icon = `<div class="s3-ci">${uiIcon('cog', 'w-6 h-6')}</div>`;
-    let key = '';
-    try { key = sdcPartSuffix(part); } catch (e) { key = ''; }
-       return `<img src="${key}.webp" alt="" loading="lazy" decoding="async" data-fb="${escapeHtmlValue(icon)}" onerror="this.outerHTML=this.dataset.fb" style="width:100%;height:96px;object-fit:contain;border-radius:16px;background:#0B0F0C;position:relative;z-index:1">`; 
+    return partImgKey(part) ? '' : `<div class="s3-ci">${uiIcon('cog', 'w-6 h-6')}</div>`;
+}
+function partTileAttrs(part) {
+    const k = partImgKey(part);
+    if (!k) return ' class="s3-tile"';
+    return ` class="s3-tile has-img" style="--card-img:url('${k}.webp');min-height:170px;justify-content:flex-end"`;
 }
