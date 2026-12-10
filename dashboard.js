@@ -712,3 +712,29 @@ function partTileAttrs(part) {
     if (!k) return ' class="s3-tile"';
     return ` class="s3-tile has-img" style="--card-img:url('${k}.webp');min-height:170px;justify-content:flex-end"`;
 }
+// ===== صور الماركات في شاشة "اختر الماركة" (الكرت بحجم الصورة والاسم فوقها) =====
+const BRAND_IMG_KEYS = ['htc', 'infinix', 'oppo', 'itel', 'apple', 'techno', 'redmi', 'realme', 'samsung', 'vivo', 'nokia', 'huawei', 'honor'];
+function brandImgKey(brand) {
+    let k = '';
+    try { k = sdcBrandSlug(brand); } catch (e) { k = ''; }
+    return BRAND_IMG_KEYS.includes(k) ? k : '';
+}
+function brandTileCss() {
+    if (document.getElementById('brandTileCss')) return;
+    const st = document.createElement('style');
+    st.id = 'brandTileCss';
+    st.textContent = `
+html body #appContainer .s3-tile.brand-tile{aspect-ratio:1/1;min-height:0;padding:0;justify-content:flex-end;align-items:stretch;border:1px solid rgba(255,255,255,.12);color:#fff;background-color:#0b120b !important;background-image:linear-gradient(0deg,rgba(0,0,0,.78) 0%,rgba(0,0,0,0) 42%),var(--card-img) !important;background-size:cover !important;background-position:center !important;background-repeat:no-repeat !important}
+html body #appContainer .s3-tile.brand-tile h3{color:#fff;text-align:center;padding:0 8px 10px;text-shadow:0 2px 8px rgba(0,0,0,.8)}
+html body #appContainer .s3-tile.brand-tile .lbl-en{color:#fff;opacity:.85}`;
+    document.head.appendChild(st);
+}
+function brandTileAttrs(brand) {
+    const k = brandImgKey(brand);
+    if (!k) return ' class="s3-tile"';
+    brandTileCss();
+    return ` class="s3-tile brand-tile" style="--card-img:url('brand-img/${k}.webp')"`;
+}
+function brandPicHtml(brand) {
+    return brandImgKey(brand) ? '' : `<div class="s3-ci">${uiIcon('device', 'w-6 h-6')}</div>`;
+}
