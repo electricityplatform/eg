@@ -250,7 +250,7 @@ async function renderMainDashboard() {
     `;
     document.getElementById('appContainer').innerHTML = html;
     
-    if (typeof phone3dMount === 'function') phone3dMount();
+       if (typeof phone3dMount === 'function') setTimeout(function () { (window.requestIdleCallback || setTimeout)(phone3dMount); }, 1200);
     loadDynamicMenuIntoSidebar();
 
     try {
