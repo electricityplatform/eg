@@ -698,7 +698,7 @@ async function renderBuyPartScreen(partName = '') {
     ].join('');
 }
 // ===== صور قطع الغيار في شاشة "اختر قطعة الغيار" =====
-const PART_IMG_KEYS = ['screen', 'battery', 'back_cover', 'charging_flex_cable', 'charging_linking_flex_cable', 'screen_linking_flex_cable', 'power_flex_cable', 'frame', 'middle_frame', 'external_speaker', 'loud_speaker', 'socket'];
+const PART_IMG_KEYS = ['screen', 'battery', 'back_cover', 'charging_flex_cable', 'charging_linking_flex_cable', 'screen_linking_flex_cable', 'power_flex_cable', 'frame', 'middle_frame', 'external_speaker', 'internal_speaker', 'loud_speaker', 'socket'];
 function partImgKey(part) {
     let k = '';
     try { k = sdcPartSuffix(part); } catch (e) { k = ''; }
