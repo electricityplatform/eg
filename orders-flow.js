@@ -35,6 +35,7 @@
         + '.ofx-box{margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--s3-card);border:1px solid var(--s3-line)}'
         + '.ofx-box label{display:block;font-size:.74rem;font-weight:800;color:var(--s3-sub);margin:6px 0 4px}'
         + '.ofx-loc{margin-top:8px;padding:8px 12px;border-radius:14px;background:var(--s3-soft);color:var(--s3-t);font-weight:800;font-size:.82rem}'
+        + '.ofx-det{margin:8px 0}.ofx-det>summary{cursor:pointer;font-size:.78rem;font-weight:800;color:var(--s3-sub);padding:4px 2px}.ofx-li{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 10px;margin-top:6px;border-radius:12px;background:var(--s3-card);border:1px solid var(--s3-line);font-size:.78rem}.ofx-li.bad{opacity:.6}.ofx-lt{display:flex;flex-direction:column;gap:2px;min-width:0;font-weight:700;color:var(--s3-ink)}.ofx-lt small{font-weight:600;color:var(--s3-sub)}.ofx-ls{text-align:left;font-size:.72rem;font-weight:700;color:var(--s3-sub);flex:none;max-width:48%}.ofx-mini{display:block;margin-top:4px;padding:3px 9px;border-radius:9px;border:1px solid var(--s3-line);background:transparent;color:var(--s3-ink);font:700 .7rem Cairo,sans-serif;cursor:pointer}'
         + '.ofx-gl{margin:8px 0}.ofx-gi{display:flex;align-items:center;gap:10px;padding:9px 12px;margin-bottom:6px;border-radius:14px;background:var(--s3-card);border:1px solid var(--s3-line);font-size:.82rem;font-weight:700;color:var(--s3-ink);cursor:pointer}.ofx-gi input{width:18px;height:18px;flex:none;accent-color:var(--s3-t)}'
         + '.ofx-p{margin-top:8px;padding:9px 12px;border-radius:14px;background:var(--s3-card);border:1px solid var(--s3-line);font-size:.8rem;line-height:1.8;color:var(--s3-ink)}'
         + '.ofx-p b{display:block;color:var(--s3-sub);font-size:.7rem;margin-bottom:2px}'
@@ -216,6 +217,120 @@
             + '<div class="s3-req-m">' + esc(when(r.created_at)) + '</div>' + prefLines(r) + loc + foot + '</div>';
     }
 
+    // ================= طلب مجمّع (كل أصناف نفس الشخص في كارت واحد طول الدورة) =================
+    function itemLine(r, mode, f) {
+        var what = ar(r.part) + ' لموديل ' + (r.model_name || '');
+        var q = r.qty && r.qty > 1 ? ' × ' + r.qty : '';
+        var price = r.price_info ? String(r.price_info).replace(/ • العدد: \d+$/, '') : '';
+        var st = r.status === 'pending' ? 'بانتظار الرد'
+               : r.status === 'rejected' ? 'مرفوض'
+               : r.status === 'cancelled' ? 'ملغي'
+               : (r.held ? 'جاهز — بانتظار باقي التجار' : locationText(r, f));
+        var extra = '';
+        if (f && f.stage !== 'cancelled' && r.status === 'confirmed') {
+            if (f.amount != null) extra += ' • ' + fmtMoney(f.amount) + ' ج';
+            extra += f.collect_mode === 'rep' ? ' • تحصيل على المندوب' + (f.collected ? ' ✓' : '') : (f.ship_mode === 'seller' ? (f.collected ? ' • تم التحصيل ✓' : '') : ' • آجل');
+        }
+        var btn = '';
+        if (mode === 'in' && f && f.collect_mode === 'rep' && !f.collected && f.stage !== 'cancelled' && r.status === 'confirmed') {
+            amtMap[r.id] = f.amount;
+            btn = '<button type="button" class="ofx-mini" onclick="s3OfxSetAmount(' + r.id + ')">تعديل المبلغ</button>';
+        }
+        var bad = r.status === 'rejected' || r.status === 'cancelled';
+        return '<div class="ofx-li' + (bad ? ' bad' : '') + '"><div class="ofx-lt"><b dir="auto">' + esc(what + q) + '</b>'
+            + (price ? '<small dir="auto">' + esc(price) + '</small>' : '') + '</div>'
+            + '<div class="ofx-ls">' + esc(st) + esc(extra) + btn + '</div></div>';
+    }
+    function orderGroupCard(rows, mode, flow) {
+        var f0 = rows[0];
+        rows.forEach(function (r) { prefMap[r.id] = r.ship_pref || null; });
+        var other = mode === 'in' ? (f0.buyer_name || 'مشتري') : (f0.seller_name || 'تاجر');
+        var seen = rows.every(function (r) { return mode === 'in' ? r.seller_seen : r.buyer_seen; });
+        var c = { pending: 0, confirmed: 0, rejected: 0, cancelled: 0 };
+        rows.forEach(function (r) { c[r.status] = (c[r.status] || 0) + 1; });
+        var parts = [];
+        if (c.pending) parts.push('⏳ ' + c.pending + ' معلق');
+        if (c.confirmed) parts.push('✓ ' + c.confirmed + ' مؤكد');
+        if (c.rejected) parts.push('✕ ' + c.rejected + ' مرفوض');
+        if (c.cancelled) parts.push(c.cancelled + ' ملغي');
+        var pendIds = [], recvIds = [], collIds = [], fl = null, conf = null, held = 0;
+        rows.forEach(function (r) {
+            var f = flow[r.id];
+            if (r.status === 'pending') pendIds.push(r.id);
+            if (r.status === 'confirmed') { conf = conf || r; if (r.held) held++; }
+            if (f && f.stage !== 'cancelled') {
+                fl = fl || f;
+                if (mode === 'out' && f.stage === 'shipped_by_seller') recvIds.push(r.id);
+                if (mode === 'in' && f.ship_mode === 'seller' && !f.collected) collIds.push(r.id);
+            }
+        });
+        var what0 = rows.length === 1 ? ar(f0.part) + ' لموديل ' + (f0.model_name || '') : rows.length + ' صنف';
+        var foot = '';
+        if (mode === 'out' && pendIds.length) {
+            foot += '<div class="s3-wait">' + (pendIds.length === rows.length ? 'طلبك معلق في انتظار تأكيد التاجر ⏳' : pendIds.length + ' صنف لسه في انتظار التاجر ⏳') + '</div>'
+                + '<div class="s3-req-a"><button type="button" class="s3-buy no" onclick="s3OfxCancelGroup(\'' + pendIds.join(',') + '\',this)">إلغاء ' + (pendIds.length === rows.length ? 'الطلب' : 'المعلق') + '</button></div>';
+        }
+        if (held) foot += mode === 'in'
+            ? '<div class="s3-wait">أكّدت الطلب ✓ هيتشحن لما باقي التجار يردوا أو العميل يقرر</div>'
+            : '<div class="s3-ok">التاجر جهّز طلبك ✓ — بانتظار باقي التجار أو قرارك</div>';
+        if (fl) foot += repLine(fl);
+        if (recvIds.length) foot += '<div class="s3-wait">التاجر شحن ' + (recvIds.length === rows.length ? 'طلبك' : recvIds.length + ' صنف') + '. أكّد الاستلام لما يوصلك</div>'
+            + '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3OfxReceivedGroup(\'' + recvIds.join(',') + '\',this)">تم الاستلام' + (recvIds.length > 1 ? ' (' + recvIds.length + ')' : '') + '</button></div>';
+        if (collIds.length) foot += '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3OfxCollectGroup(\'' + collIds.join(',') + '\',this)">تم التحصيل' + (collIds.length > 1 ? ' (' + collIds.length + ')' : '') + '</button></div>';
+        if (conf) {
+            var ph = mode === 'in' ? conf.buyer_phone : conf.seller_phone, wa = mode === 'in' ? conf.buyer_whatsapp : conf.seller_whatsapp;
+            foot += '<div class="s3-req-a">' + contactBtns(ph, wa, 'أهلاً، بخصوص طلبك (' + what0 + ')') + '</div>';
+        }
+        return '<div class="s3-sec s3-req' + (!seen ? ' new' : '') + '">'
+            + '<div class="s3-sec-h"><b dir="auto">' + esc(other) + '</b><span class="s3-count">' + rows.length + ' صنف</span></div>'
+            + '<div class="s3-req-t" dir="auto">' + esc(mode === 'in' ? other + ' طلب منك ' + what0 : what0) + '</div>'
+            + '<div class="s3-req-d">' + esc(parts.join(' • ')) + '</div>'
+            + '<div class="s3-req-m">' + esc(when(f0.created_at)) + '</div>' + prefLines(f0)
+            + '<details class="ofx-det"' + (rows.length <= 6 ? ' open' : '') + '><summary>الأصناف (' + rows.length + ')</summary>'
+            + rows.map(function (r) { return itemLine(r, mode, flow[r.id]); }).join('') + '</details>'
+            + foot + '</div>';
+    }
+    // تنفيذ نفس الإجراء على كذا صنف بالترتيب، وإشعار واحد في الآخر
+    async function actMany(fn, ids, extra, okMsg) {
+        var bad = 0, msg = '';
+        for (var i = 0; i < ids.length; i++) {
+            try {
+                var r = await rpc(fn, Object.assign({ p_user_id: uid() }, extra, { p_id: ids[i] }));
+                if (r && r.success === false) { bad++; msg = r.message || msg; }
+            } catch (e) { bad++; msg = e && e.message ? e.message : msg; }
+        }
+        if (bad) alert('تم تنفيذ ' + (ids.length - bad) + ' من ' + ids.length + (msg ? ' — ' + msg : ''));
+        else toast(okMsg);
+        if (typeof cur === 'function') cur();
+        if (typeof window.s3RefreshNotifications === 'function') window.s3RefreshNotifications();
+    }
+    function idList(str) { return String(str).split(',').map(Number).filter(Boolean); }
+    window.s3OfxCancelGroup = function (ids, btn) {
+        if (!confirm('إلغاء الأصناف المعلقة؟')) return;
+        if (btn) btn.disabled = true;
+        actMany('cancel_pending_order', idList(ids), { p_type: 'purchase' }, 'تم الإلغاء');
+    };
+    window.s3OfxReceivedGroup = function (ids, btn) {
+        if (!confirm('تأكيد إنك استلمت الطلب؟')) return;
+        if (btn) btn.disabled = true;
+        actMany('buyer_confirm_received', idList(ids), { p_type: 'purchase' }, 'تم تأكيد الاستلام ✓');
+    };
+    window.s3OfxCollectGroup = function (ids, btn) {
+        if (!confirm('تأكيد إنك حصّلت المبلغ؟')) return;
+        if (btn) btn.disabled = true;
+        actMany('seller_mark_collected', idList(ids), { p_type: 'purchase' }, 'تم تسجيل التحصيل ✓');
+    };
+    // مسح السجل: بيخفي الطلبات المنتهية (مسلّمة / مرفوضة / ملغية) من شاشتك بس. الحسابات مش بتتأثر.
+    window.s3OfxClear = async function () {
+        if (!confirm('مسح الطلبات المنتهية (المسلّمة والمرفوضة والملغية) من الشاشة دي؟\nالطلبات الجارية والحسابات مش هتتأثر.')) return;
+        try {
+            var r = await rpc('clear_order_history', { p_user_id: uid(), p_box: tab });
+            if (r && r.success === false) alert(r.message || 'تعذر المسح');
+            else toast('تم مسح ' + ((r && r.cleared) || 0) + ' صنف من السجل');
+        } catch (e) { alert('حدث خطأ: ' + (e && e.message ? e.message : e)); }
+        renderMine();
+    };
+
     function batchBanner(b) {
         var nm = function (a) { return (a || []).map(esc).join('، '); };
         var rows = '<div class="ofx-p"><b>✅ جاهز عند</b>' + nm(b.ready) + '</div>';
@@ -245,7 +360,7 @@
         var my = ++tok;
         var b = window.__s3Badge || { seller: 0, buyer: 0 };
         document.getElementById('appContainer').innerHTML = shell('الطلبات', 'renderMainDashboard()');
-        setTabs([['out', 'طلباتي', b.buyer], ['in', 'طلبات واردة', b.seller]], tab, 's3OfxTab');
+        setTabs([['out', 'متابعة طلباتي', b.buyer], ['in', 'طلبات واردة', b.seller]], tab, 's3OfxTab');
         var role2 = tab === 'in' ? 'seller' : 'buyer', list = [], flow = {}, err = '';
         try {
             var res = await Promise.all([
@@ -258,16 +373,24 @@
         var box = document.getElementById('ofxBody');
         if (!box || my !== tok) return;
         if (err) { box.innerHTML = '<div class="s3-errt">تعذر تحميل الطلبات: ' + esc(err) + '</div>'; return; }
-        var cards = [], doneG = {};
+        var cards = [], doneG = {}, finished = 0;
         list.forEach(function (r) {
-            if (tab === 'in' && r.status === 'pending' && r.group_id) {
-                if (doneG[r.group_id]) return;
-                doneG[r.group_id] = 1;
-                cards.push(groupCard(list.filter(function (x) { return x.group_id === r.group_id && x.status === 'pending'; })));
-            } else cards.push(mineCard(r, tab, flow[r.id]));
+            var fl = flow[r.id];
+            if (r.status === 'rejected' || r.status === 'cancelled' || (r.status === 'confirmed' && fl && ['delivered', 'received', 'cancelled'].indexOf(fl.stage) >= 0)) finished++;
+            if (!r.group_id) { cards.push(mineCard(r, tab, fl)); return; }
+            if (doneG[r.group_id]) return;
+            doneG[r.group_id] = 1;
+            var rows = list.filter(function (x) { return x.group_id === r.group_id; });
+            var pend = rows.filter(function (x) { return x.status === 'pending'; });
+            var rest = rows.filter(function (x) { return x.status !== 'pending'; });
+            if (tab === 'in' && pend.length) {
+                cards.push(groupCard(pend));
+                if (rest.length) cards.push(orderGroupCard(rest, tab, flow));
+            } else cards.push(orderGroupCard(rows, tab, flow));
         });
-        box.innerHTML = cards.length ? cards.join('')
-            : '<div class="s3-empty">' + (tab === 'in' ? 'لا توجد طلبات واردة حتى الآن' : 'لم تطلب أي قطعة حتى الآن') + '</div>';
+        box.innerHTML = (finished ? '<div class="s3-req-a" style="margin:0 0 10px"><button type="button" class="s3-buy no" onclick="s3OfxClear()">🗑️ مسح ' + (tab === 'in' ? 'سجل الطلبات الواردة' : 'سجل طلباتي') + '</button></div>' : '')
+            + (cards.length ? cards.join('')
+            : '<div class="s3-empty">' + (tab === 'in' ? 'لا توجد طلبات واردة حتى الآن' : 'لم تطلب أي قطعة حتى الآن') + '</div>');
         if (tab === 'out') {
             try {
                 var bt = await rpc('get_my_batches', { p_user_id: uid() });
