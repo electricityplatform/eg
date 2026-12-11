@@ -1038,6 +1038,10 @@ function buildCompatAdmin(box, sw) {
 function buildImportSection(partSel, onDone, show) {
     const ta = cadmEl('textarea', { className: 'cadm-ta', placeholder: 'القطعة\tالمجموعة\tالماركة\tالموديل\nscreen\tA6\toppo\tOPPO A6x\nscreen\tA6\trealme\tRealme C85' });
     const allowBox = cadmEl('input', { type: 'checkbox' });
+    const groupIn = cadmEl('input', { className: 'cadm-in', placeholder: 'اسم المجموعة (لو لاصق قايمة موديلات بينها /)' });
+    const defBrandSel = cadmEl('select', { className: 'cadm-sel' },
+        [cadmEl('option', { value: '', textContent: 'ماركة الموديلات اللي من غير اسم ماركة (اختياري)' })]
+            .concat(cadm.brands.map(b => cadmEl('option', { value: b.slug, textContent: b.name }))));
     const out = cadmEl('div');
     const checkBtn = cadmEl('button', { className: 'cadm-btn', textContent: 'فحص' });
     const importBtn = cadmEl('button', { className: 'cadm-btn pri', textContent: 'استيراد', disabled: true });
@@ -1064,7 +1068,20 @@ function buildImportSection(partSel, onDone, show) {
 
     checkBtn.addEventListener('click', async () => {
         parsed = null; importBtn.disabled = true;
-        const lines = ta.value.split(/\r?\n/).map(l => l.split('\t').map(x => x.trim())).filter(c => c.some(Boolean));
+        let lines;
+        const raw = ta.value.replace(/["“”]/g, '').trim();
+        if (raw && !raw.includes('\t')) {
+            // وضع القايمة: موديلات بينها / أو فاصلة أو سطر جديد، كلها مجموعة واحدة
+            const gname = groupIn.value.trim();
+            if (!gname) return note('اكتب اسم المجموعة في الخانة اللي فوق', true);
+            const items = raw.split(/\s*[\/،,\n]\s*/).map(x => x.trim()).filter(Boolean);
+            lines = items.map(it => {
+                const first = it.split(/\s+/)[0];
+                return [gname, resolveBrand(first) ? first : (defBrandSel.value || first), it];
+            });
+        } else {
+            lines = ta.value.split(/\r?\n/).map(l => l.split('\t').map(x => x.trim())).filter(c => c.some(Boolean));
+        }
         if (!lines.length) return note('الصق الجدول الأول', true);
         const first = (lines[0][0] || '').toLowerCase();
         if (['القطعة', 'part', 'المجموعة', 'group'].includes(first)) lines.shift();
@@ -1132,6 +1149,8 @@ function buildImportSection(partSel, onDone, show) {
     return cadmEl('div', { className: 's3-sec' }, [
         cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'استيراد من جدول (نسخ ولصق)' })]),
         cadmEl('div', { className: 'cadm-hint', textContent: 'جهّز الجدول في Excel أو Google Sheets وانسخه والصقه هنا. الأعمدة: القطعة | المجموعة | الماركة | الموديل. أو 3 أعمدة (المجموعة | الماركة | الموديل) والقطعة تتاخد من القايمة اللي فوق. أسماء الموديلات بتتطابق مع موديلات الموقع تلقائيًا (الحروف والمسافات مش مهمة).' }),
+        cadmEl('div', { className: 'cadm-hint', textContent: 'أو الصق قايمة موديلات بينها / أو فاصلة (زي النص القديم) واكتب اسم المجموعة هنا. الماركة بتتعرف من أول كلمة في اسم الموديل (OPPO أو realme...). اختار القطعة من القايمة اللي فوق الأول.' }),
+        groupIn, defBrandSel,
         ta,
         cadmEl('label', { className: 'cadm-sw' }, [allowBox, 'استورد حتى لو فيه موديلات مش موجودة في قايمة الموقع']),
         cadmEl('div', { className: 'cadm-row' }, [checkBtn, importBtn]),
