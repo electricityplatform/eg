@@ -1088,6 +1088,7 @@ function buildImportSection(partSel, onDone, show) {
 
         const fallbackPart = cadm.parts[partSel.value] ? cadm.parts[partSel.value].key : '';
         const errors = [], warns = [], rows = [], seen = new Set();
+        const missing = [], missSeen = new Set();
         for (let i = 0; i < lines.length; i++) {
             const c = lines[i], n = i + 1;
             // 4 أعمدة: قطعة | مجموعة | ماركة | موديل. أو 3 أعمدة: مجموعة | ماركة | موديل (القطعة من القايمة فوق)
@@ -1104,7 +1105,12 @@ function buildImportSection(partSel, onDone, show) {
             try {
                 const list = await cadmModels(brand);
                 const hit = list.find(x => cadmNorm(x, brand) === cadmNorm(model, brand));
-                if (hit) canon = hit; else warns.push('سطر ' + n + ': "' + model + '" مش موجود في موديلات ' + cadmBrandName(brand));
+                if (hit) canon = hit;
+                else {
+                    warns.push('سطر ' + n + ': "' + model + '" مش موجود في موديلات ' + cadmBrandName(brand));
+                    const mk = brand + '|' + cadmNorm(model, brand);
+                    if (!missSeen.has(mk)) { missSeen.add(mk); missing.push({ brand: cadmBrandName(brand), model, group, part }); }
+                }
             } catch (e) { errors.push('سطر ' + n + ': تعذر فحص موديلات ' + cadmBrandName(brand)); continue; }
             const key = [part, group, brand, cadmNorm(canon, brand)].join('|');
             if (seen.has(key)) continue;
@@ -1126,7 +1132,11 @@ function buildImportSection(partSel, onDone, show) {
         if (errors.length) out.append(cadmEl('div', { className: 'cadm-msg err', textContent: 'أخطاء (لازم تتصلح):\n' + errors.slice(0, 30).join('\n') + (errors.length > 30 ? '\n... و' + (errors.length - 30) + ' كمان' : '') }));
         if (warns.length) out.append(cadmEl('div', { className: 'cadm-msg err', textContent: 'موديلات مش موجودة في قايمة الموقع:\n' + warns.slice(0, 30).join('\n') + (warns.length > 30 ? '\n... و' + (warns.length - 30) + ' كمان' : '') }));
         out.lastChild.style.whiteSpace = 'pre-line';
-        parsed = { rows, errors, warns };
+        parsed = { rows, errors, warns, missing };
+        if (missing.length) {
+            out.append(cadmEl('button', { className: 'cadm-btn', textContent: 'تحميل الموديلات الناقصة (' + missing.length + ') لـ Excel',
+                onclick: () => cadmDownloadMissing(missing) }));
+        }
         refreshBtn();
     });
 
@@ -1156,4 +1166,15 @@ function buildImportSection(partSel, onDone, show) {
         cadmEl('div', { className: 'cadm-row' }, [checkBtn, importBtn]),
         out
     ]);
+}
+
+// ملف بالموديلات اللي مش موجودة في الموقع (يفتح في Excel) عشان تضيفها بعدين
+function cadmDownloadMissing(missing) {
+    const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const csv = '\uFEFF' + ['الماركة', 'الموديل', 'المجموعة', 'القطعة'].map(q).join(',') + '\r\n' +
+        missing.map(m => [m.brand, m.model, m.group, m.part].map(q).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'missing-models.csv' });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
