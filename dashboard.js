@@ -740,31 +740,32 @@ function brandPicHtml(brand) {
     return brandImgKey(brand) ? '' : `<div class="s3-ci">${uiIcon('device', 'w-6 h-6')}</div>`;
 }
 
-// ================= إدارة مجموعات التوافقات (للأدمن فقط) - النسخة 2 =================
+// ================= جداول مجموعات التوافقات (للأدمن فقط) =================
+// المسار: عائلة الماركات ← القطعة ← جدول من عمودين (المجموعة = الموديلات | اسم المجموعة)
 // بيستخدم اللي في dashboard.js: supabaseClient, currentUserId, showSystemAlert, escapeHtmlValue,
 // getHeaderTemplate, s3BarHtml, s3InjectStyles, loadDynamicMenuIntoSidebar, sdcBrandSlug, sdcPartSuffix, uiIcon.
 
 const CADM_CSS = `
 .cadm-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.cadm-row>*{flex:1;min-width:120px}
+.cadm-row>*{flex:1;min-width:110px}
 .cadm-in,.cadm-sel,.cadm-ta{width:100%;padding:10px 12px;border-radius:14px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);font:inherit;font-size:.85rem}
-.cadm-ta{min-height:130px;direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:.75rem;white-space:pre}
+.cadm-ta{min-height:110px;line-height:1.7}
+.cadm-ta.mono{direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:.75rem;white-space:pre;min-height:130px}
 .cadm-btn{padding:10px 16px;border-radius:14px;border:1px solid var(--s3-line);background:var(--s3-soft);color:var(--s3-ink);font:inherit;font-weight:800;font-size:.82rem;cursor:pointer}
 .cadm-btn.pri{background:var(--s3-g);color:#0E1317;border-color:transparent}
 .cadm-btn.del{background:var(--s3-redbg);color:var(--s3-red);border-color:transparent}
 .cadm-btn:disabled{opacity:.5}
 .cadm-sw{display:flex;align-items:center;gap:8px;font-size:.84rem;padding:6px 0;color:var(--s3-ink)}
-.cadm-grp{padding:10px 0;border-bottom:1px solid var(--s3-line)}
-.cadm-grp:last-child{border-bottom:0}
-.cadm-grp-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
-.cadm-list{max-height:300px;overflow:auto;border:1px solid var(--s3-line);border-radius:14px;padding:6px 10px;background:var(--s3-card)}
-.cadm-m{display:flex;align-items:center;gap:8px;padding:7px 0;font-size:.84rem;border-bottom:1px solid var(--s3-line)}
-.cadm-m:last-child{border-bottom:0}
-.cadm-m.off{opacity:.5}
-.cadm-m small{color:var(--s3-sub);font-size:.7rem}
-.cadm-msg{font-size:.8rem;padding:8px 12px;border-radius:14px;background:var(--s3-soft);color:var(--s3-ink);line-height:1.7}
+.cadm-tbl{border:1px solid var(--s3-line);border-radius:18px;overflow:hidden;background:var(--s3-card)}
+.cadm-tr{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;padding:10px 12px;border-bottom:1px solid var(--s3-line);align-items:start}
+.cadm-tr:last-child{border-bottom:0}
+.cadm-tr.hd{background:var(--s3-soft);font-weight:800;font-size:.8rem;color:var(--s3-sub)}
+.cadm-tr .acts{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end}
+.cadm-tr .acts .cadm-btn{padding:6px 14px;font-size:.76rem}
+.cadm-models{font-size:.84rem;line-height:1.8;word-break:break-word}
+.cadm-name{font-weight:800;font-size:.86rem;word-break:break-word}
+.cadm-msg{font-size:.8rem;padding:8px 12px;border-radius:14px;background:var(--s3-soft);color:var(--s3-ink);line-height:1.7;white-space:pre-line}
 .cadm-msg.err{background:var(--s3-redbg);color:var(--s3-red)}
-.cadm-x{cursor:pointer;margin-inline-start:6px;font-weight:800}
 .cadm-hint{font-size:.74rem;color:var(--s3-sub);line-height:1.7}
 `;
 function cadmInjectStyles() {
@@ -781,13 +782,11 @@ function cadmNorm(name, slug) {
         .replace(new RegExp('^\\s*' + slug + '\\s*'), '')
         .replace(/[\s\-_]+/g, '');
 }
-
 function cadmEl(tag, props, kids) {
     const e = Object.assign(document.createElement(tag), props || {});
     (kids || []).forEach(k => e.append(k));
     return e;
 }
-
 async function cadmRpc(fn, args, where) {
     const { data, error } = await supabaseClient.rpc(fn, Object.assign({ p_user_id: currentUserId }, args || {}));
     if (error) {
@@ -798,9 +797,8 @@ async function cadmRpc(fn, args, where) {
     return data;
 }
 
-const cadm = { brands: [], parts: [], modelsCache: {}, groups: [], part: '', partKey: '' };
+const cadm = { brands: [], parts: [], fams: [], modelsCache: {}, fam: null, partObj: null, groupsAll: [] };
 
-// موديلات ماركة (من get_models زي باقي الموقع) مع كاش
 async function cadmModels(slug) {
     if (cadm.modelsCache[slug]) return cadm.modelsCache[slug];
     const { data, error } = await supabaseClient.rpc('get_models', { p_brand: slug });
@@ -812,237 +810,23 @@ async function cadmModels(slug) {
 }
 const cadmBrandName = slug => (cadm.brands.find(b => b.slug === slug) || { name: slug }).name;
 
-// ---------- زرار الدخول: بيظهر للأدمن بس في الشاشة الرئيسية ----------
-async function compatAdminMountEntry() {
-    try {
-        if (!currentUserId) return;
-        const { data, error } = await supabaseClient.rpc('compat_is_admin', { p_user_id: currentUserId });
-        if (error || data !== true) return;
-        const host = document.getElementById('partitionsContainer');
-        if (!host || document.getElementById('cadmEntry')) return;
-        s3InjectStyles();
-        const row = cadmEl('div', { id: 'cadmEntry', className: 's3-row', role: 'button', tabIndex: 0 });
-        row.style.marginTop = '10px';
-        row.innerHTML = `
-            <div class="s3-ri">${uiIcon('link', 'w-5 h-5')}</div>
-            <div class="s3-rt"><b>إدارة مجموعات التوافقات</b><small>تجربة نظام المجموعات (للأدمن)</small></div>
-            ${S3_CHEV_SVG}`;
-        row.addEventListener('click', renderCompatAdminScreen);
-        host.after(row);
-    } catch (e) { console.error('compatAdminMountEntry', e); }
+// عائلات الماركات المشتركة. أي ماركة برّه العائلات بتظهر لوحدها
+const CADM_FAMILIES = [['oppo', 'realme'], ['xiaomi', 'redmi'], ['huawei', 'honor'], ['infinix', 'techno', 'tecno', 'itel']];
+function cadmBuildFamilies() {
+    const used = new Set(), out = [];
+    CADM_FAMILIES.forEach(f => {
+        const bs = cadm.brands.filter(b => f.includes(b.slug));
+        if (bs.length) { bs.forEach(b => used.add(b.slug)); out.push(bs); }
+    });
+    cadm.brands.forEach(b => { if (!used.has(b.slug)) out.push([b]); });
+    cadm.fams = out.map(bs => ({ brands: bs, slugs: bs.map(b => b.slug), name: bs.map(b => b.name).join(' + ') }));
 }
 
-// ---------- الشاشة ----------
-async function renderCompatAdminScreen() {
-    s3InjectStyles();
-    cadmInjectStyles();
-    document.getElementById('appContainer').innerHTML = `
-        ${getHeaderTemplate(true)}
-        ${s3BarHtml('renderMainDashboard()', 'إدارة مجموعات التوافقات')}
-        <div id="cadmBox" class="s3-scroll s3-box"><div class="s3-empty">جاري التحميل...</div></div>`;
-    loadDynamicMenuIntoSidebar();
-    const box = document.getElementById('cadmBox');
-
-    try {
-        const [sw, brands, parts] = await Promise.all([
-            cadmRpc('compat_admin_get_switch', {}, 'جلب المفاتيح'),
-            supabaseClient.rpc('get_brands').then(r => { if (r.error) throw r.error; return r.data || []; }),
-            supabaseClient.rpc('get_spare_parts').then(r => { if (r.error) throw r.error; return r.data || []; })
-        ]);
-        cadm.brands = brands.map(n => ({ name: n, slug: sdcBrandSlug(n) })).filter(b => b.slug);
-        cadm.parts = parts.map(n => ({ name: n, key: sdcPartSuffix(n) })).filter(p => p.key);
-        buildCompatAdmin(box, sw || {});
-    } catch (err) {
-        box.innerHTML = `<div class="s3-sec"><div class="s3-errt" dir="auto">${escapeHtmlValue(err.message || 'حدث خطأ')}</div></div>`;
-    }
-}
-
-function buildCompatAdmin(box, sw) {
-    box.innerHTML = '';
-
-    // --- المفاتيح ---
-    const useBox = cadmEl('input', { type: 'checkbox', checked: !!sw.use_groups });
-    const strictBox = cadmEl('input', { type: 'checkbox', checked: !!sw.strict });
-    const swMsg = cadmEl('div');
-    const saveSwitch = async (key, el) => {
-        try { await cadmRpc('compat_admin_set_switch', { p_key: key, p_value: el.checked }, 'تغيير المفتاح'); swMsg.textContent = 'تم حفظ المفتاح'; swMsg.className = 'cadm-msg'; }
-        catch (e) { el.checked = !el.checked; }
-    };
-    useBox.addEventListener('change', () => saveSwitch('use_groups', useBox));
-    strictBox.addEventListener('change', () => saveSwitch('strict', strictBox));
-
-    const secSwitch = cadmEl('div', { className: 's3-sec' }, [
-        cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'التشغيل' })]),
-        cadmEl('label', { className: 'cadm-sw' }, [useBox, 'تشغيل نظام المجموعات (لو مقفول الموقع يرجع للنص القديم فورًا)']),
-        cadmEl('label', { className: 'cadm-sw' }, [strictBox, 'إخفاء النص القديم للماركات المعتمدة على المجموعات في القطعة']),
-        swMsg
-    ]);
-
-    // --- اختيار القطعة ---
-    const partSel = cadmEl('select', { className: 'cadm-sel' },
-        cadm.parts.map((p, i) => cadmEl('option', { value: i, textContent: p.name })));
-    const listBox = cadmEl('div');
-    const editBox = cadmEl('div');
-    const msg = cadmEl('div');
-    const show = (text, isErr) => { msg.textContent = text; msg.className = 'cadm-msg' + (isErr ? ' err' : ''); msg.style.display = text ? '' : 'none'; };
-    show('');
-
-    const secPick = cadmEl('div', { className: 's3-sec' }, [
-        cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'القطعة' })]),
-        cadmEl('div', { className: 'cadm-row' }, [partSel,
-            cadmEl('button', { className: 'cadm-btn pri', textContent: 'عرض المجموعات', onclick: load })]),
-        cadmEl('div', { className: 'cadm-hint', textContent: 'المجموعة الواحدة ممكن تجمع موديلات من ماركات مختلفة (مثلاً أوبو وريلمي).' })
-    ]);
-    const secGroups = cadmEl('div', { className: 's3-sec' }, [listBox]);
-    secGroups.style.display = 'none';
-
-    // --- الاستيراد من جدول ---
-    const secMissing = buildMissingSection();
-    const secImport = buildImportSection(partSel, () => { if (cadm.partKey) load(); else secMissing.reload(); }, show);
-
-    box.append(secSwitch, secPick, msg, secGroups, editBox, secImport, secMissing);
-    secMissing.reload();
-
-    async function load() {
-        const p = cadm.parts[partSel.value];
-        if (!p) return;
-        cadm.part = p.name; cadm.partKey = p.key;
-        editBox.innerHTML = ''; show('');
-        try {
-            cadm.groups = (await cadmRpc('compat_admin_list', { p_part: p.key }, 'جلب المجموعات')) || [];
-            drawGroups();
-            secMissing.reload();
-        } catch (err) { show(err.message || 'حدث خطأ', true); }
-    }
-
-    function drawGroups() {
-        secGroups.style.display = '';
-        listBox.innerHTML = '';
-        listBox.append(cadmEl('div', { className: 's3-sec-h' }, [
-            cadmEl('b', { textContent: 'مجموعات: ' + cadm.part }),
-            cadmEl('span', { className: 's3-count', textContent: String(cadm.groups.length) })
-        ]));
-        listBox.append(cadmEl('button', { className: 'cadm-btn pri', textContent: '+ مجموعة جديدة', onclick: () => edit(null) }));
-        if (!cadm.groups.length) listBox.append(cadmEl('div', { className: 's3-note', textContent: 'مفيش مجموعات للقطعة دي لسه' }));
-        cadm.groups.forEach(g => {
-            const del = cadmEl('button', { className: 'cadm-btn del', textContent: 'مسح' });
-            del.addEventListener('click', async () => {
-                if (!confirm('مسح مجموعة "' + g.group + '"؟')) return;
-                try {
-                    await cadmRpc('compat_admin_delete_group', { p_part: cadm.partKey, p_group: g.group }, 'مسح المجموعة');
-                    show('تم مسح: ' + g.group);
-                    load();
-                } catch (e) { /* اتعرض في showSystemAlert */ }
-            });
-            const chips = cadmEl('div', { className: 's3-chips' }, g.members.map(m =>
-                cadmEl('span', { className: 's3-chip', textContent: m.model + ' · ' + cadmBrandName(m.brand) })));
-            listBox.append(cadmEl('div', { className: 'cadm-grp' }, [
-                cadmEl('div', { className: 'cadm-grp-h' }, [
-                    cadmEl('b', { textContent: g.group + ' (' + g.members.length + ')' }),
-                    cadmEl('div', { className: 'cadm-row' }, [
-                        cadmEl('button', { className: 'cadm-btn', textContent: 'تعديل', onclick: () => edit(g) }), del])
-                ]),
-                chips
-            ]));
-        });
-    }
-
-    function edit(g) {
-        // الموديلات اللي في مجموعات تانية (من أي ماركة) بتتعطّل. القاعدة في قاعدة البيانات هتمنعها برضه
-        const taken = {};
-        cadm.groups.forEach(x => {
-            if (g && x.group === g.group) return;
-            x.members.forEach(m => { taken[m.brand + '|' + cadmNorm(m.model, m.brand)] = x.group; });
-        });
-        const chosen = new Map();   // مفتاح: brand|norm
-        (g ? g.members : []).forEach(m => chosen.set(m.brand + '|' + cadmNorm(m.model, m.brand), { brand: m.brand, model: m.model }));
-
-        const nameIn = cadmEl('input', { className: 'cadm-in', value: g ? g.group : '', placeholder: 'اسم المجموعة' });
-        const brandSel = cadmEl('select', { className: 'cadm-sel' },
-            cadm.brands.map(b => cadmEl('option', { value: b.slug, textContent: b.name })));
-        const search = cadmEl('input', { className: 'cadm-in', placeholder: 'بحث في موديلات الماركة' });
-        const counter = cadmEl('span', { className: 's3-count' });
-        const chipsBox = cadmEl('div', { className: 's3-chips' });
-        const list = cadmEl('div', { className: 'cadm-list' });
-        let models = [];
-
-        function drawChips() {
-            chipsBox.innerHTML = '';
-            chosen.forEach((v, k) => {
-                const x = cadmEl('span', { className: 'cadm-x', textContent: '×' });
-                x.addEventListener('click', () => { chosen.delete(k); drawChips(); draw(); });
-                chipsBox.append(cadmEl('span', { className: 's3-chip' }, [v.model + ' · ' + cadmBrandName(v.brand), x]));
-            });
-            counter.textContent = chosen.size;
-        }
-
-        function draw() {
-            list.innerHTML = '';
-            const slug = brandSel.value;
-            const q = search.value.trim().toLowerCase();
-            models.filter(m => !q || m.toLowerCase().includes(q)).forEach(m => {
-                const key = slug + '|' + cadmNorm(m, slug);
-                const other = taken[key];
-                const cb = cadmEl('input', { type: 'checkbox', checked: chosen.has(key), disabled: !!other });
-                cb.addEventListener('change', () => {
-                    if (cb.checked) chosen.set(key, { brand: slug, model: m }); else chosen.delete(key);
-                    drawChips();
-                });
-                const label = cadmEl('label', { className: 'cadm-m' + (other ? ' off' : '') }, [cb, cadmEl('span', { textContent: m })]);
-                if (other) label.append(cadmEl('small', { textContent: '(في مجموعة: ' + other + ')' }));
-                list.append(label);
-            });
-            if (!list.childNodes.length) list.append(cadmEl('div', { className: 's3-note', textContent: 'مفيش موديلات' }));
-        }
-
-        async function loadBrand() {
-            list.innerHTML = '';
-            list.append(cadmEl('div', { className: 's3-note', textContent: 'جاري التحميل...' }));
-            try { models = await cadmModels(brandSel.value); } catch (e) { models = []; show(e.message || 'تعذر جلب الموديلات', true); }
-            draw();
-        }
-        brandSel.addEventListener('change', loadBrand);
-        search.addEventListener('input', draw);
-
-        const saveBtn = cadmEl('button', { className: 'cadm-btn pri', textContent: 'حفظ' });
-        saveBtn.addEventListener('click', async () => {
-            if (!nameIn.value.trim()) return show('اكتب اسم المجموعة', true);
-            if (chosen.size < 1) return show('اختار موديل واحد على الأقل', true);
-            saveBtn.disabled = true;
-            try {
-                const res = await cadmRpc('compat_admin_save_group', {
-                    p_part: cadm.partKey, p_group: nameIn.value.trim(),
-                    p_members: [...chosen.values()], p_old_group: g ? g.group : null
-                }, 'حفظ المجموعة');
-                editBox.innerHTML = '';
-                show(res || 'تم الحفظ');
-                load();
-            } catch (e) { saveBtn.disabled = false; }
-        });
-        const cancelBtn = cadmEl('button', { className: 'cadm-btn', textContent: 'إلغاء', onclick: () => { editBox.innerHTML = ''; } });
-
-        editBox.innerHTML = '';
-        editBox.append(cadmEl('div', { className: 's3-sec' }, [
-            cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: g ? 'تعديل: ' + g.group : 'مجموعة جديدة' }), counter]),
-            nameIn,
-            cadmEl('div', { className: 'cadm-hint', textContent: 'الأعضاء المختارين (من كل الماركات). اضغط × للشيل:' }),
-            chipsBox,
-            cadmEl('div', { className: 'cadm-hint', textContent: 'اختار ماركة وعلّم الموديلات اللي تضيفها:' }),
-            brandSel, search, list,
-            cadmEl('div', { className: 'cadm-row' }, [saveBtn, cancelBtn])
-        ]));
-        drawChips();
-        loadBrand();
-        editBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-}
-
-// ---------- أدوات الاستيراد ----------
-// فواصل الموديلات: أي علامة ما عدا المسافة و + (لأنهم جزء من الاسم زي "A57 4G" و"Note 10+")
+// ---------- فواصل الموديلات: أي علامة ما عدا المسافة و + ----------
 const CADM_SEP = /[\/\\,،;؛|\-–—\.\r\n]+/;
 const cadmSplit = cell => String(cell || '').replace(/["“”]/g, '').split(CADM_SEP).map(x => x.trim()).filter(Boolean);
 
-// قراءة جدول منسوخ من Excel/Sheets (أعمدة بـ Tab). بيدعم الخلية اللي فيها سطر جديد (بتتحط بين علامات تنصيص)
+// قراءة جدول منسوخ من Excel/Sheets (أعمدة بـ Tab) وبيدعم الخلية اللي فيها سطر جديد
 function cadmParseTSV(text) {
     const rows = []; let row = [], cell = '', q = false;
     for (let i = 0; i < text.length; i++) {
@@ -1059,6 +843,56 @@ function cadmParseTSV(text) {
     return rows.map(r => r.map(c => c.trim())).filter(r => r.some(Boolean));
 }
 
+// مطابقة الموديلات مع موديلات الموقع (لماركات العائلة بس)
+async function cadmFamIdx(brands) {
+    const idx = {};
+    await Promise.all(brands.map(async b => {
+        const m = new Map();
+        try { (await cadmModels(b.slug)).forEach(n => m.set(cadmNorm(n, b.slug), n)); } catch (e) {}
+        idx[b.slug] = m;
+    }));
+    return idx;
+}
+function cadmBrandOfWord(word, brands) {
+    const l = String(word).toLowerCase(); let k = '';
+    try { k = sdcBrandSlug(word); } catch (e) {}
+    return brands.find(b => b.slug === l || b.slug === k || b.name.toLowerCase() === l) || null;
+}
+function cadmResolveItem(item, brands, idx) {
+    const first = item.split(/\s+/)[0];
+    const pb = cadmBrandOfWord(first, brands);
+    if (pb) {
+        const hit = idx[pb.slug].get(cadmNorm(item, pb.slug));
+        return { brand: pb.slug, model: hit || item, found: !!hit };
+    }
+    const other = cadmBrandOfWord(first, cadm.brands);
+    if (other) return { error: 'الماركة ' + other.name + ' مش من العائلة دي' };
+    const matches = brands.filter(b => idx[b.slug].has(cadmNorm(item, b.slug)));
+    if (matches.length === 1) return { brand: matches[0].slug, model: idx[matches[0].slug].get(cadmNorm(item, matches[0].slug)), found: true };
+    if (matches.length > 1) return { error: 'الاسم موجود في أكتر من ماركة (' + matches.map(b => b.name).join(' و ') + ')، اكتب اسم الماركة قبله' };
+    if (brands.length === 1) return { brand: brands[0].slug, model: item, found: false };
+    return { error: 'ماركة غير معروفة، اكتب اسم الماركة قبل الموديل' };
+}
+function cadmResolveModels(text, brands, idx) {
+    const members = [], missing = [], errors = [], seen = new Set();
+    cadmSplit(text).forEach(it => {
+        const r = cadmResolveItem(it, brands, idx);
+        if (r.error) return errors.push('"' + it + '": ' + r.error);
+        const k = r.brand + '|' + cadmNorm(r.model, r.brand);
+        if (seen.has(k)) return;
+        seen.add(k);
+        members.push({ brand: r.brand, model: r.model });
+        if (!r.found) missing.push({ brand: r.brand, model: r.model });
+    });
+    return { members, missing, errors };
+}
+// اسم تلقائي للمجموعة لو مكتوبش
+function cadmAutoName(members, taken) {
+    let base = members[0].model + (members.length > 1 ? ' +' + (members.length - 1) : ''), name = base, i = 2;
+    while (taken.has(name)) name = base + ' #' + (i++);
+    return name;
+}
+
 // ملف يفتح في Excel: الماركة | اسم الجهاز | كود البطارية
 function cadmDownloadMissing(rows) {
     const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
@@ -1070,167 +904,241 @@ function cadmDownloadMissing(rows) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// ---------- قايمة: موديلات في التوافقات وليست في الموقع (بتتحدّث لوحدها) ----------
-function buildMissingSection() {
-    const count = cadmEl('span', { className: 's3-count', textContent: '0' });
-    const chips = cadmEl('div', { className: 's3-chips' });
-    const dl = cadmEl('button', { className: 'cadm-btn pri', textContent: 'تحميل Excel (الماركة | اسم الجهاز | كود البطارية)' });
-    const refresh = cadmEl('button', { className: 'cadm-btn', textContent: 'تحديث' });
-    const note = cadmEl('div', { className: 'cadm-hint', textContent: 'أي موديل يتسجل في مجموعة ومش موجود في موديلات الموقع بيظهر هنا، وبيختفي لوحده أول ما تضيفه للموقع. كود البطارية = اسم مجموعة البطارية اللي الموديل فيها.' });
-    let rows = [];
+// ---------- زرار الدخول للأدمن بس ----------
+async function compatAdminMountEntry() {
+    try {
+        if (!currentUserId) return;
+        const { data, error } = await supabaseClient.rpc('compat_is_admin', { p_user_id: currentUserId });
+        if (error || data !== true) return;
+        const host = document.getElementById('partitionsContainer');
+        if (!host || document.getElementById('cadmEntry')) return;
+        s3InjectStyles();
+        const row = cadmEl('div', { id: 'cadmEntry', className: 's3-row', role: 'button', tabIndex: 0 });
+        row.style.marginTop = '10px';
+        row.innerHTML = `
+            <div class="s3-ri">${uiIcon('link', 'w-5 h-5')}</div>
+            <div class="s3-rt"><b>جداول مجموعات التوافقات</b><small>للأدمن</small></div>
+            ${S3_CHEV_SVG}`;
+        row.addEventListener('click', renderCompatAdminScreen);
+        host.after(row);
+    } catch (e) { console.error('compatAdminMountEntry', e); }
+}
+
+function cadmShell(backJs, title) {
+    s3InjectStyles(); cadmInjectStyles();
+    document.getElementById('appContainer').innerHTML = `
+        ${getHeaderTemplate(true)}
+        ${s3BarHtml(backJs, title)}
+        <div id="cadmBox" class="s3-scroll s3-box"><div class="s3-empty">جاري التحميل...</div></div>`;
+    loadDynamicMenuIntoSidebar();
+    return document.getElementById('cadmBox');
+}
+
+// ---------- 1) عائلات الماركات ----------
+async function renderCompatAdminScreen() {
+    const box = cadmShell('renderMainDashboard()', 'جداول مجموعات التوافقات');
+    try {
+        const [sw, brands, parts] = await Promise.all([
+            cadmRpc('compat_admin_get_switch', {}, 'جلب المفاتيح'),
+            supabaseClient.rpc('get_brands').then(r => { if (r.error) throw r.error; return r.data || []; }),
+            supabaseClient.rpc('get_spare_parts').then(r => { if (r.error) throw r.error; return r.data || []; })
+        ]);
+        cadm.brands = brands.map(n => ({ name: n, slug: sdcBrandSlug(n) })).filter(b => b.slug);
+        cadm.parts = parts.map(n => ({ name: n, key: sdcPartSuffix(n) })).filter(p => p.key);
+        cadmBuildFamilies();
+
+        box.innerHTML = '<div class="s3-hd" style="margin-top:0"><h3>اختر نوع الماركة</h3></div><div class="s3-grid" id="cadmFams"></div><div id="cadmExtra"></div>';
+        document.getElementById('cadmFams').innerHTML = cadm.fams.map((f, i) =>
+            `<button type="button" class="s3-tile" onclick="cadmOpenFamily(${i})"><div class="s3-ci">${uiIcon('device', 'w-6 h-6')}</div><h3 dir="auto">${escapeHtmlValue(f.name)}</h3></button>`).join('');
+
+        const extra = document.getElementById('cadmExtra');
+        const missRow = cadmEl('div', { className: 's3-row', role: 'button', tabIndex: 0 });
+        missRow.style.marginTop = '12px';
+        missRow.innerHTML = `<div class="s3-ri">${uiIcon('cog', 'w-5 h-5')}</div><div class="s3-rt"><b>موديلات في التوافقات وليست في الموقع</b><small>قايمة بتتحدّث لوحدها + ملف Excel</small></div>${S3_CHEV_SVG}`;
+        missRow.addEventListener('click', cadmMissingScreen);
+        extra.append(missRow);
+
+        const useBox = cadmEl('input', { type: 'checkbox', checked: !!(sw && sw.use_groups) });
+        const strictBox = cadmEl('input', { type: 'checkbox', checked: !!(sw && sw.strict) });
+        const swMsg = cadmEl('div', { className: 'cadm-hint' });
+        const saveSwitch = async (key, el) => {
+            try { await cadmRpc('compat_admin_set_switch', { p_key: key, p_value: el.checked }, 'تغيير المفتاح'); swMsg.textContent = 'تم حفظ المفتاح'; }
+            catch (e) { el.checked = !el.checked; }
+        };
+        useBox.addEventListener('change', () => saveSwitch('use_groups', useBox));
+        strictBox.addEventListener('change', () => saveSwitch('strict', strictBox));
+        const sec = cadmEl('div', { className: 's3-sec' }, [
+            cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'التشغيل' })]),
+            cadmEl('label', { className: 'cadm-sw' }, [useBox, 'تشغيل نظام المجموعات (لو مقفول الموقع يرجع للنص القديم فورًا)']),
+            cadmEl('label', { className: 'cadm-sw' }, [strictBox, 'إخفاء النص القديم للماركات اللي ليها مجموعات في القطعة']),
+            swMsg
+        ]);
+        sec.style.marginTop = '12px';
+        extra.append(sec);
+    } catch (err) {
+        box.innerHTML = `<div class="s3-sec"><div class="s3-errt" dir="auto">${escapeHtmlValue(err.message || 'حدث خطأ')}</div></div>`;
+    }
+}
+
+// ---------- 2) القطع ----------
+function cadmOpenFamily(i) {
+    cadm.fam = cadm.fams[i];
+    cadmPartsScreen();
+}
+function cadmPartsScreen() {
+    const box = cadmShell('renderCompatAdminScreen()', `اختر قطعة الغيار <span style="color:var(--s3-t)">(${escapeHtmlValue(cadm.fam.name)})</span>`);
+    box.innerHTML = '<div class="s3-grid">' + cadm.parts.map((p, j) =>
+        `<button type="button" class="s3-tile" onclick="cadmOpenPart(${j})"><div class="s3-ci">${uiIcon('cog', 'w-6 h-6')}</div><h3>${bilingualLabelHtml(p.name)}</h3></button>`).join('') + '</div>';
+}
+function cadmOpenPart(j) {
+    cadm.partObj = cadm.parts[j];
+    cadmTableScreen();
+}
+
+// ---------- 3) الجدول: المجموعة (الموديلات) | اسم المجموعة ----------
+async function cadmTableScreen() {
+    const fam = cadm.fam, part = cadm.partObj;
+    const box = cadmShell('cadmPartsScreen()', `${escapeHtmlValue(fam.name)} <span style="color:var(--s3-t)">(${escapeHtmlValue(part.name)})</span>`);
+    const isBattery = part.key === 'battery';
+
+    const msg = cadmEl('div'); msg.style.display = 'none';
+    const show = (t, err) => { msg.textContent = t; msg.className = 'cadm-msg' + (err ? ' err' : ''); msg.style.display = t ? '' : 'none'; };
+    const tbl = cadmEl('div', { className: 'cadm-tbl' });
+    const pasteBox = cadmEl('div');
+    let idx = {}, famGroups = [], editing = null, adding = false;
 
     async function reload() {
         try {
-            rows = (await cadmRpc('compat_admin_missing', {}, 'جلب الموديلات الناقصة')) || [];
-        } catch (e) { return; }
-        count.textContent = rows.length;
-        chips.innerHTML = '';
-        rows.slice(0, 80).forEach(r => chips.append(cadmEl('span', { className: 's3-chip',
-            textContent: cadmBrandName(r.brand) + ' · ' + r.model + (r.battery_code ? ' · ' + r.battery_code : '') })));
-        if (rows.length > 80) chips.append(cadmEl('span', { className: 'cadm-hint', textContent: '... و' + (rows.length - 80) + ' كمان (في ملف Excel)' }));
-        if (!rows.length) chips.append(cadmEl('div', { className: 's3-note', textContent: 'مفيش موديلات ناقصة' }));
-        dl.style.display = rows.length ? '' : 'none';
+            cadm.groupsAll = (await cadmRpc('compat_admin_list', { p_part: part.key }, 'جلب المجموعات')) || [];
+            idx = await cadmFamIdx(fam.brands);
+        } catch (e) { return show(e.message || 'حدث خطأ', true); }
+        famGroups = cadm.groupsAll.filter(g => g.members.some(m => fam.slugs.includes(m.brand)));
+        editing = null; adding = false;
+        drawTable();
     }
-    dl.addEventListener('click', () => cadmDownloadMissing(rows));
-    refresh.addEventListener('click', reload);
+    const takenMap = exceptGroup => {
+        const t = {};
+        cadm.groupsAll.forEach(g => { if (g.group !== exceptGroup) g.members.forEach(m => { t[m.brand + '|' + cadmNorm(m.model, m.brand)] = g.group; }); });
+        return t;
+    };
 
-    const el = cadmEl('div', { className: 's3-sec' }, [
-        cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'موديلات في التوافقات وليست في الموقع' }), count]),
-        note, chips, cadmEl('div', { className: 'cadm-row' }, [dl, refresh])
-    ]);
-    el.reload = reload;
-    return el;
+    function drawTable() {
+        tbl.innerHTML = '';
+        tbl.append(cadmEl('div', { className: 'cadm-tr hd' }, [cadmEl('div', { textContent: 'المجموعة' }), cadmEl('div', { textContent: isBattery ? 'اسم المجموعة (كود البطارية)' : 'اسم المجموعة' })]));
+        if (adding) tbl.append(editRow(null));
+        famGroups.forEach(g => tbl.append(editing === g.group ? editRow(g) : viewRow(g)));
+        if (!famGroups.length && !adding) tbl.append(cadmEl('div', { className: 's3-note', textContent: 'مفيش مجموعات للقطعة دي لسه. اضغط "+ مجموعة جديدة" أو الصق جدول من Excel.' }));
+    }
+
+    function viewRow(g) {
+        const del = cadmEl('button', { className: 'cadm-btn del', textContent: 'مسح' });
+        del.addEventListener('click', async () => {
+            if (!confirm('مسح مجموعة "' + g.group + '"؟')) return;
+            try { await cadmRpc('compat_admin_delete_group', { p_part: part.key, p_group: g.group }, 'مسح المجموعة'); show('تم مسح: ' + g.group); reload(); } catch (e) {}
+        });
+        return cadmEl('div', { className: 'cadm-tr' }, [
+            cadmEl('div', { className: 'cadm-models', textContent: g.members.map(m => m.model).join(' / ') }),
+            cadmEl('div', { className: 'cadm-name', textContent: g.group }),
+            cadmEl('div', { className: 'acts' }, [cadmEl('button', { className: 'cadm-btn', textContent: 'تعديل', onclick: () => { editing = g.group; adding = false; drawTable(); } }), del])
+        ]);
+    }
+
+    function editRow(g) {
+        const ta = cadmEl('textarea', { className: 'cadm-ta', value: g ? g.members.map(m => m.model).join(' / ') : '', placeholder: 'الموديلات بينها أي فاصل (/ , ، ; | - .) ما عدا المسافة و +' });
+        const nm = cadmEl('input', { className: 'cadm-in', value: g ? g.group : '', placeholder: isBattery ? 'كود البطارية' : 'اسم المجموعة (لو فاضي بيتولّد لوحده)' });
+        const save = cadmEl('button', { className: 'cadm-btn pri', textContent: 'حفظ' });
+        save.addEventListener('click', async () => {
+            const r = cadmResolveModels(ta.value, fam.brands, idx);
+            if (r.errors.length) return show(r.errors.join('\n'), true);
+            if (!r.members.length) return show('اكتب موديل واحد على الأقل', true);
+            const taken = takenMap(g ? g.group : null);
+            const conflicts = r.members.filter(m => taken[m.brand + '|' + cadmNorm(m.model, m.brand)])
+                .map(m => '"' + m.model + '" موجود في مجموعة "' + taken[m.brand + '|' + cadmNorm(m.model, m.brand)] + '"');
+            if (conflicts.length) return show('الموديل لازم يبقى في مجموعة واحدة بس:\n' + conflicts.join('\n'), true);
+            let name = nm.value.trim();
+            const names = new Set(cadm.groupsAll.filter(x => !g || x.group !== g.group).map(x => x.group));
+            if (!name) {
+                if (isBattery) return show('اكتب كود البطارية في اسم المجموعة', true);
+                name = cadmAutoName(r.members, names);
+            } else if (names.has(name)) return show('فيه مجموعة بنفس الاسم "' + name + '"', true);
+            if (r.missing.length && !confirm('الموديلات دي مش موجودة في الموقع وهتظهر في قايمة الناقص:\n' + r.missing.map(m => m.model).join('\n') + '\n\nتكمل؟')) return;
+            save.disabled = true;
+            try {
+                show(await cadmRpc('compat_admin_save_group', { p_part: part.key, p_group: name, p_members: r.members, p_old_group: g ? g.group : null }, 'حفظ المجموعة') || 'تم الحفظ');
+                reload();
+            } catch (e) { save.disabled = false; }
+        });
+        const cancel = cadmEl('button', { className: 'cadm-btn', textContent: 'إلغاء', onclick: () => { editing = null; adding = false; drawTable(); } });
+        return cadmEl('div', { className: 'cadm-tr' }, [ta, nm, cadmEl('div', { className: 'acts' }, [save, cancel])]);
+    }
+
+    const addBtn = cadmEl('button', { className: 'cadm-btn pri', textContent: '+ مجموعة جديدة', onclick: () => { adding = true; editing = null; drawTable(); } });
+    const pasteBtn = cadmEl('button', { className: 'cadm-btn', textContent: 'لصق جدول من Excel' });
+    pasteBtn.addEventListener('click', () => { pasteBox.style.display = pasteBox.style.display === 'none' ? '' : 'none'; });
+    pasteBox.style.display = 'none';
+    buildPasteBox(pasteBox, { fam, part, isBattery, isReady: () => idx, taken: takenMap, show, reload });
+
+    box.innerHTML = '';
+    box.append(cadmEl('div', { className: 'cadm-row' }, [addBtn, pasteBtn]), msg, tbl, pasteBox);
+    reload();
 }
 
-// ---------- استيراد من جدول: كل سطر في Excel = مجموعة كاملة ----------
-function buildImportSection(partSel, onDone, show) {
-    const ta = cadmEl('textarea', { className: 'cadm-ta', placeholder: 'القطعة\tالموديلات\tاسم المجموعة (اختياري)\nscreen\tOPPO A17 / OPPO A17k / realme C35\nbattery\tOPPO A38 / OPPO A58 5G\tBLP123' });
+// ---------- لصق جدول من Excel (عمودين: المجموعة | اسم المجموعة) ----------
+function buildPasteBox(host, ctx) {
+    const { fam, part, isBattery } = ctx;
+    const ta = cadmEl('textarea', { className: 'cadm-ta mono', placeholder: 'المجموعة\tاسم المجموعة\nOPPO A17 / OPPO A17k / realme C35\t' + (isBattery ? 'BLP123' : 'شاشة 1') });
     const allowBox = cadmEl('input', { type: 'checkbox' });
-    const defBrandSel = cadmEl('select', { className: 'cadm-sel' },
-        [cadmEl('option', { value: '', textContent: 'ماركة الموديلات اللي من غير اسم ماركة (اختياري)' })]
-            .concat(cadm.brands.map(b => cadmEl('option', { value: b.slug, textContent: b.name }))));
     const out = cadmEl('div');
     const undoBox = cadmEl('div');
     const checkBtn = cadmEl('button', { className: 'cadm-btn', textContent: 'فحص' });
     const importBtn = cadmEl('button', { className: 'cadm-btn pri', textContent: 'استيراد', disabled: true });
     let parsed = null;
 
-    const note = (text, err) => { out.innerHTML = ''; out.append(cadmEl('div', { className: 'cadm-msg' + (err ? ' err' : ''), textContent: text })); };
+    const addMsg = (t, err) => out.append(cadmEl('div', { className: 'cadm-msg' + (err ? ' err' : ''), textContent: t }));
     const lines = (arr, max) => arr.slice(0, max).join('\n') + (arr.length > max ? '\n... و' + (arr.length - max) + ' كمان' : '');
-    const addMsg = (text, err) => { const d = cadmEl('div', { className: 'cadm-msg' + (err ? ' err' : ''), textContent: text }); d.style.whiteSpace = 'pre-line'; out.append(d); };
-
-    function resolvePart(cell) {
-        const c = String(cell || '').trim(), l = c.toLowerCase();
-        let k = ''; try { k = sdcPartSuffix(c); } catch (e) {}
-        const p = cadm.parts.find(p => p.key === l || p.key === k || p.name === c);
-        return p ? p.key : '';
-    }
-    function resolveBrand(cell) {
-        const c = String(cell || '').trim().toLowerCase();
-        let k = ''; try { k = sdcBrandSlug(cell); } catch (e) {}
-        const b = cadm.brands.find(b => b.slug === c || b.slug === k || b.name.toLowerCase() === c);
-        return b ? b.slug : '';
-    }
 
     checkBtn.addEventListener('click', async () => {
-        parsed = null; importBtn.disabled = true;
+        parsed = null; importBtn.disabled = true; out.innerHTML = '';
         const data = cadmParseTSV(ta.value);
-        if (!data.length) return note('الصق الجدول الأول', true);
-        if (['القطعة', 'part'].includes((data[0][0] || '').toLowerCase())) data.shift();
-        note('جاري الفحص...');
+        if (!data.length) return addMsg('الصق الجدول الأول', true);
+        if (['المجموعة', 'الموديلات', 'models'].includes((data[0][0] || '').toLowerCase())) data.shift();
+        const idx = ctx.isReady();
+        if (!idx || !Object.keys(idx).length) return addMsg('استنى لحد ما الجدول يتحمّل وجرّب تاني', true);
 
-        // فهرس موديلات كل الماركات (من نفس مصدر الموقع)
-        const idx = {};
-        await Promise.all(cadm.brands.map(async b => {
-            const m = new Map();
-            try { (await cadmModels(b.slug)).forEach(n => m.set(cadmNorm(n, b.slug), n)); } catch (e) {}
-            idx[b.slug] = m;
-        }));
-
-        const fallbackPart = cadm.parts[partSel.value] ? cadm.parts[partSel.value].key : '';
-        const defBrand = defBrandSel.value;
-        const errors = [], rows = [], missing = [], missSeen = new Set();
-        const usedNames = new Set(), owner = {}, groupsByPart = {};
-
-        // تحديد الماركة والاسم الرسمي لكل موديل
-        function resolveItem(item) {
-            const first = item.split(/\s+/)[0];
-            const pb = resolveBrand(first);
-            if (pb) {
-                const hit = idx[pb].get(cadmNorm(item, pb));
-                return hit ? { brand: pb, model: hit, found: true } : { brand: pb, model: item, found: false };
-            }
-            const matches = cadm.brands.filter(b => idx[b.slug].has(cadmNorm(item, b.slug)));
-            if (matches.length === 1) return { brand: matches[0].slug, model: idx[matches[0].slug].get(cadmNorm(item, matches[0].slug)), found: true };
-            if (matches.length > 1) {
-                const d = matches.find(b => b.slug === defBrand);
-                if (d) return { brand: d.slug, model: idx[d.slug].get(cadmNorm(item, d.slug)), found: true };
-                return { error: 'الاسم موجود في أكتر من ماركة (' + matches.map(b => b.name).join(' و ') + ')، اكتب اسم الماركة قبله' };
-            }
-            if (defBrand) return { brand: defBrand, model: item, found: false };
-            return { error: 'ماركة غير معروفة، اكتب اسم الماركة قبل الموديل أو اختار ماركة افتراضية' };
-        }
+        const errors = [], rows = [], missing = [], missSeen = new Set(), usedNames = new Set(), owner = {};
+        const existingNames = new Set(cadm.groupsAll.map(g => g.group));
+        const takenAll = ctx.taken(null);
+        let replaced = 0;
 
         data.forEach((c, i) => {
             const n = i + 1;
-            const partCell = c.length >= 2 ? c[0] : '';
-            const modelsCell = c.length >= 2 ? c[1] : c[0];
-            const groupCell = c.length >= 3 ? c[2] : '';
-            const part = partCell ? resolvePart(partCell) : fallbackPart;
-            if (!part) return errors.push('سطر ' + n + ': قطعة غير معروفة "' + partCell + '"');
-            const items = cadmSplit(modelsCell);
-            if (!items.length) return errors.push('سطر ' + n + ': مفيش موديلات');
-
-            const members = [], seen = new Set();
-            items.forEach(it => {
-                const r = resolveItem(it);
-                if (r.error) return errors.push('سطر ' + n + ': "' + it + '" — ' + r.error);
-                const k = r.brand + '|' + cadmNorm(r.model, r.brand);
-                if (seen.has(k)) return;
-                seen.add(k);
-                members.push(r);
-            });
-            if (!members.length) return;
-
-            let group = groupCell;
-            if (group) {
-                if (usedNames.has(part + '|' + group)) return errors.push('سطر ' + n + ': اسم المجموعة "' + group + '" مكرر في الجدول');
-            } else {
-                group = members[0].model + (members.length > 1 ? ' +' + (members.length - 1) : '');
-                if (usedNames.has(part + '|' + group)) group += ' #' + n;
+            const r = cadmResolveModels(c[0], fam.brands, idx);
+            if (r.errors.length) return r.errors.forEach(e => errors.push('سطر ' + n + ': ' + e));
+            if (!r.members.length) return errors.push('سطر ' + n + ': مفيش موديلات');
+            let name = (c[1] || '').trim();
+            if (!name) {
+                if (isBattery) return errors.push('سطر ' + n + ': اكتب كود البطارية في عمود اسم المجموعة');
+                name = cadmAutoName(r.members, new Set([...usedNames, ...existingNames]));
             }
-            usedNames.add(part + '|' + group);
-            (groupsByPart[part] = groupsByPart[part] || new Set()).add(group);
+            if (usedNames.has(name)) return errors.push('سطر ' + n + ': اسم المجموعة "' + name + '" مكرر في الجدول');
+            usedNames.add(name);
+            if (existingNames.has(name)) replaced++;
 
-            members.forEach(m => {
-                const k = part + '|' + m.brand + '|' + cadmNorm(m.model, m.brand);
-                if (owner[k]) return errors.push('سطر ' + n + ': "' + m.model + '" موجود كمان في سطر ' + owner[k].row + ' (مجموعتين لنفس القطعة)');
-                owner[k] = { row: n, group };
-                rows.push({ part, group, brand: m.brand, model: m.model });
-                if (!m.found) {
-                    const mk = m.brand + '|' + cadmNorm(m.model, m.brand);
-                    if (!missSeen.has(mk)) { missSeen.add(mk); missing.push({ brand: m.brand, model: m.model, battery_code: part === 'battery' ? group : '' }); }
-                }
+            r.members.forEach(m => {
+                const k = m.brand + '|' + cadmNorm(m.model, m.brand);
+                if (owner[k]) return errors.push('سطر ' + n + ': "' + m.model + '" موجود كمان في سطر ' + owner[k] + ' (لازم مجموعة واحدة)');
+                owner[k] = n;
+                const t = takenAll[k];
+                if (t && t !== name) errors.push('سطر ' + n + ': "' + m.model + '" موجود في مجموعة "' + t + '" (استخدم نفس اسمها أو امسحها الأول)');
+                rows.push({ part: part.key, group: name, brand: m.brand, model: m.model });
+            });
+            r.missing.forEach(m => {
+                const mk = m.brand + '|' + cadmNorm(m.model, m.brand);
+                if (!missSeen.has(mk)) { missSeen.add(mk); missing.push({ brand: m.brand, model: m.model, battery_code: isBattery ? name : '' }); }
             });
         });
 
-        // مقارنة مع المجموعات الموجودة: نفس الموديل في مجموعة تانية = خطأ، ونفس اسم المجموعة = هتتبدّل
-        let replaced = 0;
-        for (const part of Object.keys(groupsByPart)) {
-            let existing = [];
-            try { existing = (await cadmRpc('compat_admin_list', { p_part: part }, 'جلب المجموعات')) || []; } catch (e) { return note('تعذر فحص المجموعات الموجودة', true); }
-            const taken = {};
-            existing.forEach(g => g.members.forEach(m => { taken[m.brand + '|' + cadmNorm(m.model, m.brand)] = g.group; }));
-            groupsByPart[part].forEach(gn => { if (existing.some(g => g.group === gn)) replaced++; });
-            rows.filter(r => r.part === part).forEach(r => {
-                const t = taken[r.brand + '|' + cadmNorm(r.model, r.brand)];
-                if (t && t !== r.group) errors.push('"' + r.model + '" موجود في مجموعة "' + t + '" (استخدم نفس اسم المجموعة أو امسحها الأول)');
-            });
-        }
-
-        const nGroups = new Set(rows.map(r => r.part + '|' + r.group)).size;
-        out.innerHTML = '';
-        addMsg('تم قراءة ' + rows.length + ' موديل في ' + nGroups + ' مجموعة' + (replaced ? ' (منهم ' + replaced + ' مجموعة موجودة هتتبدّل أعضاءها)' : '') + '.');
+        addMsg('تم قراءة ' + rows.length + ' موديل في ' + usedNames.size + ' مجموعة' + (replaced ? ' (منهم ' + replaced + ' مجموعة موجودة هتتبدّل أعضاءها)' : '') + '.');
         if (errors.length) addMsg('أخطاء لازم تتصلح:\n' + lines([...new Set(errors)], 40), true);
         if (missing.length) {
             addMsg('موديلات مش موجودة في الموقع (' + missing.length + '):\n' + lines(missing.map(m => cadmBrandName(m.brand) + ' · ' + m.model), 40), true);
@@ -1251,13 +1159,12 @@ function buildImportSection(partSel, onDone, show) {
         try {
             const res = await cadmRpc('compat_admin_import', { p_rows: parsed.rows }, 'استيراد المجموعات');
             ta.value = ''; out.innerHTML = ''; parsed = null;
-            show(res || 'تم الاستيراد');
+            ctx.show(res || 'تم الاستيراد');
+            ctx.reload();
             loadLast();
-            onDone();
         } catch (e) { refreshBtn(); }
     });
 
-    // التراجع عن آخر استيراد
     async function loadLast() {
         undoBox.innerHTML = '';
         let b = null;
@@ -1267,21 +1174,40 @@ function buildImportSection(partSel, onDone, show) {
         btn.addEventListener('click', async () => {
             if (!confirm('التراجع عن آخر استيراد (' + b.summary + ')؟')) return;
             btn.disabled = true;
-            try {
-                show(await cadmRpc('compat_admin_undo_import', { p_batch_id: b.id }, 'التراجع'));
-                loadLast(); onDone();
-            } catch (e) { btn.disabled = false; }
+            try { ctx.show(await cadmRpc('compat_admin_undo_import', { p_batch_id: b.id }, 'التراجع')); ctx.reload(); loadLast(); }
+            catch (e) { btn.disabled = false; }
         });
         undoBox.append(cadmEl('div', { className: 'cadm-hint', textContent: 'آخر استيراد: ' + b.summary + ' — ' + new Date(b.created_at).toLocaleString('ar-EG') }), btn);
     }
     loadLast();
 
-    return cadmEl('div', { className: 's3-sec' }, [
-        cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'استيراد من جدول (نسخ ولصق من Excel)' })]),
-        cadmEl('div', { className: 'cadm-hint', textContent: 'كل سطر = مجموعة. الأعمدة: القطعة | الموديلات | اسم المجموعة (اختياري). الموديلات في خلية واحدة بينها أي فاصل (/ \\ , ، ; | - . أو سطر جديد)، ما عدا المسافة و + لأنهم جزء من الاسم. لو العمود الأول مش موجود، القطعة بتتاخد من القايمة اللي فوق. لمجموعات البطارية اكتب كود البطارية في عمود اسم المجموعة. الماركة بتتعرف من اسم الموديل أو من موديلات الموقع.' }),
-        defBrandSel, ta,
+    host.append(cadmEl('div', { className: 's3-sec' }, [
+        cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'لصق جدول من Excel' })]),
+        cadmEl('div', { className: 'cadm-hint', textContent: 'عمودين: المجموعة (الموديلات بينها أي فاصل ما عدا المسافة و +) | اسم المجموعة' + (isBattery ? ' (كود البطارية)' : ' (اختياري)') + '. الماركة بتتعرف من اسم الموديل داخل ' + fam.name + '.' }),
+        ta,
         cadmEl('label', { className: 'cadm-sw' }, [allowBox, 'استورد حتى لو فيه موديلات مش موجودة في الموقع']),
         cadmEl('div', { className: 'cadm-row' }, [checkBtn, importBtn]),
         out, undoBox
-    ]);
+    ]));
+}
+
+// ---------- قايمة الموديلات الناقصة ----------
+async function cadmMissingScreen() {
+    const box = cadmShell('renderCompatAdminScreen()', 'موديلات في التوافقات وليست في الموقع');
+    let rows = [];
+    try { rows = (await cadmRpc('compat_admin_missing', {}, 'جلب الموديلات الناقصة')) || []; }
+    catch (e) { box.innerHTML = '<div class="s3-sec"><div class="s3-errt">تعذر جلب القايمة</div></div>'; return; }
+    box.innerHTML = '';
+    const chips = cadmEl('div', { className: 's3-chips' });
+    rows.slice(0, 150).forEach(r => chips.append(cadmEl('span', { className: 's3-chip',
+        textContent: cadmBrandName(r.brand) + ' · ' + r.model + (r.battery_code ? ' · ' + r.battery_code : '') })));
+    if (!rows.length) chips.append(cadmEl('div', { className: 's3-note', textContent: 'مفيش موديلات ناقصة' }));
+    if (rows.length > 150) chips.append(cadmEl('span', { className: 'cadm-hint', textContent: '... و' + (rows.length - 150) + ' كمان (في ملف Excel)' }));
+    const dl = cadmEl('button', { className: 'cadm-btn pri', textContent: 'تحميل Excel (الماركة | اسم الجهاز | كود البطارية)', onclick: () => cadmDownloadMissing(rows) });
+    dl.style.display = rows.length ? '' : 'none';
+    box.append(cadmEl('div', { className: 's3-sec' }, [
+        cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'الناقص' }), cadmEl('span', { className: 's3-count', textContent: String(rows.length) })]),
+        cadmEl('div', { className: 'cadm-hint', textContent: 'بتتحدّث لوحدها: الموديل بيختفي أول ما تضيفه في الموقع. كود البطارية = اسم مجموعة البطارية اللي الموديل فيها.' }),
+        chips, dl
+    ]));
 }
