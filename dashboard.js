@@ -805,7 +805,10 @@ async function cadmModels(slug) {
     if (error) throw error;
     let rows = data;
     if (typeof rows === 'string') { try { rows = JSON.parse(rows); } catch (e) { rows = []; } }
-    cadm.modelsCache[slug] = (Array.isArray(rows) ? rows : []).map(r => r.model_name).filter(Boolean);
+    rows = Array.isArray(rows) ? rows : [];
+    cadm.rowsCache = cadm.rowsCache || {};
+    cadm.rowsCache[slug] = rows;
+    cadm.modelsCache[slug] = rows.map(r => r.model_name).filter(Boolean);
     return cadm.modelsCache[slug];
 }
 const cadmBrandName = slug => (cadm.brands.find(b => b.slug === slug) || { name: slug }).name;
@@ -873,19 +876,51 @@ function cadmResolveItem(item, brands, idx) {
     if (brands.length === 1) return { brand: brands[0].slug, model: item, found: false };
     return { error: 'ماركة غير معروفة، اكتب اسم الماركة قبل الموديل' };
 }
+function cadmLev(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return 2;
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+}
+// أقرب أسماء في الموقع لاسم مش متطابق (a96 ← OPPO A96 4G / OPPO A96 5G)
+function cadmSuggest(item, brands, idx, limit) {
+    limit = limit || 4;
+    const out = [];
+    brands.forEach(b => {
+        const q = cadmNorm(item, b.slug);
+        if (q.length < 2 || !idx[b.slug]) return;
+        idx[b.slug].forEach((name, norm) => {
+            if (norm === q) return;
+            let score = null;
+            if (norm.startsWith(q)) score = 1 + (norm.length - q.length) / 100;
+            else if (norm.includes(q)) score = 2 + (norm.length - q.length) / 100;
+            else if (q.length >= 4 && norm.length >= 4 && q.includes(norm)) score = 3 + (q.length - norm.length) / 100;
+            else if (q.length >= 4 && cadmLev(q, norm) <= 1) score = 2.5;
+            if (score !== null) out.push({ name, score });
+        });
+    });
+    out.sort((a, b) => a.score - b.score);
+    return [...new Set(out.map(o => o.name))].slice(0, limit);
+}
 function cadmResolveModels(text, brands, idx) {
     const members = [], missing = [], errors = [], seen = new Set();
     cadmSplit(text).forEach(it => {
         const r = cadmResolveItem(it, brands, idx);
-        if (r.error) return errors.push('"' + it + '": ' + r.error);
+        if (r.error) {
+            const sg = cadmSuggest(it, brands, idx);
+            return errors.push('"' + it + '": ' + r.error + (sg.length ? ' — تقصد: ' + sg.join(' أو ') + '؟' : ''));
+        }
         const k = r.brand + '|' + cadmNorm(r.model, r.brand);
         if (seen.has(k)) return;
         seen.add(k);
         members.push({ brand: r.brand, model: r.model });
-        if (!r.found) missing.push({ brand: r.brand, model: r.model });
+        if (!r.found) missing.push({ brand: r.brand, model: r.model, suggestions: cadmSuggest(it, brands, idx) });
     });
     return { members, missing, errors };
 }
+
 // اسم تلقائي للمجموعة لو مكتوبش
 function cadmAutoName(members, taken) {
     let base = members[0].model + (members.length > 1 ? ' +' + (members.length - 1) : ''), name = base, i = 2;
@@ -1044,10 +1079,57 @@ async function cadmTableScreen() {
     }
 
     function editRow(g) {
-        const ta = cadmEl('textarea', { className: 'cadm-ta', value: g ? g.members.map(m => m.model).join(' / ') : '', placeholder: 'الموديلات بينها أي فاصل (/ , ، ; | - .) ما عدا المسافة و +' });
+        const ta = cadmEl('textarea', { className: 'cadm-ta', value: g ? g.members.map(m => m.model).join(' / ') : '', placeholder: 'اكتب الموديل وهتظهر اقتراحات من الموقع. الفواصل: / , ، ; | - . (ما عدا المسافة و +)' });
         const nm = cadmEl('input', { className: 'cadm-in', value: g ? g.group : '', placeholder: isBattery ? 'كود البطارية' : 'اسم المجموعة (لو فاضي بيتولّد لوحده)' });
+        const sugBox = cadmEl('div', { className: 's3-chips' });
+        const fixBox = cadmEl('div');
         const save = cadmEl('button', { className: 'cadm-btn pri', textContent: 'حفظ' });
+        const allNames = [].concat(...fam.brands.map(b => [...(idx[b.slug] ? idx[b.slug].values() : [])]));
+        const SEPCH = /[\/\\,،;؛|\-–—\.\r\n]/;
+
+        function tokenInfo() {
+            const pos = ta.selectionStart == null ? ta.value.length : ta.selectionStart;
+            const before = ta.value.slice(0, pos);
+            let start = 0;
+            for (let i = before.length - 1; i >= 0; i--) if (SEPCH.test(before[i])) { start = i + 1; break; }
+            return { pos, start, token: before.slice(start).trim() };
+        }
+        function drawSug() {
+            sugBox.innerHTML = '';
+            const q = tokenInfo().token.toLowerCase().replace(/[\s\-_]+/g, '');
+            if (q.length < 2) return;
+            allNames.filter(n => n.toLowerCase().replace(/[\s\-_]+/g, '').includes(q)).slice(0, 8).forEach(n => {
+                const chip = cadmEl('span', { className: 's3-chip', textContent: n });
+                chip.style.cursor = 'pointer';
+                chip.addEventListener('mousedown', e => e.preventDefault());
+                chip.addEventListener('click', () => {
+                    const t = tokenInfo();
+                    const head = ta.value.slice(0, t.start), tail = ta.value.slice(t.pos).replace(/^\s+/, '');
+                    const ins = (t.start > 0 ? ' ' : '') + n + ' / ';
+                    ta.value = head + ins + tail;
+                    ta.focus();
+                    const np = (head + ins).length;
+                    try { ta.setSelectionRange(np, np); } catch (e) {}
+                    drawSug();
+                });
+                sugBox.append(chip);
+            });
+        }
+        ['input', 'keyup', 'click'].forEach(ev => ta.addEventListener(ev, drawSug));
+
+        function replaceToken(oldName, newName) {
+            ta.value = cadmSplit(ta.value).map(t => t === oldName ? newName : t).join(' / ');
+        }
+        async function finalSave(name, r) {
+            save.disabled = true;
+            try {
+                show(await cadmRpc('compat_admin_save_group', { p_part: part.key, p_group: name, p_members: r.members, p_old_group: g ? g.group : null }, 'حفظ المجموعة') || 'تم الحفظ');
+                reload();
+            } catch (e) { save.disabled = false; }
+        }
+
         save.addEventListener('click', async () => {
+            fixBox.innerHTML = ''; show('');
             const r = cadmResolveModels(ta.value, fam.brands, idx);
             if (r.errors.length) return show(r.errors.join('\n'), true);
             if (!r.members.length) return show('اكتب موديل واحد على الأقل', true);
@@ -1061,25 +1143,39 @@ async function cadmTableScreen() {
                 if (isBattery) return show('اكتب كود البطارية في اسم المجموعة', true);
                 name = cadmAutoName(r.members, names);
             } else if (names.has(name)) return show('فيه مجموعة بنفس الاسم "' + name + '"', true);
+
+            if (r.missing.some(m => m.suggestions && m.suggestions.length)) {
+                show('فيه أسماء مش موجودة في الموقع. اختار الاسم الصح أو احفظ كما هو:', true);
+                r.missing.forEach(m => {
+                    const line = cadmEl('div', { className: 'cadm-row' }, [cadmEl('span', { className: 'cadm-hint', textContent: '"' + m.model + '" ←' })]);
+                    (m.suggestions || []).forEach(sg => line.append(cadmEl('button', { className: 'cadm-btn', textContent: sg, onclick: () => { replaceToken(m.model, sg); save.click(); } })));
+                    fixBox.append(line);
+                });
+                fixBox.append(cadmEl('button', { className: 'cadm-btn', textContent: 'احفظ كما هو (هتظهر في الناقص)', onclick: () => finalSave(name, r) }));
+                return;
+            }
             if (r.missing.length && !confirm('الموديلات دي مش موجودة في الموقع وهتظهر في قايمة الناقص:\n' + r.missing.map(m => m.model).join('\n') + '\n\nتكمل؟')) return;
-            save.disabled = true;
-            try {
-                show(await cadmRpc('compat_admin_save_group', { p_part: part.key, p_group: name, p_members: r.members, p_old_group: g ? g.group : null }, 'حفظ المجموعة') || 'تم الحفظ');
-                reload();
-            } catch (e) { save.disabled = false; }
+            finalSave(name, r);
         });
         const cancel = cadmEl('button', { className: 'cadm-btn', textContent: 'إلغاء', onclick: () => { editing = null; adding = false; drawTable(); } });
-        return cadmEl('div', { className: 'cadm-tr' }, [ta, nm, cadmEl('div', { className: 'acts' }, [save, cancel])]);
+        const left = cadmEl('div', {}, [ta, sugBox, fixBox]);
+        return cadmEl('div', { className: 'cadm-tr' }, [left, nm, cadmEl('div', { className: 'acts' }, [save, cancel])]);
     }
 
     const addBtn = cadmEl('button', { className: 'cadm-btn pri', textContent: '+ مجموعة جديدة', onclick: () => { adding = true; editing = null; drawTable(); } });
     const pasteBtn = cadmEl('button', { className: 'cadm-btn', textContent: 'لصق جدول من Excel' });
     pasteBtn.addEventListener('click', () => { pasteBox.style.display = pasteBox.style.display === 'none' ? '' : 'none'; });
     pasteBox.style.display = 'none';
-    buildPasteBox(pasteBox, { fam, part, isBattery, isReady: () => idx, taken: takenMap, show, reload });
+    const ctx = { fam, part, isBattery, isReady: () => idx, taken: takenMap, show, reload };
+    buildPasteBox(pasteBox, ctx);
+    const draftBtn = cadmEl('button', { className: 'cadm-btn', textContent: 'مسودة من البيانات القديمة' });
+    const draftBox = cadmEl('div');
+    draftBox.style.display = 'none';
+    buildDraftBox(draftBox, ctx);
+    draftBtn.addEventListener('click', () => { draftBox.style.display = draftBox.style.display === 'none' ? '' : 'none'; });
 
     box.innerHTML = '';
-    box.append(cadmEl('div', { className: 'cadm-row' }, [addBtn, pasteBtn]), msg, tbl, pasteBox);
+    box.append(cadmEl('div', { className: 'cadm-row' }, [addBtn, pasteBtn, draftBtn]), msg, tbl, pasteBox, draftBox);
     reload();
 }
 
@@ -1134,14 +1230,14 @@ function buildPasteBox(host, ctx) {
             });
             r.missing.forEach(m => {
                 const mk = m.brand + '|' + cadmNorm(m.model, m.brand);
-                if (!missSeen.has(mk)) { missSeen.add(mk); missing.push({ brand: m.brand, model: m.model, battery_code: isBattery ? name : '' }); }
+                if (!missSeen.has(mk)) { missSeen.add(mk); missing.push({ brand: m.brand, model: m.model, battery_code: isBattery ? name : '', suggestions: m.suggestions }); }
             });
         });
 
         addMsg('تم قراءة ' + rows.length + ' موديل في ' + usedNames.size + ' مجموعة' + (replaced ? ' (منهم ' + replaced + ' مجموعة موجودة هتتبدّل أعضاءها)' : '') + '.');
         if (errors.length) addMsg('أخطاء لازم تتصلح:\n' + lines([...new Set(errors)], 40), true);
         if (missing.length) {
-            addMsg('موديلات مش موجودة في الموقع (' + missing.length + '):\n' + lines(missing.map(m => cadmBrandName(m.brand) + ' · ' + m.model), 40), true);
+            addMsg('موديلات مش موجودة في الموقع (' + missing.length + '):\n' + lines(missing.map(m => cadmBrandName(m.brand) + ' · ' + m.model + (m.suggestions && m.suggestions.length ? ' ← تقصد: ' + m.suggestions.join(' أو ') : '')), 40), true);
             out.append(cadmEl('button', { className: 'cadm-btn', textContent: 'تحميل الناقص لـ Excel', onclick: () => cadmDownloadMissing(missing) }));
         }
         parsed = { rows, errors, missing };
@@ -1209,5 +1305,180 @@ async function cadmMissingScreen() {
         cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'الناقص' }), cadmEl('span', { className: 's3-count', textContent: String(rows.length) })]),
         cadmEl('div', { className: 'cadm-hint', textContent: 'بتتحدّث لوحدها: الموديل بيختفي أول ما تضيفه في الموقع. كود البطارية = اسم مجموعة البطارية اللي الموديل فيها.' }),
         chips, dl
+    ]));
+}
+
+// ---------- مسودة مجموعات من نصوص التوافق القديمة ----------
+function cadmSplitOld(t) {
+    return String(t == null ? '' : t).replace(/["“”]/g, '').split(/[\r\n,،;\/|]+/)
+        .map(x => x.trim()).filter(x => x && !/^(no|null|none|n\/a)$/i.test(x));
+}
+
+// دالة نقية (بتتجرب لوحدها): بتبني مجموعات من الصفوف القديمة.
+// o = { brands, idx, rowsByBrand, partKey, battery, batteryCodes, taken, existingNames }
+function cadmBuildDraft(o) {
+    const parent = new Map(), info = {}, listed = {}, unmatched = {};
+    const find = x => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+    const ensure = k => { if (!parent.has(k)) parent.set(k, k); listed[k] = listed[k] || new Set(); unmatched[k] = unmatched[k] || []; };
+    const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); };
+
+    o.brands.forEach(b => {
+        (o.rowsByBrand[b.slug] || []).forEach(row => {
+            const model = row[b.slug + '_model_names'];
+            if (!model || !String(model).trim()) return;
+            const sk = b.slug + '|' + cadmNorm(model, b.slug);
+            info[sk] = info[sk] || { brand: b.slug, model: String(model).trim() };
+            ensure(sk);
+            cadmSplitOld(row[b.slug + '_model_' + o.partKey + '_compatibility']).forEach(it => {
+                const r = cadmResolveItem(it, o.brands, o.idx);
+                if (r.error || !r.found) { unmatched[sk].push(it); return; }
+                const k = r.brand + '|' + cadmNorm(r.model, r.brand);
+                info[k] = info[k] || { brand: r.brand, model: r.model };
+                ensure(k);
+                if (k !== sk) { union(sk, k); listed[sk].add(k); }
+            });
+        });
+    });
+
+    const comps = {};
+    Object.keys(info).forEach(k => { (comps[find(k)] = comps[find(k)] || []).push(k); });
+    const groups = []; let skipped = 0;
+    const used = new Set(o.existingNames || []);
+
+    Object.values(comps).forEach(keys => {
+        if (keys.length < 2) return;
+        if (keys.some(k => o.taken[k])) { skipped++; return; }
+        const set = new Set(keys);
+        let incons = 0;
+        keys.forEach(k => { const a = new Set([k, ...listed[k]]); if (a.size !== set.size) incons++; });
+        const members = keys.map(k => info[k]).sort((a, b) => a.model.localeCompare(b.model));
+        const flags = [];
+        if (incons) flags.push('غير متماثلة (' + incons + ' موديل قايمته مختلفة)');
+        if (members.length > 25) flags.push('مجموعة كبيرة (' + members.length + ')');
+
+        let name = '';
+        if (o.battery) {
+            const tally = {};
+            keys.forEach(k => { const c = (o.batteryCodes[k] || '').trim(); if (c) tally[c] = (tally[c] || 0) + 1; });
+            const codes = Object.keys(tally).sort((a, b) => tally[b] - tally[a]);
+            name = codes[0] || '';
+            if (codes.length > 1) flags.push('أكواد بطارية مختلفة: ' + codes.join(' / '));
+            if (!name) flags.push('محتاج كود بطارية');
+            else if (used.has(name)) flags.push('كود مكرر في مجموعة تانية');
+        } else {
+            name = cadmAutoName(members, used);
+        }
+        if (name) used.add(name);
+        const um = [...new Set([].concat(...keys.map(k => unmatched[k])))];
+        groups.push({ name, members, unmatched: um, flags, selected: flags.length === 0 });
+    });
+    groups.sort((a, b) => a.name.localeCompare(b.name));
+    return { groups, skipped };
+}
+
+function buildDraftBox(host, ctx) {
+    const { fam, part, isBattery } = ctx;
+    const out = cadmEl('div'), list = cadmEl('div');
+    const runBtn = cadmEl('button', { className: 'cadm-btn pri', textContent: 'ابنِ المسودة' });
+    let draft = [];
+
+    const addMsg = (t, err) => out.append(cadmEl('div', { className: 'cadm-msg' + (err ? ' err' : ''), textContent: t }));
+
+    runBtn.addEventListener('click', async () => {
+        out.innerHTML = ''; list.innerHTML = '';
+        const idx = ctx.isReady();
+        if (!idx || !Object.keys(idx).length) return addMsg('استنى لحد ما الجدول يتحمّل وجرّب تاني', true);
+        addMsg('جاري قراءة البيانات القديمة...');
+        const rowsByBrand = {}, batteryCodes = {};
+        try {
+            for (const b of fam.brands) {
+                const { data, error } = await supabaseClient.rpc('get_compatibility', { p_brand: b.slug });
+                if (error) throw error;
+                let rows = data; if (typeof rows === 'string') { try { rows = JSON.parse(rows); } catch (e) { rows = []; } }
+                rowsByBrand[b.slug] = Array.isArray(rows) ? rows : [];
+                await cadmModels(b.slug);
+                ((cadm.rowsCache || {})[b.slug] || []).forEach(r => { if (r.model_name) batteryCodes[b.slug + '|' + cadmNorm(r.model_name, b.slug)] = r.battery_code || ''; });
+            }
+        } catch (e) { out.innerHTML = ''; return addMsg('تعذر قراءة البيانات القديمة: ' + (e.message || e), true); }
+
+        const hasCol = fam.brands.some(b => (rowsByBrand[b.slug][0] || {}).hasOwnProperty(b.slug + '_model_' + part.key + '_compatibility'));
+        if (!hasCol) { out.innerHTML = ''; return addMsg('مفيش عمود توافق قديم للقطعة دي في جداول ' + fam.name, true); }
+
+        const res = cadmBuildDraft({
+            brands: fam.brands, idx, rowsByBrand, partKey: part.key, battery: isBattery, batteryCodes,
+            taken: ctx.taken(null), existingNames: new Set(cadm.groupsAll.map(g => g.group))
+        });
+        draft = res.groups;
+        out.innerHTML = '';
+        addMsg('المسودة: ' + draft.length + ' مجموعة' + (res.skipped ? ' (و' + res.skipped + ' تانيين اتخطوا لأن موديلاتهم في مجموعات مسجلة)' : '') +
+            '. اللي عليه ملاحظات مش متعلّم. راجع وصلّح وعلّم اللي تعتمده.');
+        drawDraft();
+    });
+
+    function drawDraft() {
+        list.innerHTML = '';
+        if (!draft.length) return;
+        const importBtn = cadmEl('button', { className: 'cadm-btn pri' });
+        const refresh = () => { const n = draft.filter(d => d.selected).length; importBtn.textContent = 'اعتماد المحدد (' + n + ')'; importBtn.disabled = !n; };
+        const bar = cadmEl('div', { className: 'cadm-row' }, [
+            cadmEl('button', { className: 'cadm-btn', textContent: 'تحديد الكل', onclick: () => { draft.forEach(d => d.selected = true); drawDraft(); } }),
+            cadmEl('button', { className: 'cadm-btn', textContent: 'إلغاء التحديد', onclick: () => { draft.forEach(d => d.selected = false); drawDraft(); } }),
+            importBtn
+        ]);
+        list.append(bar);
+
+        draft.forEach(d => {
+            const cb = cadmEl('input', { type: 'checkbox', checked: d.selected });
+            cb.addEventListener('change', () => { d.selected = cb.checked; refresh(); });
+            const nm = cadmEl('input', { className: 'cadm-in', value: d.name, placeholder: isBattery ? 'كود البطارية' : 'اسم المجموعة' });
+            nm.addEventListener('input', () => { d.name = nm.value; });
+            const ta = cadmEl('textarea', { className: 'cadm-ta', value: d.members.map(m => m.model).join(' / ') });
+            ta.addEventListener('input', () => { d._text = ta.value; });
+            d._text = ta.value;
+            const parts = [cadmEl('label', { className: 'cadm-sw' }, [cb, nm]), ta];
+            if (d.flags.length) parts.push(cadmEl('div', { className: 'cadm-msg err', textContent: d.flags.join(' · ') }));
+            if (d.unmatched.length) parts.push(cadmEl('div', { className: 'cadm-hint', textContent: 'أسماء في النص القديم مش موجودة في الموقع (مش هتتسجل): ' + d.unmatched.join(' / ') }));
+            list.append(cadmEl('div', { className: 's3-sec' }, parts));
+        });
+
+        importBtn.addEventListener('click', async () => {
+            const sel = draft.filter(d => d.selected);
+            const errors = [], rows = [], names = new Set(), owner = {};
+            const takenAll = ctx.taken(null);
+            sel.forEach((d, i) => {
+                const label = 'مجموعة "' + (d.name || ('#' + (i + 1))) + '"';
+                const name = (d.name || '').trim();
+                if (!name) return errors.push(label + ': اكتب اسم المجموعة' + (isBattery ? ' (كود البطارية)' : ''));
+                if (names.has(name) || cadm.groupsAll.some(g => g.group === name)) return errors.push('اسم المجموعة "' + name + '" مكرر');
+                names.add(name);
+                const r = cadmResolveModels(d._text, fam.brands, ctx.isReady());
+                if (r.errors.length) return r.errors.forEach(e => errors.push(label + ': ' + e));
+                if (r.missing.length) errors.push(label + ': موديلات مش موجودة في الموقع: ' + r.missing.map(m => m.model).join(' / '));
+                if (r.members.length < 1) return errors.push(label + ': مفيش موديلات');
+                r.members.forEach(m => {
+                    const k = m.brand + '|' + cadmNorm(m.model, m.brand);
+                    if (owner[k]) return errors.push('"' + m.model + '" في مجموعتين: "' + owner[k] + '" و "' + name + '"');
+                    owner[k] = name;
+                    if (takenAll[k]) errors.push('"' + m.model + '" موجود بالفعل في مجموعة "' + takenAll[k] + '"');
+                    rows.push({ part: part.key, group: name, brand: m.brand, model: m.model });
+                });
+            });
+            out.innerHTML = '';
+            if (errors.length) { addMsg('أخطاء لازم تتصلح:\n' + [...new Set(errors)].slice(0, 40).join('\n'), true); return; }
+            importBtn.disabled = true;
+            try {
+                const res = await cadmRpc('compat_admin_import', { p_rows: rows }, 'اعتماد المسودة');
+                draft = []; list.innerHTML = ''; out.innerHTML = '';
+                ctx.show(res || 'تم الاعتماد');
+                ctx.reload();
+            } catch (e) { importBtn.disabled = false; }
+        });
+        refresh();
+    }
+
+    host.append(cadmEl('div', { className: 's3-sec' }, [
+        cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'مسودة من البيانات القديمة' })]),
+        cadmEl('div', { className: 'cadm-hint', textContent: 'بتقرا نصوص التوافق القديمة لموديلات ' + fam.name + ' في القطعة دي، وتجمع الموديلات المتوافقة في مجموعات مقترحة. مفيش حاجة بتتسجل غير لما تعتمد. الأسماء اللي مش موجودة في الموقع بتتجاهل. (الاعتماد بيتسجل كدفعة وتقدر تتراجع عنه من "لصق جدول")' }),
+        runBtn, out, list
     ]));
 }
