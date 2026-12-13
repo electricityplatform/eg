@@ -1187,6 +1187,15 @@ async function renderCompatAdminScreen() {
         covRow.style.marginTop = '12px';
         covRow.innerHTML = `<div class="s3-ri">${uiIcon('cog', 'w-5 h-5')}</div><div class="s3-rt"><b>تغطية بيانات الموديلات</b><small>نسبة المغطّى والناقص لكل ماركة وقطعة + ملف Excel</small></div>${S3_CHEV_SVG}`;
         covRow.addEventListener('click', cadmCoverageScreen);
+        const syncRow = cadmEl('div', { className: 's3-row', role: 'button', tabIndex: 0 });
+        syncRow.style.marginTop = '12px';
+        syncRow.innerHTML = `<div class="s3-ri">${uiIcon('link', 'w-5 h-5')}</div><div class="s3-rt"><b>مزامنة على الموقع</b><small id="cadmSyncBadge">جاري الحساب...</small></div>${S3_CHEV_SVG}`;
+        syncRow.addEventListener('click', cadmSyncScreen);
+        extra.append(syncRow);
+        cadmSyncRows().then(rows => {
+            const b = document.getElementById('cadmSyncBadge');
+            if (b) b.textContent = cadmSyncTotal(rows) ? 'غير متزامن: ' + cadmSyncTotal(rows) + ' تغيير (معاينة قبل التنفيذ)' : 'كل حاجة متزامنة';
+        }).catch(() => { const b = document.getElementById('cadmSyncBadge'); if (b) b.textContent = 'معاينة قبل التنفيذ'; });
         extra.append(covRow);
         extra.append(missRow);
 
@@ -1210,6 +1219,45 @@ async function renderCompatAdminScreen() {
     } catch (err) {
         box.innerHTML = `<div class="s3-sec"><div class="s3-errt" dir="auto">${escapeHtmlValue(err.message || 'حدث خطأ')}</div></div>`;
     }
+}
+
+// ---------- معاينة المزامنة (قراءة فقط) ----------
+async function cadmSyncRows() { return (await cadmRpc('compat_sync_preview', {}, 'معاينة المزامنة')) || []; }
+function cadmSyncTotal(rows) {
+    return (rows || []).reduce((n, r) => n + (r.action !== 'ok' ? 1 : 0) + (r.new_models || 0) + (r.to_write || 0) + (r.battery_writes || 0) + (r.to_clear || 0), 0);
+}
+async function cadmSyncScreen() {
+    const box = cadmShell('renderCompatAdminScreen()', 'مزامنة على الموقع');
+    let rows;
+    try { rows = await cadmSyncRows(); }
+    catch (e) { box.innerHTML = '<div class="s3-sec"><div class="s3-errt">تعذر حساب المعاينة</div></div>'; return; }
+    const sum = f => rows.reduce((n, r) => n + f(r), 0);
+    const items = [
+        ['موديلات جديدة هتتضاف للموقع', sum(r => r.new_models || 0)],
+        ['مجموعات جديدة هتتكتب في الجدول القديم', sum(r => r.action === 'create' ? 1 : 0)],
+        ['مجموعات اسمها موجود قديمًا وهتتربط (الأسعار تفضل)', sum(r => r.action === 'link' ? 1 : 0)],
+        ['أجهزة هتاخد اسم مجموعتها', sum(r => r.to_write || 0)],
+        ['أكواد بطارية هتتكتب', sum(r => r.battery_writes || 0)],
+        ['أجهزة هتتشال منها المجموعة القديمة', sum(r => r.to_clear || 0)]
+    ];
+    box.innerHTML = '';
+    box.append(
+        cadmEl('div', { className: 's3-sec' }, [
+            cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'المعاينة' }),
+                cadmEl('span', { className: 's3-count', textContent: String(cadmSyncTotal(rows)) })]),
+            ...items.map(i => cadmEl('div', { className: 'cadm-hint', textContent: i[0] + ': ' + i[1] })),
+            cadmEl('div', { className: 's3-note', textContent: 'معاينة فقط. مفيش حاجة اتكتبت في الجداول القديمة. زر التنفيذ هييجي في المرحلة 4ب.' })
+        ])
+    );
+    const act = { create: 'جديدة', link: 'هتتربط', ok: 'متزامنة' };
+    const head = cadmEl('tr', {}, ['الماركة', 'القطعة', 'المجموعة', 'أجهزة', 'الحالة', 'موديل جديد', 'هتتكتب', 'كود بطارية', 'هتتشال']
+        .map(t => cadmEl('th', { textContent: t })));
+    const partName = k => (CADM_COV_PARTS.find(p => p[0] === k) || [k, k])[1];
+    const body = rows.map(r => cadmEl('tr', {}, [
+        cadmBrandName(r.brand), partName(r.part), r.group, r.members, act[r.action] || r.action,
+        r.new_models || 0, r.to_write || 0, r.battery_writes || 0, r.to_clear || 0
+    ].map(v => cadmEl('td', { textContent: String(v) }))));
+    box.append(cadmEl('div', { className: 'cv-wrap' }, [cadmEl('table', { className: 'cv-tbl' }, [cadmEl('thead', {}, [head]), cadmEl('tbody', {}, body)])]));
 }
 
 // ---------- 2) القطع ----------
