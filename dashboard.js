@@ -987,6 +987,37 @@ function cadmIssuesPanel(issues, ov, idx, brands, onChange) {
 }
 
 // اسم تلقائي للمجموعة لو مكتوبش
+// ---------- تعارض كود البطارية (اعتمد / احذف / استثناء) ----------
+const cadmCfKey = (brand, model, group) => brand + '|' + cadmNorm(model, brand) + '|' + group;
+async function cadmBatteryCheck(rows) {
+    return (await cadmRpc('compat_admin_check_battery', { p_rows: rows.map(x => ({ group: x.group, brand: x.brand, model: x.model })) }, 'فحص كود البطارية')) || [];
+}
+// conflicts: [{brand, model, code, group}]، dec: كائن بيتملى بالقرارات، onChange: بتتنادى بعد أي اختيار، confirmFn: (اختياري) زرار تأكيد
+function cadmBatteryPanel(conflicts, dec, onChange, confirmFn) {
+    const DEC = [['approve', 'اعتمد الكود الجديد'], ['delete', 'احذف من المجموعة'], ['exception', 'استثناء']];
+    const box = cadmEl('div', { className: 's3-sec' });
+    const items = [];
+    const allDone = () => conflicts.every(c => dec[cadmCfKey(c.brand, c.model, c.group)]);
+    const okBtn = confirmFn ? cadmEl('button', { className: 'cadm-btn pri', textContent: 'تأكيد وحفظ', onclick: () => confirmFn() }) : null;
+    function repaint() {
+        items.forEach(it => it.btns.forEach(([k, b]) => { b.className = 'cadm-btn' + (dec[cadmCfKey(it.c.brand, it.c.model, it.c.group)] === k ? ' pri' : ''); }));
+        if (okBtn) okBtn.disabled = !allDone();
+    }
+    function choose(c, k) { dec[cadmCfKey(c.brand, c.model, c.group)] = k; repaint(); onChange(); }
+    box.append(cadmEl('div', { className: 'cadm-row' }, DEC.map(([k, t]) => cadmEl('button', { className: 'cadm-btn', textContent: t + ' للكل', onclick: () => { conflicts.forEach(c => { dec[cadmCfKey(c.brand, c.model, c.group)] = k; }); repaint(); onChange(); } }))));
+    conflicts.forEach(c => {
+        const btns = DEC.map(([k, t]) => [k, cadmEl('button', { className: 'cadm-btn', textContent: t, onclick: () => choose(c, k) })]);
+        items.push({ c, btns });
+        box.append(
+            cadmEl('div', { className: 'cadm-hint', textContent: cadmBrandName(c.brand) + ' · ' + c.model + ' — كوده المسجل "' + c.code + '" وكود المجموعة "' + c.group + '"' }),
+            cadmEl('div', { className: 'cadm-row' }, btns.map(x => x[1]))
+        );
+    });
+    if (okBtn) box.append(okBtn);
+    repaint();
+    return box;
+}
+
 function cadmAutoName(members, taken) {
     let base = members[0].model + (members.length > 1 ? ' +' + (members.length - 1) : ''), name = base, i = 2;
     while (taken.has(name)) name = base + ' #' + (i++);
@@ -1252,6 +1283,7 @@ async function cadmTableScreen() {
         const sugBox = cadmEl('div', { className: 's3-chips' });
         const fixBox = cadmEl('div');
         const ov = cadmNewOv();
+        const bdec = {};
         const save = cadmEl('button', { className: 'cadm-btn pri', textContent: 'حفظ' });
         const allNames = [].concat(...fam.brands.map(b => [...(idx[b.slug] ? idx[b.slug].values() : [])]));
         const SEPCH = /[\/\\,،;؛|\-–—\.\r\n]/;
@@ -1317,6 +1349,20 @@ async function cadmTableScreen() {
                 name = cadmAutoName(r.members, names);
             } else if (names.has(name)) return show('فيه مجموعة بنفس الاسم "' + name + '"', true);
             if (r.missing.length && !confirm('الموديلات دي مش موجودة في الموقع وهتتضاف تلقائي (من غير رقم طراز):\n' + r.missing.map(m => m.model).join('\n') + '\n\nتكمل؟')) return;
+            if (isBattery) {
+                let cf = [];
+                try { cf = await cadmBatteryCheck(r.members.map(m => ({ group: name, brand: m.brand, model: m.model }))); } catch (e) { return; }
+                if (cf.length) {
+                    if (!cf.every(c => bdec[cadmCfKey(c.brand, c.model, c.group)])) {
+                        show('فيه تعارض في كود البطارية. اختار لكل جهاز وبعدها اضغط \"تأكيد وحفظ\":', true);
+                        fixBox.append(cadmBatteryPanel(cf, bdec, () => {}, () => save.click()));
+                        return;
+                    }
+                    r.members = r.members.filter(m => bdec[cadmCfKey(m.brand, m.model, name)] !== 'delete');
+                    r.members.forEach(m => { const d = bdec[cadmCfKey(m.brand, m.model, name)]; if (d === 'approve' || d === 'exception') m.code = d; });
+                    if (!r.members.length) return show('كل الأجهزة اتشالت من المجموعة. امسح المجموعة لو مش عايزها.', true);
+                }
+            }
             finalSave(name, r);
         });
         const cancel = cadmEl('button', { className: 'cadm-btn', textContent: 'إلغاء', onclick: () => { editing = null; adding = false; drawTable(); } });
@@ -1416,12 +1462,21 @@ function buildPasteBox(host, ctx) {
         if (missing.length) addMsg('موديلات جديدة هتتضاف للموقع تلقائي (' + missing.length + '):\n' + lines(missing.map(m => cadmBrandName(m.brand) + ' · ' + m.model), 40));
         if (extra.length) addMsg('موديلات هتتضاف للموقع زي ما هي (' + extra.length + '):\n' + lines(extra.map(m => cadmBrandName(m.brand) + ' · ' + m.model), 40));
         if (missing.length || extra.length) out.append(cadmEl('button', { className: 'cadm-btn', textContent: 'تحميل الناقص لـ Excel', onclick: () => cadmDownloadMissing(missing.concat(extra)) }));
-        parsed = { rows, errors, missing, issues };
+        let conflicts = [];
+        if (isBattery && rows.length && !errors.length && !issues.length) {
+            try { conflicts = await cadmBatteryCheck(rows); } catch (e) { conflicts = []; }
+        }
+        parsed = { rows, errors, missing, issues, conflicts, bdec: {} };
+        if (conflicts.length) {
+            addMsg('فيه ' + conflicts.length + ' تعارض في كود البطارية. اختار لكل جهاز (أو \"للكل\"):', true);
+            out.append(cadmBatteryPanel(conflicts, parsed.bdec, refreshBtn));
+        }
         refreshBtn();
     });
 
     function refreshBtn() {
-        importBtn.disabled = !(parsed && parsed.rows.length && !parsed.errors.length && !parsed.issues.length);
+        importBtn.disabled = !(parsed && parsed.rows.length && !parsed.errors.length && !parsed.issues.length
+            && (!parsed.conflicts || parsed.conflicts.every(c => parsed.bdec[cadmCfKey(c.brand, c.model, c.group)])));
     }
     allowBox.addEventListener('change', refreshBtn);
 
@@ -1429,7 +1484,13 @@ function buildPasteBox(host, ctx) {
         if (!parsed) return;
         importBtn.disabled = true;
         try {
-            const res = await cadmRpc('compat_admin_import', { p_rows: parsed.rows }, 'استيراد المجموعات');
+            let sendRows = parsed.rows;
+            if (parsed.conflicts && parsed.conflicts.length) {
+                sendRows = parsed.rows.filter(x => parsed.bdec[cadmCfKey(x.brand, x.model, x.group)] !== 'delete')
+                    .map(x => { const d = parsed.bdec[cadmCfKey(x.brand, x.model, x.group)]; return (d === 'approve' || d === 'exception') ? Object.assign({}, x, { code: d }) : x; });
+                if (!sendRows.length) { ctx.show('كل الأجهزة اتشالت، مفيش حاجة تتستورد', true); refreshBtn(); return; }
+            }
+            const res = await cadmRpc('compat_admin_import', { p_rows: sendRows }, 'استيراد المجموعات');
             ta.value = ''; out.innerHTML = ''; parsed = null; ov = cadmNewOv();
             ctx.show(res || 'تم الاستيراد');
             ctx.reload();
@@ -1639,6 +1700,11 @@ function buildDraftBox(host, ctx) {
             });
             out.innerHTML = '';
             if (errors.length) { addMsg('أخطاء لازم تتصلح:\n' + [...new Set(errors)].slice(0, 40).join('\n'), true); return; }
+            if (isBattery) {
+                let cf = [];
+                try { cf = await cadmBatteryCheck(rows); } catch (e) { return; }
+                if (cf.length) { addMsg('تعارض في كود البطارية (احسمه من \"لصق جدول\" أو من تعديل المجموعة):\n' + cf.slice(0, 40).map(c => cadmBrandName(c.brand) + ' · ' + c.model + ': كوده ' + c.code + ' ومجموعته ' + c.group).join('\n'), true); return; }
+            }
             importBtn.disabled = true;
             try {
                 const res = await cadmRpc('compat_admin_import', { p_rows: rows }, 'اعتماد المسودة');
