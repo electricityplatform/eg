@@ -1306,14 +1306,17 @@ async function cadmTableScreen() {
             const taken = takenMap(g ? g.group : null);
             const conflicts = r.members.filter(m => taken[m.brand + '|' + cadmNorm(m.model, m.brand)])
                 .map(m => '"' + m.model + '" موجود في مجموعة "' + taken[m.brand + '|' + cadmNorm(m.model, m.brand)] + '"');
-            if (conflicts.length) return show('الموديل لازم يبقى في مجموعة واحدة بس:\n' + conflicts.join('\n'), true);
+            if (conflicts.length) {
+                if (!confirm('الموديلات دي موجودة في مجموعات تانية لنفس القطعة:\n' + conflicts.join('\n') + '\n\nتنقلها للمجموعة دي؟ (الجهاز بيبقى في مجموعة واحدة بس)')) return;
+                r.members.forEach(m => { if (taken[m.brand + '|' + cadmNorm(m.model, m.brand)]) m.move = true; });
+            }
             let name = nm.value.trim();
             const names = new Set(cadm.groupsAll.filter(x => !g || x.group !== g.group).map(x => x.group));
             if (!name) {
                 if (isBattery) return show('اكتب كود البطارية في اسم المجموعة', true);
                 name = cadmAutoName(r.members, names);
             } else if (names.has(name)) return show('فيه مجموعة بنفس الاسم "' + name + '"', true);
-            if (r.missing.length && !confirm('الموديلات دي مش موجودة في الموقع وهتظهر في قايمة الناقص:\n' + r.missing.map(m => m.model).join('\n') + '\n\nتكمل؟')) return;
+            if (r.missing.length && !confirm('الموديلات دي مش موجودة في الموقع وهتتضاف تلقائي (من غير رقم طراز):\n' + r.missing.map(m => m.model).join('\n') + '\n\nتكمل؟')) return;
             finalSave(name, r);
         });
         const cancel = cadmEl('button', { className: 'cadm-btn', textContent: 'إلغاء', onclick: () => { editing = null; adding = false; drawTable(); } });
@@ -1360,7 +1363,7 @@ function buildPasteBox(host, ctx) {
         const idx = ctx.isReady();
         if (!idx || !Object.keys(idx).length) return addMsg('استنى لحد ما الجدول يتحمّل وجرّب تاني', true);
 
-        const errors = [], rows = [], missing = [], missSeen = new Set(), usedNames = new Set(), owner = {};
+        const errors = [], rows = [], missing = [], missSeen = new Set(), usedNames = new Set(), owner = {}, moves = [];
         const issues = [], issueSeen = new Set(), extra = [];
         const existingNames = new Set(cadm.groupsAll.map(g => g.group));
         const takenAll = ctx.taken(null);
@@ -1388,8 +1391,9 @@ function buildPasteBox(host, ctx) {
                 if (owner[k]) return errors.push('سطر ' + n + ': "' + m.model + '" موجود كمان في سطر ' + owner[k] + ' (لازم مجموعة واحدة)');
                 owner[k] = n;
                 const t = takenAll[k];
-                if (t && t !== name) errors.push('سطر ' + n + ': "' + m.model + '" موجود في مجموعة "' + t + '" (استخدم نفس اسمها أو امسحها الأول)');
-                rows.push({ part: part.key, group: name, brand: m.brand, model: m.model });
+                const mv = !!(t && t !== name);
+                if (mv) moves.push('"' + m.model + '" هيتنقل من "' + t + '" إلى "' + name + '"');
+                rows.push({ part: part.key, group: name, brand: m.brand, model: m.model, move: mv });
             });
             r.missing.forEach(m => {
                 const mk = m.brand + '|' + cadmNorm(m.model, m.brand);
@@ -1408,15 +1412,16 @@ function buildPasteBox(host, ctx) {
             if (issues.length > 12) addMsg('... و' + (issues.length - 12) + ' كمان هيظهروا بعد ما تخلص دول');
         }
         if (errors.length) addMsg('أخطاء لازم تتصلح:\n' + lines([...new Set(errors)], 40), true);
-        if (missing.length) addMsg('موديلات مش موجودة في الموقع (' + missing.length + '):\n' + lines(missing.map(m => cadmBrandName(m.brand) + ' · ' + m.model), 40), true);
-        if (extra.length) addMsg('موديلات هتكمل بيها زي ما هي (' + extra.length + '):\n' + lines(extra.map(m => cadmBrandName(m.brand) + ' · ' + m.model), 40));
+        if (moves.length) addMsg('أجهزة هتتنقل من مجموعة لمجموعة (' + moves.length + '):\n' + lines(moves, 40));
+        if (missing.length) addMsg('موديلات جديدة هتتضاف للموقع تلقائي (' + missing.length + '):\n' + lines(missing.map(m => cadmBrandName(m.brand) + ' · ' + m.model), 40));
+        if (extra.length) addMsg('موديلات هتتضاف للموقع زي ما هي (' + extra.length + '):\n' + lines(extra.map(m => cadmBrandName(m.brand) + ' · ' + m.model), 40));
         if (missing.length || extra.length) out.append(cadmEl('button', { className: 'cadm-btn', textContent: 'تحميل الناقص لـ Excel', onclick: () => cadmDownloadMissing(missing.concat(extra)) }));
         parsed = { rows, errors, missing, issues };
         refreshBtn();
     });
 
     function refreshBtn() {
-        importBtn.disabled = !(parsed && parsed.rows.length && !parsed.errors.length && !parsed.issues.length && (!parsed.missing.length || allowBox.checked));
+        importBtn.disabled = !(parsed && parsed.rows.length && !parsed.errors.length && !parsed.issues.length);
     }
     allowBox.addEventListener('change', refreshBtn);
 
@@ -1452,7 +1457,6 @@ function buildPasteBox(host, ctx) {
         cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'لصق جدول من Excel' })]),
         cadmEl('div', { className: 'cadm-hint', textContent: 'عمودين: المجموعة (الموديلات بينها أي فاصل ما عدا المسافة و +) | اسم المجموعة' + (isBattery ? ' (كود البطارية)' : ' (اختياري)') + '. الماركة بتتعرف من اسم الموديل داخل ' + fam.name + '.' }),
         ta,
-        cadmEl('label', { className: 'cadm-sw' }, [allowBox, 'استورد حتى لو فيه موديلات مش موجودة في الموقع']),
         cadmEl('div', { className: 'cadm-row' }, [checkBtn, importBtn]),
         out, undoBox
     ]));
@@ -1624,7 +1628,6 @@ function buildDraftBox(host, ctx) {
                 names.add(name);
                 const r = cadmResolveModels(d._text, fam.brands, ctx.isReady());
                 if (r.issues.length) return r.issues.forEach(is => errors.push(label + ': ' + cadmIssueText(is)));
-                if (r.missing.length) errors.push(label + ': موديلات مش موجودة في الموقع: ' + r.missing.map(m => m.model).join(' / '));
                 if (r.members.length < 1) return errors.push(label + ': مفيش موديلات');
                 r.members.forEach(m => {
                     const k = m.brand + '|' + cadmNorm(m.model, m.brand);
