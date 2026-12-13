@@ -1250,11 +1250,11 @@ async function cadmSyncScreen() {
         ])
     );
     const act = { create: 'جديدة', link: 'هتتربط', ok: 'متزامنة' };
-    const head = cadmEl('tr', {}, ['الماركة', 'القطعة', 'المجموعة', 'أجهزة', 'الحالة', 'موديل جديد', 'هتتكتب', 'كود بطارية', 'هتتشال']
+    const head = cadmEl('tr', {}, ['الماركة', 'القطعة', 'المجموعة', 'أجهزة', 'الحالة', 'الاسم في القديم', 'موديل جديد', 'هتتكتب', 'كود بطارية', 'هتتشال']
         .map(t => cadmEl('th', { textContent: t })));
     const partName = k => (CADM_COV_PARTS.find(p => p[0] === k) || [k, k])[1];
     const body = rows.map(r => cadmEl('tr', {}, [
-        cadmBrandName(r.brand), partName(r.part), r.group, r.members, act[r.action] || r.action,
+        cadmBrandName(r.brand), partName(r.part), r.group, r.members, act[r.action] || r.action, r.action === 'create' ? '—' : (r.legacy_name || ''),
         r.new_models || 0, r.to_write || 0, r.battery_writes || 0, r.to_clear || 0
     ].map(v => cadmEl('td', { textContent: String(v) }))));
     box.append(cadmEl('div', { className: 'cv-wrap' }, [cadmEl('table', { className: 'cv-tbl' }, [cadmEl('thead', {}, [head]), cadmEl('tbody', {}, body)])]));
