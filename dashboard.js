@@ -1266,9 +1266,26 @@ async function cadmSyncScreen() {
             cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'معاينة: ' + (curBrand ? cadmBrandName(curBrand) + ' — ' : '') + partName(cur) }),
                 cadmEl('span', { className: 's3-count', textContent: String(cadmSyncTotal(list)) })]),
             ...items.map(i => cadmEl('div', { className: 'cadm-hint', textContent: i[0] + ': ' + i[1] })),
-            cadmEl('div', { className: 's3-note', textContent: 'معاينة فقط. المزامنة بتتنفّذ على ماركة وقطعة واحدة في المرة (التنفيذ في المرحلة 4ب).' })
+            cadmEl('div', { className: 's3-note', textContent: 'راجع المعاينة. المزامنة بتتنفّذ على الماركة والقطعة المختارين بس.' })
         ]));
         if (!list.length) { box.append(cadmEl('div', { className: 'cadm-hint', textContent: 'مفيش مجموعات للنوع ده لسه' })); return; }
+        const total = cadmSyncTotal(list);
+        const msg = cadmEl('div', { className: 'cadm-hint' });
+        const run = cadmEl('button', { type: 'button', className: 'cadm-btn pri', textContent: 'نفّذ المزامنة: ' + cadmBrandName(curBrand) + ' — ' + partName(cur) });
+        run.style.margin = '10px 0';
+        run.disabled = !total;
+        run.addEventListener('click', async () => {
+            if (!confirm('هتتكتب التغييرات دي في الجداول القديمة لـ ' + cadmBrandName(curBrand) + ' — ' + partName(cur) + ':\n' + items.map(i => i[0] + ': ' + i[1]).join('\n') + '\n\nتكمّل؟')) return;
+            run.disabled = true; msg.textContent = 'جاري المزامنة...';
+            try {
+                const res = await cadmRpc('compat_sync_run', { p_brand: curBrand, p_part: cur }, 'تنفيذ المزامنة');
+                rows = await cadmSyncRows();
+                draw();
+                const m2 = cadmEl('div', { className: 's3-note', textContent: String(res) });
+                box.prepend(m2);
+            } catch (e) { run.disabled = false; msg.textContent = 'ما اتنفّذش. مفيش حاجة اتكتبت.'; }
+        });
+        box.append(run, msg);
         const head = cadmEl('tr', {}, ['المجموعة', 'أجهزة', 'الحالة', 'الاسم في القديم', 'موديل جديد', 'هتتكتب', 'كود بطارية', 'هتتشال']
             .map(t => cadmEl('th', { textContent: t })));
         const body = list.map(r => cadmEl('tr', {}, [
