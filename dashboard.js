@@ -1231,33 +1231,53 @@ async function cadmSyncScreen() {
     let rows;
     try { rows = await cadmSyncRows(); }
     catch (e) { box.innerHTML = '<div class="s3-sec"><div class="s3-errt">تعذر حساب المعاينة</div></div>'; return; }
-    const sum = f => rows.reduce((n, r) => n + f(r), 0);
-    const items = [
-        ['موديلات جديدة هتتضاف للموقع', sum(r => r.new_models || 0)],
-        ['مجموعات جديدة هتتكتب في الجدول القديم', sum(r => r.action === 'create' ? 1 : 0)],
-        ['مجموعات اسمها موجود قديمًا وهتتربط (الأسعار تفضل)', sum(r => r.action === 'link' ? 1 : 0)],
-        ['أجهزة هتاخد اسم مجموعتها', sum(r => r.to_write || 0)],
-        ['أكواد بطارية هتتكتب', sum(r => r.battery_writes || 0)],
-        ['أجهزة هتتشال منها المجموعة القديمة', sum(r => r.to_clear || 0)]
-    ];
-    box.innerHTML = '';
-    box.append(
-        cadmEl('div', { className: 's3-sec' }, [
-            cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'المعاينة' }),
-                cadmEl('span', { className: 's3-count', textContent: String(cadmSyncTotal(rows)) })]),
-            ...items.map(i => cadmEl('div', { className: 'cadm-hint', textContent: i[0] + ': ' + i[1] })),
-            cadmEl('div', { className: 's3-note', textContent: 'معاينة فقط. مفيش حاجة اتكتبت في الجداول القديمة. زر التنفيذ هييجي في المرحلة 4ب.' })
-        ])
-    );
     const act = { create: 'جديدة', link: 'هتتربط', ok: 'متزامنة' };
-    const head = cadmEl('tr', {}, ['الماركة', 'القطعة', 'المجموعة', 'أجهزة', 'الحالة', 'الاسم في القديم', 'موديل جديد', 'هتتكتب', 'كود بطارية', 'هتتشال']
-        .map(t => cadmEl('th', { textContent: t })));
     const partName = k => (CADM_COV_PARTS.find(p => p[0] === k) || [k, k])[1];
-    const body = rows.map(r => cadmEl('tr', {}, [
-        cadmBrandName(r.brand), partName(r.part), r.group, r.members, act[r.action] || r.action, r.action === 'create' ? '—' : (r.legacy_name || ''),
-        r.new_models || 0, r.to_write || 0, r.battery_writes || 0, r.to_clear || 0
-    ].map(v => cadmEl('td', { textContent: String(v) }))));
-    box.append(cadmEl('div', { className: 'cv-wrap' }, [cadmEl('table', { className: 'cv-tbl' }, [cadmEl('thead', {}, [head]), cadmEl('tbody', {}, body)])]));
+    let cur = (CADM_COV_PARTS.find(p => rows.some(r => r.part === p[0] && cadmSyncTotal([r]))) || CADM_COV_PARTS[0])[0];
+    let curBrand = null;
+    const draw = () => {
+        const brandsOfPart = [...new Set(rows.filter(r => r.part === cur).map(r => r.brand))];
+        if (!brandsOfPart.includes(curBrand)) curBrand = (brandsOfPart.find(b => cadmSyncTotal(rows.filter(r => r.part === cur && r.brand === b))) || brandsOfPart[0] || null);
+        const list = rows.filter(r => r.part === cur && r.brand === curBrand);
+        const sum = f => list.reduce((n, r) => n + f(r), 0);
+        const items = [
+            ['موديلات جديدة هتتضاف للموقع', sum(r => r.new_models || 0)],
+            ['مجموعات جديدة هتتكتب في الجدول القديم', sum(r => r.action === 'create' ? 1 : 0)],
+            ['مجموعات اسمها موجود قديمًا وهتتربط (الأسعار تفضل)', sum(r => r.action === 'link' ? 1 : 0)],
+            ['أجهزة هتاخد اسم مجموعتها', sum(r => r.to_write || 0)],
+            ['أكواد بطارية هتتكتب', sum(r => r.battery_writes || 0)],
+            ['أجهزة هتتشال منها المجموعة القديمة', sum(r => r.to_clear || 0)]
+        ];
+        box.innerHTML = '';
+        const tabs = cadmEl('div', { className: 's3-chips' });
+        CADM_COV_PARTS.forEach(p => {
+            const n = cadmSyncTotal(rows.filter(r => r.part === p[0]));
+            const t = cadmEl('button', { type: 'button', className: 'cadm-btn' + (p[0] === cur ? ' pri' : ''),
+                textContent: p[1] + (n ? ' (' + n + ')' : ''), onclick: () => { cur = p[0]; draw(); } });
+            tabs.append(t);
+        });
+        const btabs = cadmEl('div', { className: 's3-chips' });
+        brandsOfPart.forEach(b => {
+            const n = cadmSyncTotal(rows.filter(r => r.part === cur && r.brand === b));
+            btabs.append(cadmEl('button', { type: 'button', className: 'cadm-btn' + (b === curBrand ? ' pri' : ''),
+                textContent: cadmBrandName(b) + (n ? ' (' + n + ')' : ''), onclick: () => { curBrand = b; draw(); } }));
+        });
+        box.append(tabs, btabs, cadmEl('div', { className: 's3-sec' }, [
+            cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'معاينة: ' + (curBrand ? cadmBrandName(curBrand) + ' — ' : '') + partName(cur) }),
+                cadmEl('span', { className: 's3-count', textContent: String(cadmSyncTotal(list)) })]),
+            ...items.map(i => cadmEl('div', { className: 'cadm-hint', textContent: i[0] + ': ' + i[1] })),
+            cadmEl('div', { className: 's3-note', textContent: 'معاينة فقط. المزامنة بتتنفّذ على ماركة وقطعة واحدة في المرة (التنفيذ في المرحلة 4ب).' })
+        ]));
+        if (!list.length) { box.append(cadmEl('div', { className: 'cadm-hint', textContent: 'مفيش مجموعات للنوع ده لسه' })); return; }
+        const head = cadmEl('tr', {}, ['المجموعة', 'أجهزة', 'الحالة', 'الاسم في القديم', 'موديل جديد', 'هتتكتب', 'كود بطارية', 'هتتشال']
+            .map(t => cadmEl('th', { textContent: t })));
+        const body = list.map(r => cadmEl('tr', {}, [
+            r.group, r.members, act[r.action] || r.action, r.action === 'create' ? '—' : (r.legacy_name || ''),
+            r.new_models || 0, r.to_write || 0, r.battery_writes || 0, r.to_clear || 0
+        ].map(v => cadmEl('td', { textContent: String(v) }))));
+        box.append(cadmEl('div', { className: 'cv-wrap' }, [cadmEl('table', { className: 'cv-tbl' }, [cadmEl('thead', {}, [head]), cadmEl('tbody', {}, body)])]));
+    };
+    draw();
 }
 
 // ---------- 2) القطع ----------
