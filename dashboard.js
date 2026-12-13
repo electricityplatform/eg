@@ -767,6 +767,17 @@ const CADM_CSS = `
 .cadm-msg{font-size:.8rem;padding:8px 12px;border-radius:14px;background:var(--s3-soft);color:var(--s3-ink);line-height:1.7;white-space:pre-line}
 .cadm-msg.err{background:var(--s3-redbg);color:var(--s3-red)}
 .cadm-hint{font-size:.74rem;color:var(--s3-sub);line-height:1.7}
+.cv-wrap{overflow-x:auto;border:1px solid var(--s3-line);border-radius:18px;background:var(--s3-card)}
+.cv-tbl{border-collapse:collapse;width:100%;min-width:660px;font-size:.78rem}
+.cv-tbl th,.cv-tbl td{padding:8px 6px;border-bottom:1px solid var(--s3-line);text-align:center;white-space:nowrap;color:var(--s3-ink)}
+.cv-tbl tr:last-child td{border-bottom:0}
+.cv-tbl th{background:var(--s3-soft);color:var(--s3-sub);font-weight:800}
+.cv-tbl td:first-child,.cv-tbl th:first-child{text-align:start;font-weight:800;position:sticky;inset-inline-start:0}
+.cv-tbl td:first-child{background:var(--s3-card)}
+.cv-cell{border:0;border-radius:10px;padding:4px 8px;font:inherit;font-weight:800;font-size:.74rem;cursor:pointer}
+.cv-hi{background:var(--s3-g);color:#0E1317}
+.cv-mid{background:#F5C451;color:#0E1317}
+.cv-lo{background:var(--s3-redbg);color:var(--s3-red)}
 `;
 function cadmInjectStyles() {
     if (document.getElementById('cadm-style')) return;
@@ -993,6 +1004,102 @@ function cadmDownloadMissing(rows) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// ---------- تقرير التغطية (قراءة فقط: مفيش أي كتابة في الداتابيز) ----------
+const CADM_COV_PARTS = [['screen', 'شاشة'], ['battery', 'بطارية'], ['internal_speaker', 'سماعة داخلية'], ['external_speaker', 'سماعة خارجية'], ['socket', 'سوكت']];
+const CADM_COV_LABEL = {
+    screen: 'بدون مجموعة شاشة', battery: 'بدون مجموعة بطارية', internal_speaker: 'بدون مجموعة سماعة داخلية',
+    external_speaker: 'بدون مجموعة سماعة خارجية', socket: 'بدون مجموعة سوكت',
+    model_code: 'بدون رقم طراز', battery_code: 'بدون كود بطارية'
+};
+
+function cadmDownloadGaps(brand, kind, rows) {
+    const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const csv = '﻿' + ['الماركة', 'اسم الجهاز', 'رقم الطراز', 'كود البطارية'].map(q).join(',') + '\r\n' +
+        rows.map(m => [cadmBrandName(brand), m.model, m.model_code || '', m.battery_code || ''].map(q).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'gaps-' + brand + '-' + kind + '.csv' });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// بيعرض الأجهزة الناقصة (kind = قطعة أو model_code أو battery_code) لماركة جوه host
+async function cadmGapsInto(host, brand, kind) {
+    host.innerHTML = '';
+    host.append(cadmEl('div', { className: 'cadm-hint', textContent: 'جاري التحميل...' }));
+    let rows;
+    try { rows = (await cadmRpc('compat_admin_gaps', { p_brand: brand, p_kind: kind }, 'جلب الأجهزة الناقصة')) || []; }
+    catch (e) { host.innerHTML = ''; return; }
+    host.innerHTML = '';
+    const chips = cadmEl('div', { className: 's3-chips' });
+    rows.slice(0, 200).forEach(r => chips.append(cadmEl('span', { className: 's3-chip',
+        textContent: r.model + (kind === 'battery' && r.battery_code ? ' · ' + r.battery_code : '') })));
+    if (!rows.length) chips.append(cadmEl('div', { className: 's3-note', textContent: 'مفيش ناقص هنا' }));
+    if (rows.length > 200) chips.append(cadmEl('span', { className: 'cadm-hint', textContent: '... و' + (rows.length - 200) + ' كمان (في ملف Excel)' }));
+    const dl = cadmEl('button', { className: 'cadm-btn pri', textContent: 'تحميل Excel', onclick: () => cadmDownloadGaps(brand, kind, rows) });
+    dl.style.display = rows.length ? '' : 'none';
+    host.append(cadmEl('div', { className: 's3-sec' }, [
+        cadmEl('div', { className: 's3-sec-h' }, [
+            cadmEl('b', { textContent: cadmBrandName(brand) + ' — ' + (CADM_COV_LABEL[kind] || kind) }),
+            cadmEl('span', { className: 's3-count', textContent: String(rows.length) })]),
+        chips, dl
+    ]));
+}
+
+async function cadmCoverageScreen() {
+    const box = cadmShell('renderCompatAdminScreen()', 'تغطية بيانات الموديلات');
+    let rows;
+    try { rows = (await cadmRpc('compat_admin_coverage', {}, 'جلب التغطية')) || []; }
+    catch (e) { box.innerHTML = '<div class="s3-sec"><div class="s3-errt">تعذر جلب التغطية</div></div>'; return; }
+    box.innerHTML = '';
+    const detail = cadmEl('div');
+    detail.style.marginTop = '12px';
+    const cls = p => (p >= 90 ? 'cv-hi' : p >= 60 ? 'cv-mid' : 'cv-lo');
+    const cell = (brand, kind, missing, total) => {
+        const pct = total ? Math.round((total - missing) / total * 100) : 100;
+        const b = cadmEl('button', { type: 'button', className: 'cv-cell ' + cls(pct),
+            textContent: pct + '%' + (missing ? ' · ' + missing : ''), title: CADM_COV_LABEL[kind] });
+        b.addEventListener('click', () => cadmGapsInto(detail, brand, kind));
+        return cadmEl('td', {}, [b]);
+    };
+    const head = cadmEl('tr', {}, ['الماركة', 'الأجهزة'].concat(CADM_COV_PARTS.map(p => p[1]), ['بدون رقم طراز', 'بدون كود بطارية'])
+        .map(t => cadmEl('th', { textContent: t })));
+    const body = rows.map(r => cadmEl('tr', {}, [
+        cadmEl('td', { textContent: cadmBrandName(r.brand) }),
+        cadmEl('td', { textContent: String(r.total) })
+    ].concat(
+        CADM_COV_PARTS.map(p => cell(r.brand, p[0], r.total - ((r.covered || {})[p[0]] || 0), r.total)),
+        [cell(r.brand, 'model_code', r.no_model_code, r.total), cell(r.brand, 'battery_code', r.no_battery_code, r.total)]
+    )));
+    box.append(
+        cadmEl('div', { className: 'cadm-hint', textContent: 'النسبة = الأجهزة اللي داخل مجموعة ÷ كل الأجهزة، والرقم بعدها = عدد الناقص. اضغط على أي خانة تشوف الأجهزة الناقصة وتنزّلها Excel.' }),
+        cadmEl('div', { className: 'cv-wrap' }, [cadmEl('table', { className: 'cv-tbl' }, [cadmEl('thead', {}, [head]), cadmEl('tbody', {}, body)])]),
+        detail
+    );
+}
+
+// شريط صغير فوق جدول المجموعات: كام جهاز لسه ملوش مجموعة في القطعة دي
+async function cadmCoverageStrip(host, fam, part) {
+    if (!CADM_COV_PARTS.some(p => p[0] === part.key)) return;
+    let rows;
+    try {
+        const { data, error } = await supabaseClient.rpc('compat_admin_coverage', { p_user_id: currentUserId });
+        if (error) throw error;
+        rows = typeof data === 'string' ? JSON.parse(data) : data;
+    } catch (e) { host.innerHTML = ''; return; }
+    host.innerHTML = '';
+    const detail = cadmEl('div');
+    const line = cadmEl('div', { className: 'cadm-row' });
+    (rows || []).filter(r => fam.slugs.includes(r.brand)).forEach(r => {
+        const missing = r.total - ((r.covered || {})[part.key] || 0);
+        const pct = r.total ? Math.round((r.total - missing) / r.total * 100) : 100;
+        const b = cadmEl('button', { type: 'button', className: 'cv-cell ' + (pct >= 90 ? 'cv-hi' : pct >= 60 ? 'cv-mid' : 'cv-lo'),
+            textContent: cadmBrandName(r.brand) + ': ' + pct + '% مغطّى' + (missing ? ' · ' + missing + ' بدون مجموعة (عرض)' : '') });
+        b.addEventListener('click', () => cadmGapsInto(detail, r.brand, part.key));
+        line.append(b);
+    });
+    host.append(line, detail);
+}
+
 // ---------- زرار الدخول للأدمن بس ----------
 async function compatAdminMountEntry() {
     try {
@@ -1045,6 +1152,11 @@ async function renderCompatAdminScreen() {
         missRow.style.marginTop = '12px';
         missRow.innerHTML = `<div class="s3-ri">${uiIcon('cog', 'w-5 h-5')}</div><div class="s3-rt"><b>موديلات في التوافقات وليست في الموقع</b><small>قايمة بتتحدّث لوحدها + ملف Excel</small></div>${S3_CHEV_SVG}`;
         missRow.addEventListener('click', cadmMissingScreen);
+        const covRow = cadmEl('div', { className: 's3-row', role: 'button', tabIndex: 0 });
+        covRow.style.marginTop = '12px';
+        covRow.innerHTML = `<div class="s3-ri">${uiIcon('cog', 'w-5 h-5')}</div><div class="s3-rt"><b>تغطية بيانات الموديلات</b><small>نسبة المغطّى والناقص لكل ماركة وقطعة + ملف Excel</small></div>${S3_CHEV_SVG}`;
+        covRow.addEventListener('click', cadmCoverageScreen);
+        extra.append(covRow);
         extra.append(missRow);
 
         const useBox = cadmEl('input', { type: 'checkbox', checked: !!(sw && sw.use_groups) });
@@ -1094,6 +1206,7 @@ async function cadmTableScreen() {
     const show = (t, err) => { msg.textContent = t; msg.className = 'cadm-msg' + (err ? ' err' : ''); msg.style.display = t ? '' : 'none'; };
     const tbl = cadmEl('div', { className: 'cadm-tbl' });
     const pasteBox = cadmEl('div');
+    const strip = cadmEl('div');
     let idx = {}, famGroups = [], editing = null, adding = false;
 
     async function reload() {
@@ -1104,6 +1217,7 @@ async function cadmTableScreen() {
         famGroups = cadm.groupsAll.filter(g => g.members.some(m => fam.slugs.includes(m.brand)));
         editing = null; adding = false;
         drawTable();
+        cadmCoverageStrip(strip, fam, part);
     }
     const takenMap = exceptGroup => {
         const t = {};
@@ -1220,7 +1334,7 @@ async function cadmTableScreen() {
     draftBtn.addEventListener('click', () => { draftBox.style.display = draftBox.style.display === 'none' ? '' : 'none'; });
 
     box.innerHTML = '';
-    box.append(cadmEl('div', { className: 'cadm-row' }, [addBtn, pasteBtn, draftBtn]), msg, tbl, pasteBox, draftBox);
+    box.append(cadmEl('div', { className: 'cadm-row' }, [addBtn, pasteBtn, draftBtn]), strip, msg, tbl, pasteBox, draftBox);
     reload();
 }
 
