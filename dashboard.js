@@ -1064,6 +1064,44 @@ async function cadmGapsInto(host, brand, kind) {
     catch (e) { host.innerHTML = ''; return; }
     host.innerHTML = '';
     const canGroup = CADM_GROUP_KINDS.includes(kind);
+    if (kind === 'model_code') {
+        const inputs = [];
+        const list = cadmEl('div');
+        rows.slice(0, 200).forEach(r => {
+            const line = cadmEl('div');
+            line.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0';
+            const lab = cadmEl('span', { textContent: r.model });
+            lab.style.flex = '1';
+            const inp = cadmEl('input', { type: 'text', placeholder: 'رقم الطراز' });
+            inp.style.cssText = 'width:150px;padding:4px 8px;border:1px solid #d1d5db;border-radius:8px';
+            inp.dir = 'ltr';
+            inputs.push([r.model, inp]);
+            line.append(lab, inp); list.append(line);
+        });
+        const sv = cadmEl('button', { type: 'button', className: 'cadm-btn pri', textContent: 'حفظ أرقام الطراز' });
+        const msg2 = cadmEl('div', { className: 'cadm-hint' });
+        sv.addEventListener('click', async () => {
+            const items = inputs.map(([model, inp]) => ({ model, code: inp.value.trim() })).filter(i => i.code);
+            if (!items.length) { msg2.textContent = 'اكتب رقم طراز لجهاز واحد على الأقل'; return; }
+            sv.disabled = true;
+            try {
+                const res = await cadmRpc('compat_admin_set_model_codes', { p_brand: brand, p_items: items }, 'حفظ أرقام الطراز');
+                await cadmGapsInto(host, brand, kind);
+                host.prepend(cadmEl('div', { className: 's3-note', textContent: String(res) }));
+            } catch (e) { sv.disabled = false; msg2.textContent = 'ما اتحفظش. راجع الرسالة.'; }
+        });
+        const dl2 = cadmEl('button', { className: 'cadm-btn', textContent: 'تحميل Excel', onclick: () => cadmDownloadGaps(brand, kind, rows) });
+        dl2.style.marginInlineStart = '6px';
+        if (!rows.length) list.append(cadmEl('div', { className: 's3-note', textContent: 'مفيش ناقص هنا' }));
+        if (rows.length > 200) list.append(cadmEl('span', { className: 'cadm-hint', textContent: 'أول 200 جهاز. احفظهم وهتظهر الباقي.' }));
+        host.append(cadmEl('div', { className: 's3-sec' }, [
+            cadmEl('div', { className: 's3-sec-h' }, [
+                cadmEl('b', { textContent: cadmBrandName(brand) + ' — ' + (CADM_COV_LABEL[kind] || kind) }),
+                cadmEl('span', { className: 's3-count', textContent: String(rows.length) })]),
+            list, rows.length ? sv : cadmEl('span'), rows.length ? dl2 : cadmEl('span'), msg2
+        ]));
+        return;
+    }
     const picked = new Set();
     const msg = cadmEl('div', { className: 'cadm-hint' });
     const chips = cadmEl('div', { className: 's3-chips' });
