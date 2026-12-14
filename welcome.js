@@ -33,7 +33,7 @@ function renderOnboardingScreen(done, index = 0) {
         <div class="auth-screen">
             <button type="button" class="intro-skip" onclick="finishOnboarding()">تخطي</button>
             <div class="auth-hero teal-floral">
-                <div class="brand"><span class="brand-chip">${logoImg()}</span><span>ELECTRICITY</span></div>
+                <div class="brand"><span>3S</span></div>
             </div>
             <div class="auth-card">
                 <div class="auth-avatar">${uiIcon(s.icon, 'w-9 h-9')}</div>
@@ -68,11 +68,11 @@ function renderWelcomeScreen() {
     document.getElementById('appContainer').innerHTML = `
         <div class="auth-screen">
             <div class="auth-hero teal-floral">
-                <div class="brand"><span class="brand-chip">${logoImg()}</span><span>ELECTRICITY</span></div>
+                <div class="brand"><span>3S</span></div>
             </div>
             <div class="auth-card">
                 <div class="auth-avatar">${uiIcon('bolt', 'w-9 h-9')}</div>
-                <h1 class="text-center font-bold text-lg text-primary mb-2">أهلاً بك في Electricity</h1>
+                <h1 class="text-center font-bold text-lg text-primary mb-2">أهلاً بك في 3S</h1>
                 <p class="text-center text-sm text-base-content/70 mb-6 px-2">منصتك لقطع غيار الهواتف: أسعار التجار، التوافقات، وملاحظات التركيب.</p>
                 <div class="flex flex-col items-center gap-3">
                     <button type="button" class="btn btn-primary w-64" onclick="showLoginFromWelcome()">دخول</button>
@@ -113,7 +113,7 @@ window.renderLoginScreen = function () {
 function homeIntroHtml() {
     return `
         <div id="homeIntro" class="home-intro">
-            <h2 class="font-bold text-base text-primary">أهلاً بك في Electricity</h2>
+            <h2 class="font-bold text-base text-primary">أهلاً بك في 3S</h2>
             <p class="text-sm text-base-content/70 mt-1">منصتك لقطع غيار الهواتف: قارن أسعار التجار، وتعرّف على التوافقات، وراجع ملاحظات التركيب.</p>
             <div class="home-steps">
                 <span class="home-step"><b>١</b>اختر الماركة</span>
