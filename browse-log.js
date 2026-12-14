@@ -123,6 +123,35 @@
         }
     }
 
+
+    // لو بند «سجل التصفح» مش موجود في قائمة مركز البيانات (القائمة جاية من قاعدة البيانات)، نضيفه للأدمن من هنا
+    function ensureMenuItem() {
+        try {
+            var box = document.getElementById('dataCenterContainer');
+            if (!box || box.querySelector('[data-browse-log]')) return;
+            if (['أدمن', 'مدير'].indexOf(String(currentUserRole || '').trim()) === -1) return;
+            var has = Array.prototype.some.call(box.children, function (c) { return (c.textContent || '').trim() === 'سجل التصفح'; });
+            if (has) return;
+            if (!box.children.length || box.querySelector('.loading')) return;
+            var d = document.createElement('div');
+            d.setAttribute('data-browse-log', '1');
+            d.onclick = function () { renderBrowseLogScreen(); };
+            d.className = 'w-full bg-base-200 border border-base-300 p-4 rounded-2xl shadow-sm flex items-center justify-between cursor-pointer text-sm';
+            d.innerHTML = '<span class="font-bold text-base-content">سجل التصفح</span><svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>';
+            box.appendChild(d);
+        } catch (e) {}
+    }
+    window.addEventListener('load', function () {
+        var f = window.fetchAndDisplayDataCenterMenu;
+        if (typeof f !== 'function' || f.__bl) return;
+        window.fetchAndDisplayDataCenterMenu = async function () {
+            var r = await f.apply(this, arguments);
+            ensureMenuItem();
+            return r;
+        };
+        window.fetchAndDisplayDataCenterMenu.__bl = true;
+    });
+
     window.renderBrowseLogScreen = function () {
         closeSidebar();
         S.open = null; S.q = ''; S.rows = []; S.stats = null;
