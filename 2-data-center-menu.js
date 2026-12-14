@@ -76,7 +76,7 @@ async function fetchAndDisplayDataCenterMenu() {
                 } else if (item === 'لوحة التحكم') {
                     clickAction = "renderAdminDashboardScreen()";
                 } else if (item === 'سجل التصفح') {
-                    // clickAction = "اكتب_اسم_الدالة()";
+                    clickAction = "renderBrowseLogScreen()";
                 } else if (item === 'الأقسام') {
                     clickAction = "renderPartitionsSheet()";
                 } else if (item === 'الماركات') {
