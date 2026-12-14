@@ -70,9 +70,11 @@ async function fetchAndDisplayDataCenterMenu() {
                 } else if (item === 'سجل دخول المستخدمين') {
                     clickAction = "renderLoginHistoryScreen()";
                 } else if (item === 'سلة نواقص المستخدمين') {
-                    // clickAction = "اكتب_اسم_الدالة()";
+                    clickAction = "nkOpen('ab')";
                 } else if (item === 'سجل المبيعات') {
-                    // clickAction = "اكتب_اسم_الدالة()";
+                    clickAction = "renderSalesLogScreen()";
+                } else if (item === 'لوحة التحكم') {
+                    clickAction = "renderAdminDashboardScreen()";
                 } else if (item === 'سجل التصفح') {
                     // clickAction = "اكتب_اسم_الدالة()";
                 } else if (item === 'الأقسام') {
