@@ -1,7 +1,8 @@
 // مركز البيانات (11) - لوحة التحكم: أرقام مجمّعة عن المستخدمين والطلبات والفلوس وحركة السوق
-// بتعتمد على دالة السيرفر admin_dashboard_summary (محمية للأدمن والمدير)
+// بتعتمد على دالة السيرفر admin_dashboard_summary_v2 (محمية للأدمن والمدير): شهر كامل مع مقارنة بنفس الفترة من الشهر اللي قبله
 
-const ADMIN_DASH = { days: 30, tab: 'users', cache: {}, loading: false };
+const ADMIN_DASH = { month: null, tab: 'users', cache: {}, loading: false };
+const ADMIN_DASH_MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
 const ADMIN_DASH_COLORS = ['#1FA84F', '#2F80ED', '#F2994A', '#9B51E0', '#E0A800', '#8A8F98'];
 const ADMIN_DASH_GREEN = '#1FA84F';
@@ -39,12 +40,40 @@ function adminDashDate(s) {
     return p.length === 3 ? `${Number(p[2])}/${Number(p[1])}` : '';
 }
 
-function adminDashKpi(label, value, sub, tone) {
+// 'YYYY-MM' -> 'ديسمبر 2026'
+function adminDashMonthLabel(ym) {
+    const p = String(ym || '').split('-');
+    const m = Number(p[1]);
+    return m >= 1 && m <= 12 ? `${ADMIN_DASH_MONTHS_AR[m - 1]} ${p[0]}` : '';
+}
+
+// سهم التغيير مقابل الفترة المقابلة (opts.invert: الزيادة وحشة زي الإلغاء، opts.fmt: تنسيق الرقم القديم)
+function adminDashDelta(cur, prev, opts) {
+    opts = opts || {};
+    cur = Number(cur) || 0;
+    prev = Number(prev) || 0;
+    if (!cur && !prev) return '';
+    const fmt = opts.fmt || adminDashNum;
+    const base = 'text-[11px] font-bold flex-shrink-0 whitespace-nowrap';
+    if (!prev) {
+        return `<span class="${base}" style="color:${opts.invert ? ADMIN_DASH_RED : ADMIN_DASH_GREEN}" title="الفترة المقابلة: صفر">جديد</span>`;
+    }
+    const pct = Math.round((cur - prev) / prev * 100);
+    if (pct === 0) return `<span class="${base} text-base-content/50" title="الفترة المقابلة: ${escapeHtmlValue(fmt(prev))}">ثابت</span>`;
+    const up = pct > 0;
+    const good = opts.invert ? !up : up;
+    return `<span class="${base}" style="color:${good ? ADMIN_DASH_GREEN : ADMIN_DASH_RED}" title="الفترة المقابلة: ${escapeHtmlValue(fmt(prev))}">${up ? '↑' : '↓'} ${Math.abs(pct)}%</span>`;
+}
+
+function adminDashKpi(label, value, sub, tone, delta) {
     const color = tone === 'bad' ? `color:${ADMIN_DASH_RED}` : '';
     return `
         <div class="bg-base-100 border border-base-300 rounded-2xl p-3 min-w-0">
             <div class="text-[11px] text-base-content/60 font-semibold mb-1">${escapeHtmlValue(label)}</div>
-            <div class="text-xl font-extrabold leading-tight truncate" style="${color}">${value}</div>
+            <div class="flex items-baseline gap-1.5 min-w-0">
+                <span class="text-xl font-extrabold leading-tight truncate" style="${color}">${value}</span>
+                ${delta || ''}
+            </div>
             ${sub ? `<div class="text-[11px] text-base-content/50 mt-0.5 truncate">${sub}</div>` : ''}
         </div>`;
 }
@@ -113,7 +142,7 @@ function adminDashBarList(rows, valueKey, opts) {
             <div>
                 <div class="flex items-center justify-between gap-2 text-xs mb-1">
                     <span class="truncate" dir="auto">${escapeHtmlValue(r.name)}${sub}</span>
-                    <span class="font-bold flex-shrink-0">${fmt(v)}</span>
+                    <span class="font-bold flex-shrink-0 flex items-baseline gap-1.5">${fmt(v)}${opts.prevKey ? adminDashDelta(v, r[opts.prevKey], { fmt: fmt }) : ''}</span>
                 </div>
                 <div class="h-2 rounded-full bg-base-200 overflow-hidden"><div class="h-2 rounded-full" style="width:${w.toFixed(1)}%;background:${color}"></div></div>
             </div>`;
@@ -145,32 +174,37 @@ function adminDashSegments(obj, labels, colorOverrides) {
 // ---------- التبويبات ----------
 function adminDashUsersTab(d) {
     const u = d.users || {};
+    const pu = (d.prev && d.prev.users) || {};
     return `
         <div class="grid grid-cols-2 gap-2">
             ${adminDashKpi('إجمالي المستخدمين', adminDashNum(u.total), `نشط الآن: ${adminDashNum(u.active_now)}`)}
-            ${adminDashKpi('مستخدمين جدد', adminDashNum(u.new_in_period), `آخر 24 ساعة: ${adminDashNum(u.new_24h)}`)}
-            ${adminDashKpi('دخلوا التطبيق', adminDashNum(u.active_in_period), `مستخدم مختلف في الفترة`)}
-            ${adminDashKpi('مرات الدخول', adminDashNum(u.logins_in_period), `نشطون النهاردة: ${adminDashNum(u.active_today)}`)}
+            ${adminDashKpi('مستخدمين جدد', adminDashNum(u.new_in_period), `آخر 24 ساعة: ${adminDashNum(u.new_24h)}`, '', adminDashDelta(u.new_in_period, pu.new_in_period))}
+            ${adminDashKpi('دخلوا التطبيق', adminDashNum(u.active_in_period), `مستخدم مختلف في الشهر`, '', adminDashDelta(u.active_in_period, pu.active_in_period))}
+            ${adminDashKpi('مرات الدخول', adminDashNum(u.logins_in_period), `نشطون النهاردة: ${adminDashNum(u.active_today)}`, '', adminDashDelta(u.logins_in_period, pu.logins_in_period))}
         </div>
         ${adminDashCard('تسجيلات جديدة كل يوم', adminDashDailyChart(u.signups_daily, { label: 'تسجيلات جديدة' }))}
         ${adminDashCard('مرات الدخول كل يوم', adminDashDailyChart(u.logins_daily, { color: '#2F80ED', label: 'مرات الدخول' }))}
-        ${adminDashCard('المستخدمون حسب الرتبة', adminDashSegments(u.by_role))}
+        ${adminDashCard('المستخدمون حسب الرتبة', adminDashSegments(u.by_role), 'الإجمالي لحد دلوقتي')}
         ${adminDashCard('الأجهزة', adminDashBarList(u.devices, 'n', { color: '#2F80ED' }), 'حسب سجل الدخول')}
         ${adminDashCard('أكتر المحافظات', adminDashBarList(u.by_city, 'n', { color: '#9B51E0' }), 'من غير الأدمن والمدير')}`;
 }
 
 function adminDashOrdersTab(d) {
     const o = d.orders || {};
+    const po = (d.prev && d.prev.orders) || {};
     const inP = Number(o.in_period) || 0;
     const canc = Number(o.cancelled_in_period) || 0;
     const rate = inP > 0 ? Math.round(canc / inP * 100) : 0;
+    const prevIn = Number(po.in_period) || 0;
+    const prevRate = prevIn > 0 ? Math.round((Number(po.cancelled_in_period) || 0) / prevIn * 100) : null;
+    const rateNote = prevRate != null ? `نسبة الإلغاء ${rate}% (الشهر اللي قبله ${prevRate}%)` : `نسبة الإلغاء ${rate}%`;
     const avgH = o.avg_delivery_hours;
     return `
         <div class="grid grid-cols-2 gap-2">
-            ${adminDashKpi('طلبات الفترة', adminDashNum(inP), `شراء ${adminDashNum(o.purchase_in_period)} • نواقص ${adminDashNum(o.shortage_in_period)}`)}
+            ${adminDashKpi('طلبات الفترة', adminDashNum(inP), `شراء ${adminDashNum(o.purchase_in_period)} • نواقص ${adminDashNum(o.shortage_in_period)}`, '', adminDashDelta(inP, po.in_period))}
             ${adminDashKpi('مفتوحة دلوقتي', adminDashNum(o.open_now), 'بانتظار رد أو شحن')}
-            ${adminDashKpi('اتوصّلت', adminDashNum(o.delivered_in_period), avgH != null ? `متوسط ${adminDashNum(avgH)} ساعة للتوصيل` : 'لسه مفيش توصيل مكتمل')}
-            ${adminDashKpi('ملغية', adminDashNum(canc), `نسبة الإلغاء ${rate}%`, rate >= 25 ? 'bad' : '')}
+            ${adminDashKpi('اتوصّلت', adminDashNum(o.delivered_in_period), avgH != null ? `متوسط ${adminDashNum(avgH)} ساعة للتوصيل` : 'لسه مفيش توصيل مكتمل', '', adminDashDelta(o.delivered_in_period, po.delivered_in_period))}
+            ${adminDashKpi('ملغية', adminDashNum(canc), rateNote, rate >= 25 ? 'bad' : '', adminDashDelta(canc, po.cancelled_in_period, { invert: true }))}
         </div>
         ${adminDashCard('طلبات كل يوم', adminDashDailyChart(o.daily, { label: 'طلبات كل يوم' }))}
         ${adminDashCard('حالة الطلبات', adminDashSegments(o.by_status, ADMIN_DASH_STATUS_LABELS, { cancelled: ADMIN_DASH_RED, rejected: '#8A8F98', confirmed: ADMIN_DASH_GREEN, pending: '#F2994A' }))}
@@ -181,6 +215,7 @@ function adminDashOrdersTab(d) {
 
 function adminDashMoneyTab(d) {
     const m = d.money || {};
+    const pm = (d.prev && d.prev.money) || {};
     const repRemaining = Math.max(0, (Number(m.reps_due) || 0) - (Number(m.reps_confirmed) || 0));
     const reps = Array.isArray(m.reps) ? m.reps : [];
     const repsRows = reps.length ? reps.map(r => `
@@ -204,8 +239,8 @@ function adminDashMoneyTab(d) {
         </div>` : adminDashEmpty();
     return `
         <div class="grid grid-cols-2 gap-2">
-            ${adminDashKpi('مبيعات الفترة', adminDashMoney(m.sales_in_period), `${adminDashNum(m.entries_in_period)} عملية`)}
-            ${adminDashKpi('المدفوع فيها', adminDashMoney(m.paid_in_period), 'اللي اتسدد من المبيعات دي')}
+            ${adminDashKpi('مبيعات الفترة', adminDashMoney(m.sales_in_period), `${adminDashNum(m.entries_in_period)} عملية`, '', adminDashDelta(m.sales_in_period, pm.sales_in_period, { fmt: adminDashMoney }))}
+            ${adminDashKpi('المدفوع فيها', adminDashMoney(m.paid_in_period), 'اللي اتسدد من المبيعات دي', '', adminDashDelta(m.paid_in_period, pm.paid_in_period, { fmt: adminDashMoney }))}
             ${adminDashKpi('مستحق بين التجار', adminDashMoney(m.receivables_now), 'إجمالي الباقي لحد دلوقتي')}
             ${adminDashKpi('على المناديب', adminDashMoney(repRemaining), `سلّموا ${adminDashMoney(m.reps_confirmed)} من ${adminDashMoney(m.reps_due)}`, repRemaining > 0 ? 'bad' : '')}
         </div>
@@ -214,7 +249,7 @@ function adminDashMoneyTab(d) {
             Object.fromEntries((m.by_source || []).map(s => [s.source, Number(s.total) || 0])), ADMIN_DASH_SOURCE_LABELS))}
         ${adminDashCard('أعلى التجار مبيعًا', adminDashBarList(m.top_sellers, 'total', { fmt: adminDashMoney, subKey: 'orders', subLabel: 'عمليات ' }))}
         ${adminDashCard('أعلى المشترين', adminDashBarList(m.top_buyers, 'total', { fmt: adminDashMoney, color: '#2F80ED', subKey: 'orders', subLabel: 'عمليات ' }))}
-        ${adminDashCard('حسابات المناديب', repsTable, m.reps_pending > 0 ? `بانتظار تأكيد: ${adminDashMoney(m.reps_pending)}` : '')}`;
+        ${adminDashCard('حسابات المناديب', repsTable, m.reps_pending > 0 ? `بانتظار تأكيد: ${adminDashMoney(m.reps_pending)}` : 'لحد دلوقتي')}`;
 }
 
 function adminDashMarketTab(d) {
@@ -222,29 +257,47 @@ function adminDashMarketTab(d) {
     const ads = k.ads_by_status || {};
     const adLabels = { approved: 'معروض', pending: 'بانتظار المراجعة', rejected: 'مرفوض' };
     return `
-        ${adminDashCard('أكتر القطع طلبًا', adminDashBarList(k.top_parts, 'qty', { subKey: 'orders', subLabel: 'طلبات ' }), 'بالكمية')}
-        ${adminDashCard('أكتر الموديلات طلبًا', adminDashBarList(k.top_models, 'qty', { color: '#2F80ED', subKey: 'orders', subLabel: 'طلبات ' }), 'بالكمية')}
+        ${adminDashCard('أكتر المنتجات طلبًا', adminDashBarList(k.top_products, 'qty', { subKey: 'orders', subLabel: 'طلبات ', prevKey: 'prev_qty' }), 'قطعة + موديل • بالكمية')}
         ${adminDashCard('أكتر الماركات طلبًا', adminDashBarList(k.top_brands, 'qty', { color: '#9B51E0', subKey: 'orders', subLabel: 'طلبات ' }), 'بالكمية')}
         <div class="grid grid-cols-2 gap-2">
             ${adminDashKpi('أصناف ناقصة', adminDashNum(k.shortage_items), `${adminDashNum(k.shortage_owners)} تاجر • ${adminDashNum(k.shortage_qty)} قطعة`)}
             ${adminDashKpi('في السلات دلوقتي', adminDashNum(k.carts_items), `${adminDashNum(k.carts_buyers)} مشتري • ${adminDashNum(k.carts_qty)} قطعة`)}
         </div>
-        ${adminDashCard('أكتر القطع نقصًا', adminDashBarList(k.shortage_top_parts, 'qty', { color: '#F2994A' }), 'من سلات النواقص')}
-        ${adminDashCard('أكتر الموديلات نقصًا', adminDashBarList(k.shortage_top_models, 'qty', { color: '#F2994A' }))}
+        ${adminDashCard('أكتر المنتجات نقصًا', adminDashBarList(k.shortage_top_products, 'qty', { color: '#F2994A', subKey: 'owners', subLabel: 'تجار ' }), 'قطعة + موديل • من سلات النواقص (لحد دلوقتي)')}
         ${adminDashCard('الإعلانات', `
             <div class="mb-3 text-xs text-base-content/70">معروض فعليًا دلوقتي: <b class="text-base-content">${adminDashNum(k.ads_live)}</b></div>
             ${adminDashSegments(ads, adLabels, { approved: ADMIN_DASH_GREEN, rejected: ADMIN_DASH_RED, pending: '#F2994A' })}`)}`;
 }
 
 // ---------- الشاشة ----------
-function adminDashControlsHtml() {
-    const dayBtn = (n) => `<button type="button" onclick="adminDashSetDays(${n})" class="btn btn-xs ${ADMIN_DASH.days === n ? 'btn-neutral' : 'btn-ghost bg-base-200'}">${n} يوم</button>`;
+function adminDashRange(from, to) {
+    return from === to ? adminDashDate(from) : `${adminDashDate(from)} – ${adminDashDate(to)}`;
+}
+
+function adminDashControlsHtml(d) {
     const tabs = [['users', 'المستخدمون'], ['orders', 'الطلبات'], ['money', 'الفلوس'], ['market', 'السوق']];
+    const months = (d && Array.isArray(d.months)) ? d.months : [];
+    const cur = ADMIN_DASH.month;
+    const idx = months.indexOf(cur);
+    const older = idx >= 0 && idx < months.length - 1 ? months[idx + 1] : null;
+    const newer = idx > 0 ? months[idx - 1] : null;
+    const navBtn = (ym, label) => ym
+        ? `<button type="button" onclick="adminDashSetMonth('${ym}')" class="btn btn-xs btn-ghost bg-base-200">${label}</button>`
+        : `<button type="button" disabled class="btn btn-xs btn-ghost bg-base-200 opacity-40">${label}</button>`;
+    const select = months.length
+        ? `<select onchange="adminDashSetMonth(this.value)" class="select select-bordered select-xs bg-base-200 font-bold min-w-0" aria-label="اختيار الشهر">
+              ${months.map(m => `<option value="${m}" ${m === cur ? 'selected' : ''}>${escapeHtmlValue(adminDashMonthLabel(m))}${m === months[0] ? ' (الحالي)' : ''}</option>`).join('')}
+           </select>`
+        : `<span class="text-xs font-bold">الشهر الحالي</span>`;
+    const note = d && d.from
+        ? `الفترة ${adminDashRange(d.from, d.to)}${d.is_current ? ' (لحد النهارده)' : ''} • الأسهم مقارنة بـ ${adminDashRange(d.prev_from, d.prev_to)} من ${escapeHtmlValue(adminDashMonthLabel(d.prev_month))}`
+        : '';
     return `
-        <div class="flex items-center justify-between gap-2 mb-2 flex-shrink-0">
-            <div class="flex items-center gap-1.5">${dayBtn(7)}${dayBtn(30)}${dayBtn(90)}</div>
-            <span id="adminDashStamp" class="text-[11px] text-base-content/50"></span>
+        <div class="flex items-center justify-between gap-2 mb-1 flex-shrink-0">
+            <div class="flex items-center gap-1.5 min-w-0">${navBtn(older, 'الأقدم')}${select}${navBtn(newer, 'الأحدث')}</div>
+            <span id="adminDashStamp" class="text-[11px] text-base-content/50 flex-shrink-0"></span>
         </div>
+        <div class="text-[11px] text-base-content/50 mb-2 flex-shrink-0">${note}</div>
         <div role="tablist" class="tabs tabs-boxed bg-base-200 mb-3 flex-shrink-0">
             ${tabs.map(t => `<button type="button" role="tab" onclick="adminDashSetTab('${t[0]}')" class="tab flex-1 text-xs sm:text-sm ${ADMIN_DASH.tab === t[0] ? 'tab-active font-bold' : ''}">${t[1]}</button>`).join('')}
         </div>`;
@@ -282,8 +335,8 @@ function adminDashPaint() {
     const controls = document.getElementById('adminDashControls');
     const body = document.getElementById('adminDashBody');
     if (!controls || !body) return;
-    controls.innerHTML = adminDashControlsHtml();
-    const entry = ADMIN_DASH.cache[ADMIN_DASH.days];
+    const entry = ADMIN_DASH.cache[ADMIN_DASH.month];
+    controls.innerHTML = adminDashControlsHtml(entry ? entry.data : (ADMIN_DASH.lastData || null));
     if (!entry) return;
     const d = entry.data;
     const stamp = document.getElementById('adminDashStamp');
@@ -296,14 +349,14 @@ function adminDashPaint() {
 async function adminDashLoad(force) {
     const body = document.getElementById('adminDashBody');
     if (!body) return;
-    const days = ADMIN_DASH.days;
-    if (!force && ADMIN_DASH.cache[days]) { adminDashPaint(); return; }
+    const req = ADMIN_DASH.month; // null = الشهر الحالي (أول مرة)
+    if (!force && req && ADMIN_DASH.cache[req]) { adminDashPaint(); return; }
 
-    document.getElementById('adminDashControls').innerHTML = adminDashControlsHtml();
+    document.getElementById('adminDashControls').innerHTML = adminDashControlsHtml(ADMIN_DASH.lastData ? { months: ADMIN_DASH.lastData.months } : null);
     body.innerHTML = `<div class="text-center text-base-content/50 text-sm py-10"><span class="loading loading-spinner loading-sm align-middle ms-2"></span> جاري حساب الأرقام...</div>`;
     try {
-        const { data, error } = await supabaseClient.rpc('admin_dashboard_summary', { p_user_id: currentUserId, p_days: days });
-        if (days !== ADMIN_DASH.days || !document.getElementById('adminDashBody')) return;
+        const { data, error } = await supabaseClient.rpc('admin_dashboard_summary_v2', { p_user_id: currentUserId, p_month: req });
+        if (req !== ADMIN_DASH.month || !document.getElementById('adminDashBody')) return;
         if (error) {
             body.innerHTML = `<div class="text-center text-error text-sm py-8">تعذر جلب البيانات: ${escapeHtmlValue(error.message)}<div class="text-xs text-base-content/50 mt-2">اتأكد إن سكريبت الـ SQL اتشغّل في Supabase.</div></div>`;
             return;
@@ -312,7 +365,9 @@ async function adminDashLoad(force) {
             body.innerHTML = `<div class="text-center text-error text-sm py-8">${escapeHtmlValue((data && data.message) || 'غير مسموح')}</div>`;
             return;
         }
-        ADMIN_DASH.cache[days] = { data: data, at: Date.now() };
+        ADMIN_DASH.month = data.month;
+        ADMIN_DASH.lastData = data;
+        ADMIN_DASH.cache[data.month] = { data: data, at: Date.now() };
         adminDashPaint();
     } catch (err) {
         console.error('Admin dashboard error:', err);
@@ -320,9 +375,9 @@ async function adminDashLoad(force) {
     }
 }
 
-function adminDashSetDays(n) {
-    if (ADMIN_DASH.days === n) return;
-    ADMIN_DASH.days = n;
+function adminDashSetMonth(ym) {
+    if (!ym || ADMIN_DASH.month === ym) return;
+    ADMIN_DASH.month = ym;
     adminDashLoad(false);
 }
 
