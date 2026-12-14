@@ -1192,6 +1192,11 @@ async function renderCompatAdminScreen() {
         syncRow.innerHTML = `<div class="s3-ri">${uiIcon('link', 'w-5 h-5')}</div><div class="s3-rt"><b>مزامنة على الموقع</b><small id="cadmSyncBadge">جاري الحساب...</small></div>${S3_CHEV_SVG}`;
         syncRow.addEventListener('click', cadmSyncScreen);
         extra.append(syncRow);
+        const revRow = cadmEl('div', { className: 's3-row', role: 'button', tabIndex: 0 });
+        revRow.style.marginTop = '12px';
+        revRow.innerHTML = `<div class="s3-ri">${uiIcon('database', 'w-5 h-5')}</div><div class="s3-rt"><b>مراجعة المجموعات</b><small>مجموعات صغيرة/كبيرة، استثناءات، أكواد من غير مجموعة</small></div>${S3_CHEV_SVG}`;
+        revRow.addEventListener('click', cadmReviewScreen);
+        extra.append(revRow);
         cadmSyncRows().then(rows => {
             const b = document.getElementById('cadmSyncBadge');
             if (b) b.textContent = cadmSyncTotal(rows) ? 'غير متزامن: ' + cadmSyncTotal(rows) + ' تغيير (معاينة قبل التنفيذ)' : 'كل حاجة متزامنة';
@@ -1333,6 +1338,29 @@ async function cadmSyncScreen() {
         box.append(cadmEl('div', { className: 'cv-wrap' }, [cadmEl('table', { className: 'cv-tbl' }, [cadmEl('thead', {}, [head]), cadmEl('tbody', {}, body)])]));
     };
     draw();
+}
+
+// ---------- مراجعة المجموعات (قراءة فقط) ----------
+async function cadmReviewScreen() {
+    const box = cadmShell('renderCompatAdminScreen()', 'مراجعة المجموعات');
+    let d;
+    try { d = await cadmRpc('compat_review', {}, 'مراجعة المجموعات'); }
+    catch (e) { box.innerHTML = '<div class="s3-sec"><div class="s3-errt">تعذر تحميل المراجعة</div></div>'; return; }
+    const partName = k => (CADM_COV_PARTS.find(p => p[0] === k) || [k, k])[1];
+    const section = (title, list, cols, rowFn) => {
+        box.append(cadmEl('div', { className: 's3-sec' }, [
+            cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: title }), cadmEl('span', { className: 's3-count', textContent: String(list.length) })])
+        ]));
+        if (!list.length) { box.append(cadmEl('div', { className: 'cadm-hint', textContent: 'مفيش' })); return; }
+        const head = cadmEl('tr', {}, cols.map(t => cadmEl('th', { textContent: t })));
+        const body = list.map(x => cadmEl('tr', {}, rowFn(x).map(v => cadmEl('td', { textContent: String(v == null ? '' : v) }))));
+        box.append(cadmEl('div', { className: 'cv-wrap' }, [cadmEl('table', { className: 'cv-tbl' }, [cadmEl('thead', {}, [head]), cadmEl('tbody', {}, body)])]));
+    };
+    box.innerHTML = '';
+    section('مجموعات فيها جهاز واحد أو فاضية', d.small || [], ['القطعة', 'المجموعة', 'أجهزة'], x => [partName(x.part), x.group, x.members]);
+    section('مجموعات فيها أكتر من 40 جهاز', d.big || [], ['القطعة', 'المجموعة', 'أجهزة'], x => [partName(x.part), x.group, x.members]);
+    section('استثناءات (كود الجهاز مختلف عن المجموعة)', d.exceptions || [], ['الماركة', 'الجهاز', 'كود المجموعة', 'كوده القديم'], x => [cadmBrandName(x.brand), x.model_name || x.model, x.group_code, x.old_code]);
+    section('أجهزة كودها في الجدول من غير مجموعة بطارية' + (d.code_no_group_shown > 200 ? ' (أول 200)' : ''), d.code_no_group || [], ['الماركة', 'الجهاز', 'الكود'], x => [cadmBrandName(x.brand), x.model, x.code]);
 }
 
 // ---------- 2) القطع ----------
