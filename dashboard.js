@@ -1285,13 +1285,51 @@ async function cadmSyncScreen() {
                 box.prepend(m2);
             } catch (e) { run.disabled = false; msg.textContent = 'ما اتنفّذش. مفيش حاجة اتكتبت.'; }
         });
-        box.append(run, msg);
-        const head = cadmEl('tr', {}, ['المجموعة', 'أجهزة', 'الحالة', 'الاسم في القديم', 'موديل جديد', 'هتتكتب', 'كود بطارية', 'هتتشال']
+        const undo = cadmEl('button', { type: 'button', className: 'cadm-btn', textContent: 'تراجع عن آخر مزامنة' });
+        undo.style.margin = '10px 6px';
+        undo.addEventListener('click', async () => {
+            if (!confirm('هيتراجع عن آخر مزامنة اتعملت (أي ماركة/قطعة). الموديلات اللي اتضافت للموقع هتفضل موجودة. تكمّل؟')) return;
+            try { const res = await cadmRpc('compat_sync_undo', {}, 'التراجع عن المزامنة'); rows = await cadmSyncRows(); draw(); box.prepend(cadmEl('div', { className: 's3-note', textContent: String(res) })); }
+            catch (e) { msg.textContent = 'ما اتنفّذش التراجع. مفيش حاجة اتغيّرت.'; }
+        });
+        const clean = cadmEl('button', { type: 'button', className: 'cadm-btn', textContent: 'تنضيف أسماء +N' });
+        clean.style.margin = '10px 0';
+        clean.addEventListener('click', async () => {
+            try {
+                const pv = await cadmRpc('compat_names_cleanup', { p_apply: false }, 'معاينة التنضيف');
+                const ok = (pv || []).filter(x => x.status === 'ok');
+                const sk = (pv || []).length - ok.length;
+                if (!ok.length) { msg.textContent = 'مفيش أسماء فيها +N محتاجة تنضيف' + (sk ? ' (' + sk + ' هيتعارضوا فاتعدّوا)' : ''); return; }
+                const sample = ok.slice(0, 12).map(x => x.old + '  ←  ' + x.new).join('\n');
+                if (!confirm('هيتغيّر اسم ' + ok.length + ' مجموعة' + (sk ? ' (و' + sk + ' هيتعدّوا لتعارض)' : '') + ':\n' + sample + (ok.length > 12 ? '\n...' : '') + '\n\nتكمّل؟')) return;
+                await cadmRpc('compat_names_cleanup', { p_apply: true }, 'تنضيف الأسماء');
+                rows = await cadmSyncRows(); draw();
+                box.prepend(cadmEl('div', { className: 's3-note', textContent: 'اتنضّف ' + ok.length + ' اسم' }));
+            } catch (e) { msg.textContent = 'ما اتنفّذش التنضيف.'; }
+        });
+        box.append(run, undo, clean, msg);
+        const head = cadmEl('tr', {}, ['المجموعة', 'تسمية', 'أجهزة', 'الحالة', 'الاسم في القديم', 'موديل جديد', 'هتتكتب', 'كود بطارية', 'هتتشال']
             .map(t => cadmEl('th', { textContent: t })));
         const body = list.map(r => cadmEl('tr', {}, [
-            r.group, r.members, act[r.action] || r.action, r.action === 'create' ? '—' : (r.legacy_name || ''),
+            r.group, '__rename__', r.members, act[r.action] || r.action, r.action === 'create' ? '—' : (r.legacy_name || ''),
             r.new_models || 0, r.to_write || 0, r.battery_writes || 0, r.to_clear || 0
-        ].map(v => cadmEl('td', { textContent: String(v) }))));
+        ].map(v => {
+            if (v !== '__rename__') return cadmEl('td', { textContent: String(v) });
+            return cadmEl('td', {}, []);
+        })));
+        body.forEach((tr, i) => {
+            const r = list[i];
+            const b = cadmEl('button', { type: 'button', className: 'cadm-btn', textContent: 'غيّر' });
+            b.addEventListener('click', async () => {
+                const nn = prompt('الاسم الجديد للمجموعة:', r.group);
+                if (!nn || nn.trim() === r.group) return;
+                try {
+                    const res = await cadmRpc('compat_rename_group', { p_part: cur, p_old: r.group, p_new: nn.trim() }, 'إعادة التسمية');
+                    rows = await cadmSyncRows(); draw(); box.prepend(cadmEl('div', { className: 's3-note', textContent: String(res) }));
+                } catch (e) { msg.textContent = 'ما اتغيّرش الاسم.'; }
+            });
+            tr.children[1].append(b);
+        });
         box.append(cadmEl('div', { className: 'cv-wrap' }, [cadmEl('table', { className: 'cv-tbl' }, [cadmEl('thead', {}, [head]), cadmEl('tbody', {}, body)])]));
     };
     draw();
