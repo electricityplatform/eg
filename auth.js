@@ -62,6 +62,17 @@ async function handleLoginSubmit(e) {
         p_password: password
     });
 
+    // رمز مؤقت من المدير: لازم يحط رمزه الجديد الأول
+    if (data && data.must_change) {
+        localStorage.removeItem('saved_password');
+        renderTempPasswordChange(phone, password);
+        return;
+    }
+    if (data && data.success === false && data.message && data.message.indexOf('انتهت صلاحيته') !== -1) {
+        alert(data.message);
+        return;
+    }
+
     let staffLogin = false;
     if (error || !data || !data.id) {
         // مش حساب عادي؟ جرّب حساب موظف (رقم التليفون + الرمز)
@@ -105,6 +116,57 @@ async function handleLoginSubmit(e) {
     renderMainDashboard();
     loadDynamicMenuIntoSidebar();
     if (typeof loadProfilePhoto === 'function') loadProfilePhoto();
+}
+
+// ================= تغيير الرمز المؤقت (أول دخول بعد ما المدير يعيّن رمز) =================
+function renderTempPasswordChange(phone, temp) {
+    window._tmpPw = { phone: phone, temp: temp };
+    const html = `
+        <div class="auth-screen">
+            <div class="auth-hero teal-floral">
+                <div class="brand"><span class="brand-chip">${logoImg()}</span><span>ELECTRICITY</span></div>
+            </div>
+            <div class="auth-card">
+                <div class="auth-avatar">${uiIcon('key', 'w-9 h-9')}</div>
+                <h1 class="text-center font-bold text-lg text-primary mb-2">اختار رمزك الجديد</h1>
+                <p class="text-center text-xs text-base-content/70 mb-4">دخلت بالرمز المؤقت. حط رمز جديد (6 أحرف أو أرقام على الأقل) وتدخل بيه.</p>
+                <form onsubmit="handleTempPasswordSubmit(event)" class="flex flex-col gap-2">
+                    <div class="line-field">
+                        ${uiIcon('cog', 'w-5 h-5')}
+                        <input type="password" id="tmpNewPw" required minlength="6" autocomplete="new-password" placeholder="الرمز الجديد" dir="ltr">
+                    </div>
+                    <div class="line-field">
+                        ${uiIcon('cog', 'w-5 h-5')}
+                        <input type="password" id="tmpNewPw2" required minlength="6" autocomplete="new-password" placeholder="تأكيد الرمز الجديد" dir="ltr">
+                    </div>
+                    <button type="submit" class="btn btn-primary w-40 mx-auto mt-2">حفظ</button>
+                    <button type="button" onclick="renderLoginScreen()" class="btn btn-ghost btn-sm text-primary mx-auto">رجوع</button>
+                </form>
+            </div>
+        </div>`;
+    document.getElementById('appContainer').innerHTML = html;
+}
+
+async function handleTempPasswordSubmit(e) {
+    e.preventDefault();
+    const t = window._tmpPw || {};
+    const p1 = document.getElementById('tmpNewPw').value;
+    const p2 = document.getElementById('tmpNewPw2').value;
+    if (p1.length < 6) { alert('الرمز لازم يكون 6 أحرف أو أرقام على الأقل'); return; }
+    if (p1 !== p2) { alert('الرمزين مش متطابقين'); return; }
+    if (p1 === t.temp) { alert('الرمز الجديد لازم يكون مختلف عن المؤقت'); return; }
+    const { data, error } = await supabaseClient.rpc('change_temp_password', {
+        p_phone_number: t.phone, p_temp: t.temp, p_new: p1
+    });
+    if (error || !data || data.success !== true) {
+        alert((data && data.message) || (error && error.message) || 'ما اتغيّرش الرمز');
+        return;
+    }
+    window._tmpPw = null;
+    alert(data.message || 'تم تغيير الرمز. ادخل بالرمز الجديد.');
+    renderLoginScreen();
+    const ph = document.getElementById('loginPhone');
+    if (ph) ph.value = t.phone;
 }
 
 function loginAsVisitor() {
