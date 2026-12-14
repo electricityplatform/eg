@@ -134,14 +134,16 @@ function adminDashBarList(rows, valueKey, opts) {
     const max = Math.max(...list.map(r => Number(r[valueKey]) || 0), 1);
     const fmt = opts.fmt || adminDashNum;
     const color = opts.color || ADMIN_DASH_GREEN;
-    return `<div class="space-y-2.5">${list.map(r => {
+    return `<div class="space-y-2.5">${list.map((r, idx) => {
         const v = Number(r[valueKey]) || 0;
         const w = Math.max(2, (v / max) * 100);
         const sub = opts.subKey && r[opts.subKey] != null ? `<span class="text-base-content/50 font-normal"> • ${escapeHtmlValue(opts.subLabel || '')}${adminDashNum(r[opts.subKey])}</span>` : '';
+        const click = opts.onClick ? ` onclick="${opts.onClick}(${idx})" role="button" tabindex="0" style="cursor:pointer"` : '';
+        const more = opts.onClick ? '<span class="text-base-content/40 ms-1">‹</span>' : '';
         return `
-            <div>
+            <div${click}>
                 <div class="flex items-center justify-between gap-2 text-xs mb-1">
-                    <span class="truncate" dir="auto">${escapeHtmlValue(r.name)}${sub}</span>
+                    <span class="truncate" dir="auto">${escapeHtmlValue(r.name)}${sub}${more}</span>
                     <span class="font-bold flex-shrink-0 flex items-baseline gap-1.5">${fmt(v)}${opts.prevKey ? adminDashDelta(v, r[opts.prevKey], { fmt: fmt }) : ''}</span>
                 </div>
                 <div class="h-2 rounded-full bg-base-200 overflow-hidden"><div class="h-2 rounded-full" style="width:${w.toFixed(1)}%;background:${color}"></div></div>
@@ -257,7 +259,7 @@ function adminDashMarketTab(d) {
     const ads = k.ads_by_status || {};
     const adLabels = { approved: 'معروض', pending: 'بانتظار المراجعة', rejected: 'مرفوض' };
     return `
-        ${adminDashCard('أكتر المنتجات طلبًا', adminDashBarList(k.top_products, 'qty', { subKey: 'orders', subLabel: 'طلبات ', prevKey: 'prev_qty' }), 'قطعة + موديل • بالكمية')}
+        ${adminDashCard('أكتر المنتجات طلبًا', adminDashBarList(k.top_products, 'qty', { subKey: 'orders', subLabel: 'طلبات ', prevKey: 'prev_qty', onClick: 'adminDashOpenProduct' }), 'قطعة + موديل • دوس على المنتج لتفصيله')}
         ${adminDashCard('أكتر الماركات طلبًا', adminDashBarList(k.top_brands, 'qty', { color: '#9B51E0', subKey: 'orders', subLabel: 'طلبات ' }), 'بالكمية')}
         <div class="grid grid-cols-2 gap-2">
             ${adminDashKpi('أصناف ناقصة', adminDashNum(k.shortage_items), `${adminDashNum(k.shortage_owners)} تاجر • ${adminDashNum(k.shortage_qty)} قطعة`)}
