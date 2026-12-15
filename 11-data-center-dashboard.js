@@ -277,7 +277,7 @@ function adminDashRange(from, to) {
 }
 
 function adminDashControlsHtml(d) {
-    const tabs = [['users', 'المستخدمون'], ['orders', 'الطلبات'], ['money', 'الفلوس'], ['market', 'السوق']];
+    const tabs = [['users', 'المستخدمون'], ['orders', 'الطلبات'], ['money', 'الفلوس'], ['market', 'السوق'], ['signals', 'السوق الذكي']];
     const months = (d && Array.isArray(d.months)) ? d.months : [];
     const cur = ADMIN_DASH.month;
     const idx = months.indexOf(cur);
@@ -343,7 +343,8 @@ function adminDashPaint() {
     const d = entry.data;
     const stamp = document.getElementById('adminDashStamp');
     if (stamp) stamp.textContent = 'اتحدّثت ' + new Date(entry.at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    const renderers = { users: adminDashUsersTab, orders: adminDashOrdersTab, money: adminDashMoneyTab, market: adminDashMarketTab };
+    const renderers = { users: adminDashUsersTab, orders: adminDashOrdersTab, money: adminDashMoneyTab, market: adminDashMarketTab,
+        signals: (dd) => (typeof adminDashSignalsTab === 'function' ? adminDashSignalsTab(dd) : '') };
     body.innerHTML = (renderers[ADMIN_DASH.tab] || adminDashUsersTab)(d);
     body.scrollTop = 0;
 }
