@@ -32,9 +32,16 @@
     }
     function resetSession() { sid = null; lsSet('trk_sid', ''); lsSet('trk_last', '0'); lastScreenKey = ''; }
 
+    // حساب الأدمن/المدير مبيتسجّلش له أي تتبع (بيجرّب التطبيق ومش مستخدم حقيقي)
+    function isAdmin() {
+        try { return typeof currentUserRole !== 'undefined' && ['أدمن', 'مدير'].indexOf(String(currentUserRole || '').trim()) !== -1; }
+        catch (e) { return false; }
+    }
+
     // ---------- التسجيل في الطابور ----------
     function add(ev) {
         try {
+            if (isAdmin()) { queue.length = 0; return; }
             session();
             if (isNew) {
                 isNew = false;
@@ -64,6 +71,7 @@
         };
     }
     function flush() {
+        if (isAdmin()) { queue = []; return; }
         if (sending || !queue.length || !origRpc) return;
         session();
         var batch = takeBatch();
@@ -79,6 +87,7 @@
     // عند قفل الصفحة: fetch بـ keepalive عشان يكمل بعد ما الصفحة تتقفل
     function flushOnExit() {
         try {
+            if (isAdmin()) { queue = []; return; }
             add({ e: 'session_end', screen: curScreen() });
             if (!queue.length) return;
             var batch = takeBatch();
