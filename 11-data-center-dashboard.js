@@ -249,8 +249,8 @@ function adminDashMoneyTab(d) {
         ${adminDashCard('المبيعات كل يوم', adminDashDailyChart(m.daily, { money: true, label: 'المبيعات كل يوم' }))}
         ${adminDashCard('المبيعات حسب النوع', adminDashSegments(
             Object.fromEntries((m.by_source || []).map(s => [s.source, Number(s.total) || 0])), ADMIN_DASH_SOURCE_LABELS))}
-        ${adminDashCard('أعلى التجار مبيعًا', adminDashBarList(m.top_sellers, 'total', { fmt: adminDashMoney, subKey: 'orders', subLabel: 'عمليات ' }))}
-        ${adminDashCard('أعلى المشترين', adminDashBarList(m.top_buyers, 'total', { fmt: adminDashMoney, color: '#2F80ED', subKey: 'orders', subLabel: 'عمليات ' }))}
+        ${adminDashCard('أعلى التجار مبيعًا', adminDashBarList(m.top_sellers, 'total', { fmt: adminDashMoney, subKey: 'orders', subLabel: 'عمليات ', onClick: 'adminDashOpenSeller' }), 'دوس على التاجر لتفصيله')}
+        ${adminDashCard('أعلى المشترين', adminDashBarList(m.top_buyers, 'total', { fmt: adminDashMoney, color: '#2F80ED', subKey: 'orders', subLabel: 'عمليات ', onClick: 'adminDashOpenBuyer' }), 'دوس على المشتري لتفصيله')}
         ${adminDashCard('حسابات المناديب', repsTable, m.reps_pending > 0 ? `بانتظار تأكيد: ${adminDashMoney(m.reps_pending)}` : 'لحد دلوقتي')}`;
 }
 
@@ -369,6 +369,7 @@ async function adminDashLoad(force) {
         }
         ADMIN_DASH.month = data.month;
         ADMIN_DASH.lastData = data;
+        if (typeof adminPartyAttach === 'function') await adminPartyAttach(data); // قوايم التجار والمشترين بالـ id (الخطوة 5)
         ADMIN_DASH.cache[data.month] = { data: data, at: Date.now() };
         adminDashPaint();
     } catch (err) {
