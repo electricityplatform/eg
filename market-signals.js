@@ -1,10 +1,11 @@
 // مركز البيانات (15) - السوق الذكي (الخطوة 7أ): شحيح/هيغلى، الأكتر طلبًا، الراكد، وتفصيل كل منتج.
 // بيعتمد على دالتي السيرفر admin_market_signals و admin_market_signal_detail (محمية للأدمن والمدير)
 // ومساعدات من 11-data-center-dashboard.js. بيتعرض في تبويب "السوق الذكي" في لوحة التحكم.
+// فوقه زرارين: "إشارات السوق" (الخطوة 7أ) و"الفرص والقمع" (الخطوة 7ب، من market-opportunities.js).
 (function () {
     'use strict';
 
-    var MS = { days: 30, data: null, at: 0, loading: false, error: '', open: null, detail: {} };
+    var MS = { days: 30, data: null, at: 0, loading: false, error: '', open: null, detail: {}, view: 'signals' };
     var TTL = 5 * 60 * 1000;
     var esc = function (x) { return escapeHtmlValue(String(x == null ? '' : x)); };
     var num = function (n) { return adminDashNum(n); };
@@ -57,7 +58,7 @@
                     + '<td class="text-center">' + (r.wholesale != null ? adminDashMoney(r.wholesale) : '—') + '</td>'
                     + '<td class="text-center">' + (r.retail != null ? adminDashMoney(r.retail) : '—') + '</td></tr>';
             }).join('') + '</tbody></table>'
-            + '<div class="text-[11px] text-base-content/50 mt-1">الأسعار دي أقل سعر في كل الجودات، والهامش حسب الجودة هييجي في 7ب.</div>'
+            + '<div class="text-[11px] text-base-content/50 mt-1">الأسعار دي أقل سعر في كل الجودات. الهامش حسب الجودة في زرار «الفرص والقمع».</div>'
             : '<div class="text-xs text-base-content/50 py-1">مفيش تاجر مسعّره</div>';
 
         var c = d.counts || {}, od = d.orders || [];
@@ -115,7 +116,7 @@
         }).join('');
     }
 
-    function html() {
+    function signalsHtml() {
         var d = MS.data;
         if (MS.error) return '<div class="text-center text-error text-sm py-8">' + esc(MS.error)
             + '<div class="text-xs text-base-content/50 mt-2">اتأكد إن سكريبت الخطوة 7أ اتشغّل في Supabase.</div></div>';
@@ -135,6 +136,16 @@
             + kpis
             + hotCard(d.hot || []) + topCard(d.top || [])
             + deadCard(d.dead || [], d.slow || [], s.dead, b.tracking_days < 14 ? 'الحكم على الراكد حاليًا على الطلبات الفعلية بس لأن البحث والمشاهدة لسه بيتجمعوا.' : '');
+    }
+
+    function viewSwitch() {
+        return '<div class="flex gap-1">' + [['signals', 'إشارات السوق'], ['opps', 'الفرص والقمع']].map(function (v) {
+            return '<button type="button" onclick="msView(\'' + v[0] + '\')" class="btn btn-sm flex-1 ' + (MS.view === v[0] ? 'btn-primary' : 'btn-ghost bg-base-200') + '">' + v[1] + '</button>';
+        }).join('') + '</div>';
+    }
+    function html() {
+        var body = (MS.view === 'opps' && typeof window.msOppsHtml === 'function') ? window.msOppsHtml() : signalsHtml();
+        return viewSwitch() + body;
     }
 
     function paint() {
@@ -160,8 +171,16 @@
 
     // ---------- بيتنادى من 11-data-center-dashboard.js ----------
     window.adminDashSignalsTab = function () {
-        if (!MS.data || Date.now() - MS.at > TTL) { if (!MS.loading) setTimeout(load, 0); }
+        if (MS.view === 'signals' && (!MS.data || Date.now() - MS.at > TTL)) { if (!MS.loading) setTimeout(load, 0); }
         return '<div class="space-y-3">' + html() + '</div>';
+    };
+
+    window.msPaint = paint;
+    window.msView = function (v) {
+        if (MS.view === v) return;
+        MS.view = v;
+        paint();
+        if (v === 'signals' && (!MS.data || Date.now() - MS.at > TTL) && !MS.loading) load();
     };
 
     window.msDays = function (n) {
