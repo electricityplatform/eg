@@ -11,10 +11,14 @@ function adminDashOpenProduct(i) {
     if (!p) return;
     ADMIN_PROD.key = { part: p.part, brand: p.brand, model_key: p.model_key, name: p.name };
     ADMIN_PROD.data = null;
+    ADMIN_PROD.back = null;
     renderAdminProductScreen();
 }
 
 function adminProdBack() {
+    const b = ADMIN_PROD.back; // لو اتفتحت من شاشة تاجر/مشتري نرجع لها
+    ADMIN_PROD.back = null;
+    if (typeof b === 'function') { b(); return; }
     ADMIN_DASH.tab = 'market';
     renderAdminDashboardScreen();
 }
