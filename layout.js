@@ -3288,6 +3288,11 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
         if (!body || my !== tok || !d) return;
         entries = Array.isArray(d.entries) ? d.entries : [];
         const pays = Array.isArray(d.payments) ? d.payments : [];
+        let pcs = [];
+        try { const x = await rpc('my_pay_changes', { p_user_id: currentUserId }); pcs = (Array.isArray(x) ? x : []).filter(q => q.mine_as === 'seller' && String(q.buyer_id) === String(otherId)); } catch (_) { pcs = []; }
+        const pcHtml = pcs.map(q => '<div class="s3-sec s3-req"><div class="s3-sec-h"><b>⏳ طلب تغيير دفع بانتظار المندوب</b></div>'
+            + '<div class="s3-req-d" dir="auto">' + esc(q.summary || '') + ' • ' + fmt(q.amount) + ' • إلى ' + (q.to_method === 'courier' ? 'على المندوب' : 'آجل') + '</div>'
+            + '<div class="s3-req-a"><button type="button" class="s3-buy alt" onclick="ledgerCancelPc(' + q.id + ',this)">إلغاء الطلب</button></div></div>').join('');
         const owe = entries.filter(e => !e.i_am_seller).reduce((s, e) => s + Number(e.amount) - Number(e.paid_amount), 0);
         const get = entries.filter(e => e.i_am_seller).reduce((s, e) => s + Number(e.amount) - Number(e.paid_amount), 0);
         const form = function (role, label, btn, color) {
@@ -3298,12 +3303,23 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
         body.innerHTML = '<div class="s3-hd"><h2 class="s3-title" dir="auto">' + esc(d.name || 'تاجر') + '</h2></div>'
             + '<div class="lg-sum"><div class="lg-box"><small>عليك</small><span class="lg-owe" dir="ltr">' + fmt(owe) + '</span></div>'
             + '<div class="lg-box"><small>ليك</small><span class="lg-get" dir="ltr">' + fmt(get) + '</span></div></div>'
+            + pcHtml
             + (owe > 0 ? form('buyer', 'مستحق عليك', 'تم دفع المبلغ', 'lg-owe') : '')
             + (get > 0 ? form('seller', 'مستحق ليك', 'استلمت المبلغ', 'lg-get') : '')
             + (pays.length ? '<div class="nk-d" style="text-align:center">الدفعات</div>' + pays.map(payCard).join('') : '')
             + '<div class="nk-d" style="text-align:center">القيود</div>'
             + (entries.length ? entries.map(entryCard).join('') : '<div class="s3-empty">لا توجد قيود</div>');
     }
+    window.ledgerCancelPc = async function (id, btn) {
+        if (!confirm('تلغي طلب تغيير طريقة الدفع؟')) return;
+        btn.disabled = true;
+        try {
+            const r = await rpc('seller_cancel_pay_change', { p_user_id: currentUserId, p_id: id });
+            if (r && r.success === false) { alert(r.message || 'تعذر الإلغاء'); btn.disabled = false; return; }
+            toast('اتلغى الطلب ✓');
+        } catch (x) { console.error(x); alert('حدث خطأ: ' + (x && x.message ? x.message : x)); btn.disabled = false; return; }
+        renderDetail(cur);
+    };
     window.ledgerOpen = renderList;
     window.ledgerOpenWith = renderDetail;
 
@@ -3398,7 +3414,7 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
             try {
                 const r = await rpc('ledger_update_entry', { p_user_id: currentUserId, p_entry_id: e.id, p_amount: amt, p_pay_method: method, p_courier_id: cid });
                 if (r && r.success === false) { alert(r.message || 'تعذر الحفظ'); btn.disabled = false; return; }
-                ov.remove(); toast('تم الحفظ ✓');
+                ov.remove(); toast(r && r.pending ? (r.message || 'اتبعت للمندوب للموافقة') : 'تم الحفظ ✓');
             } catch (x) { console.error(x); alert('حدث خطأ: ' + (x && x.message ? x.message : x)); btn.disabled = false; return; }
             renderDetail(cur);
         };
