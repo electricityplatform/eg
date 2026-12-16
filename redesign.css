@@ -438,3 +438,8 @@ html body #appContainer .s3-tbl .s3-pr>.n,html body #appContainer .s3-tbl .s3-ph
 html body #appContainer .s3-tbl .s3-pr>:not(:first-child):not(.s3-pdesc),html body #appContainer .s3-tbl .s3-ph>:not(:first-child){border-inline-start:1px solid var(--s3-line)}
 html body #appContainer .s3-tbl .s3-pr>.s3-pdesc{justify-content:flex-start;padding:5px 10px;border-top:1px dashed var(--s3-line)}
 html body #appContainer .s3-tbl .s3-buy{display:block;width:100%;padding:7px 4px}
+
+/* ---- مسافة بين كل جودة والتانية علشان أزرار «اشتري» ماتبقاش لازقة ---- */
+html body #appContainer .s3-tbl{border:0;border-radius:0;overflow:visible}
+html body #appContainer .s3-tbl .s3-ph,html body #appContainer .s3-tbl .s3-pr{border:1px solid var(--s3-line);border-radius:14px;overflow:hidden}
+html body #appContainer .s3-tbl .s3-pr{margin-top:10px}
