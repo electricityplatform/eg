@@ -1123,7 +1123,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
                 + (groupBased && it.key ? '<div class="s3-chips">' + mprChipHtml(it.key) + '</div>' : '')
                 + '<div class="s3-tbl">' + head + rows + '</div></div>';
         }).join('');
-        return '<div class="s3-seller"><div class="s3-seller-h">'
+        return '<div class="s3-seller" data-seller="' + esc(seller.seller_id) + '"><div class="s3-seller-h">'
             + '<i><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M5 10v10h14V10M4 10l1-6h14l1 6"></path></svg></i>'
             + '<b dir="auto">' + esc(seller.seller_name) + '</b></div>' + items + '</div>';
     }
