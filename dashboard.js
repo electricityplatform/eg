@@ -674,10 +674,43 @@ async function mprBuildPurchaseSection(partName) {
     return [title, ...sellers.map(sl => mprSellerCardHtml(sl, groupBased))];
 }
 
+// ---------- شريط التنقل بين قطع نفس الموديل (سحب يمين وشمال) ----------
+let mprPartsCache = null;
+async function mprPartsStrip(current) {
+    const box = document.getElementById('mprBox');
+    if (!box) return;
+    const strip = document.createElement('div');
+    strip.className = 's3-parts';
+    box.before(strip);
+    if (!mprPartsCache) {
+        try {
+            const { data, error } = await supabaseClient.rpc('get_spare_parts');
+            if (!error && data && data.length) mprPartsCache = data;
+        } catch (e) { console.error('Parts strip error:', e); }
+    }
+    if (!strip.isConnected) return;
+    // لو فشل الجلب نشيل الشريط، وأول فتح جاي هيحاول تاني
+    if (!mprPartsCache) { strip.remove(); return; }
+    strip.innerHTML = mprPartsCache.map(p => {
+        const k = partImgKey(p);
+        const on = p === current;
+        const name = String(p).split(/\s+[-–—]\s+/)[0];
+        return `<button type="button" class="s3-part${on ? ' on' : ''}" ${on ? 'aria-current="true"' : `onclick="renderPartDetailsFinal(${jsArg(p)})"`}>
+            ${k ? `<img src="${k}.webp" alt="">` : uiIcon('cog', 'w-5 h-5')}<span>${escapeHtmlValue(name)}</span></button>`;
+    }).join('');
+    // نجيب القطعة المختارة في نص الشريط من غير ما الصفحة نفسها تتحرك
+    const act = strip.querySelector('.on');
+    if (act) {
+        const a = act.getBoundingClientRect(), s = strip.getBoundingClientRect();
+        strip.scrollBy({ left: a.left + a.width / 2 - (s.left + s.width / 2) });
+    }
+}
+
 async function renderBuyPartScreen(partName = '') {
     document.getElementById('appContainer').innerHTML = mprShellHtml('شراء قطعة غيار');
     loadDynamicMenuIntoSidebar();
     const box = document.getElementById('mprBox');
+    mprPartsStrip(partName);
 
     const partKey = (typeof sdcPartSuffix === 'function') ? sdcPartSuffix(partName) : '';
     const [purchaseRes, compatRes, alertsRes] = await Promise.allSettled([
