@@ -164,6 +164,41 @@
         if (r.note) out += '<div class="ofx-p"><b>ملاحظة العميل</b><span dir="auto">' + esc(r.note) + '</span></div>';
         return out;
     }
+    // ================= المرتجعات =================
+    var retMap = {};   // order_id -> [مرتجعات]
+    function retQtyLeft(r) {
+        var used = 0;
+        (retMap[r.id] || []).forEach(function (x) { if (x.status === 'confirmed' || x.status === 'pending') used += Number(x.qty) || 0; });
+        return Math.max((Number(r.qty) || 1) - used, 0);
+    }
+    function returnControls(r, f, mode) {
+        if (r.status !== 'confirmed') return '';
+        var list = retMap[r.id] || [], out = '', hasPending = false;
+        list.forEach(function (x) {
+            if (x.status === 'confirmed') {
+                out += '<div class="s3-ok">↩️ مرتجع ' + x.qty + ' قطعة — ' + fmtMoney(x.refund) + ' ج ✓</div>';
+            } else if (x.status === 'pending') {
+                hasPending = true;
+                var why = x.reason ? ' — ' + esc(x.reason) : '';
+                if (mode === 'in') {
+                    out += '<div class="s3-wait">↩️ المشتري طلب مرتجع ' + x.qty + ' قطعة (' + fmtMoney(x.refund) + ' ج)' + why + '</div>'
+                        + '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3OfxReturnRespond(' + x.id + ',true,this)">تأكيد المرتجع</button>'
+                        + '<button type="button" class="s3-buy no" onclick="s3OfxReturnRespond(' + x.id + ',false,this)">رفض</button></div>';
+                } else {
+                    out += '<div class="s3-wait">↩️ طلب المرتجع (' + x.qty + ' قطعة — ' + fmtMoney(x.refund) + ' ج) معلّق على تأكيد التاجر ⏳</div>'
+                        + '<div class="s3-req-a"><button type="button" class="s3-buy no" onclick="s3OfxReturnCancel(' + x.id + ',this)">إلغاء طلب المرتجع</button></div>';
+                }
+            }
+        });
+        var delivered = f ? (f.stage === 'delivered' || f.stage === 'received') : (!r.ship_pref && !r.held);
+        var left = retQtyLeft(r);
+        if (delivered && !hasPending && left > 0) {
+            out += '<div class="s3-req-a"><button type="button" class="s3-buy alt" onclick="s3OfxReturn(' + r.id + ',\'' + mode + '\',' + left + ')">'
+                + (mode === 'in' ? 'عمل مرتجع' : 'طلب مرتجع') + '</button></div>';
+        }
+        return out;
+    }
+
     function mineCard(r, mode, f) {
         prefMap[r.id] = r.ship_pref || null;
         var what = ar(r.part) + ' لموديل ' + (r.model_name || '');
@@ -226,6 +261,7 @@
                 foot += contact;
             }
         }
+        foot += returnControls(r, f, mode);
         var loc = r.status === 'pending' || r.status === 'confirmed' || r.status === 'cancelled' || r.status === 'rejected'
             ? '<div class="ofx-loc">📍 ' + esc(locationText(r, f)) + '</div>' : '';
         return '<div class="s3-sec s3-req' + (!seen ? ' new' : '') + '">'
@@ -257,7 +293,7 @@
         var bad = r.status === 'rejected' || r.status === 'cancelled';
         return '<div class="ofx-li' + (bad ? ' bad' : '') + '"><div class="ofx-lt"><b dir="auto">' + esc(what + q) + '</b>'
             + (price ? '<small dir="auto">' + esc(price) + '</small>' : '') + '</div>'
-            + '<div class="ofx-ls">' + esc(st) + esc(extra) + btn + '</div></div>';
+            + '<div class="ofx-ls">' + esc(st) + esc(extra) + btn + '</div>' + returnControls(r, f, mode) + '</div>';
     }
     function orderGroupCard(rows, mode, flow) {
         var f0 = rows[0];
@@ -459,8 +495,11 @@
         try {
             var res = await Promise.all([
                 rpc(tab === 'in' ? 'get_my_purchase_requests' : 'get_my_orders', { p_user_id: uid() }),
-                rpc('get_order_flow_map', { p_user_id: uid() }).catch(function () { return []; })
+                rpc('get_order_flow_map', { p_user_id: uid() }).catch(function () { return []; }),
+                rpc('my_returns', { p_user_id: uid() }).catch(function () { return []; })
             ]);
+            retMap = {};
+            (Array.isArray(res[2]) ? res[2] : []).forEach(function (x) { if (x.order_type === 'purchase') (retMap[x.order_id] = retMap[x.order_id] || []).push(x); });
             list = Array.isArray(res[0]) ? res[0] : [];
             (Array.isArray(res[1]) ? res[1] : []).forEach(function (f) { if (f.order_type === 'purchase') flow[f.order_id] = f; });
         } catch (e) { err = e && e.message ? e.message : String(e); }
@@ -614,6 +653,34 @@
         if (!confirm('تأكيد إنك استلمت الطلب؟')) return;
         if (btn) btn.disabled = true;
         act('buyer_confirm_received', { p_type: 'purchase', p_id: id }, 'تم تأكيد الاستلام ✓');
+    };
+    window.s3OfxReturn = function (id, mode, left) {
+        var q = 1;
+        if (left > 1) {
+            var v = prompt('كام قطعة ترجّع؟ (المتاح: ' + left + ')', String(left));
+            if (v === null) return;
+            q = Math.floor(num(v));
+            if (!isFinite(q) || q < 1 || q > left) { alert('اكتب عدد من 1 إلى ' + left); return; }
+        }
+        var why = prompt('سبب المرتجع (اختياري):', '');
+        if (why === null) return;
+        var msg = mode === 'in'
+            ? 'هتسجّل مرتجع ' + q + ' قطعة، وقيمتها هتتخصم من حساب الفني فوراً. تكمل؟'
+            : 'هتبعت طلب مرتجع ' + q + ' قطعة للتاجر، ومش هيتطبق غير لما يوافق. تكمل؟';
+        if (!confirm(msg)) return;
+        act(mode === 'in' ? 'seller_create_return' : 'buyer_request_return',
+            { p_type: 'purchase', p_id: id, p_qty: q, p_reason: why ? why : null },
+            mode === 'in' ? 'تم تسجيل المرتجع ✓' : 'اتبعت طلب المرتجع للتاجر، بانتظار موافقته ⏳');
+    };
+    window.s3OfxReturnRespond = function (id, ok, btn) {
+        if (!confirm(ok ? 'تأكّد المرتجع؟ هيتخصم من حساب الفني.' : 'ترفض طلب المرتجع؟')) return;
+        if (btn) btn.disabled = true;
+        act('seller_respond_return', { p_id: id, p_accept: !!ok }, ok ? 'تم تأكيد المرتجع ✓' : 'تم رفض المرتجع');
+    };
+    window.s3OfxReturnCancel = function (id, btn) {
+        if (!confirm('تلغي طلب المرتجع؟')) return;
+        if (btn) btn.disabled = true;
+        act('buyer_cancel_return', { p_id: id }, 'تم إلغاء طلب المرتجع');
     };
     window.s3OfxSellerCollect = function (id, btn) {
         if (!confirm('تأكيد إنك حصّلت المبلغ؟')) return;
