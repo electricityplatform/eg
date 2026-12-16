@@ -761,12 +761,27 @@
         var avail = list.filter(function (j) { return j.stage === 'awaiting_rep'; });
         var mine = list.filter(function (j) { return j.stage !== 'awaiting_rep'; });
         var h = '';
+        var pcs = [];
+        try { var px = await rpc('my_pay_changes', { p_user_id: uid() }); pcs = (Array.isArray(px) ? px : []).filter(function (q) { return q.mine_as === 'rep'; }); } catch (_) { pcs = []; }
+        if (my !== tok) return;
+        if (pcs.length) h += '<div class="s3-title" style="margin:4px 4px 8px">طلبات تغيير الدفع (' + pcs.length + ')</div>' + pcs.map(function (q) {
+            return '<div class="s3-sec s3-req new"><div class="s3-sec-h"><b dir="auto">' + esc(q.seller_name) + '</b><span class="s3-count" dir="ltr">' + fmtMoney(q.amount) + ' ج</span></div>'
+                + '<div class="s3-req-d" dir="auto">' + esc(q.summary || '') + (q.buyer_name ? ' ← ' + esc(q.buyer_name) : '') + '</div>'
+                + '<div class="s3-req-d">التاجر عايز يغيّر الدفع إلى <b>' + (q.to_method === 'courier' ? 'على المندوب (هتبقى مسؤول عن المبلغ)' : 'آجل (المبلغ يتشال من عليك)') + '</b></div>'
+                + '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3OfxPayChange(' + q.id + ',true,this)">موافق</button>'
+                + '<button type="button" class="s3-buy no" onclick="s3OfxPayChange(' + q.id + ',false,this)">رفض</button></div></div>';
+        }).join('');
         if (mine.length) h += '<div class="s3-title" style="margin:4px 4px 8px">طلباتي (' + mine.length + ')</div>' + repAvailCards(mine);
         if (avail.length) h += '<div class="s3-title" style="margin:10px 4px 8px">طلبات متاحة (' + avail.length + ')</div>' + repAvailCards(avail);
         box.innerHTML = '<div class="s3-req-a" style="margin:0 0 10px"><button type="button" class="s3-buy alt" onclick="s3OfxLedger(\'rep\')">💰 حسابي مع التجار</button></div>'
             + (h || '<div class="s3-empty">لا توجد طلبات توصيل حالياً</div>');
     }
     window.s3RepOpen = renderRep;
+    window.s3OfxPayChange = function (id, ok, btn) {
+        if (!confirm(ok ? 'توافق على تغيير طريقة الدفع؟' : 'ترفض التغيير؟')) return;
+        if (btn) btn.disabled = true;
+        act('rep_respond_pay_change', { p_id: id, p_accept: !!ok }, ok ? 'تمت الموافقة ✓' : 'تم الرفض');
+    };
     window.s3OfxRep = function (fn, type, id, btn, okMsg, q) {
         if (q && !confirm(q)) return;
         if (btn) btn.disabled = true;
