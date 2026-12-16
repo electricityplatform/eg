@@ -421,3 +421,20 @@ html body #mprBox.nk-allout .nk-addbar.dup{
 }
 @keyframes nkGlow{50%{box-shadow:0 0 0 1px rgba(217,48,37,.7),0 0 38px -2px rgba(217,48,37,.7)}}
 @media (prefers-reduced-motion:reduce){html body #mprBox.nk-allout .nk-addbar.dup{animation:none}}
+
+/* ---- شريط قطع الغيار في شاشة الشراء ---- */
+html body #appContainer .s3-parts{flex:none;display:flex;gap:6px;overflow-x:auto;min-height:52px;margin-bottom:10px;padding:5px;border:1px solid var(--s3-line);border-radius:999px;background:var(--s3-card);scrollbar-width:none;overscroll-behavior-x:contain}
+html body #appContainer .s3-parts::-webkit-scrollbar{display:none}
+html body #appContainer .s3-part{flex:none;display:flex;align-items:center;gap:7px;min-height:40px;padding:6px 14px;border:0;border-radius:999px;background:transparent;color:var(--s3-ink);font:800 .8rem Cairo,sans-serif;white-space:nowrap;cursor:pointer}
+html body #appContainer .s3-part img{width:24px;height:24px;object-fit:contain}
+html body #appContainer .s3-part.on{background:var(--s3-g);color:#0B0B0B}
+
+/* ---- جدول أسعار التاجر: النوع | جملة | قطاعى | اشتري ---- */
+html body #appContainer .s3-tbl{border:1px solid var(--s3-line);border-radius:14px;overflow:hidden}
+html body #appContainer .s3-tbl .s3-ph,html body #appContainer .s3-tbl .s3-pr{gap:0;padding:0;align-items:stretch}
+html body #appContainer .s3-tbl .s3-ph{background:color-mix(in srgb,var(--s3-ink) 7%,transparent)}
+html body #appContainer .s3-tbl .s3-pr>*,html body #appContainer .s3-tbl .s3-ph>*{display:flex;align-items:center;justify-content:center;min-width:0;padding:8px 5px}
+html body #appContainer .s3-tbl .s3-pr>.n,html body #appContainer .s3-tbl .s3-ph>:first-child{justify-content:flex-start;padding-inline-start:10px}
+html body #appContainer .s3-tbl .s3-pr>:not(:first-child):not(.s3-pdesc),html body #appContainer .s3-tbl .s3-ph>:not(:first-child){border-inline-start:1px solid var(--s3-line)}
+html body #appContainer .s3-tbl .s3-pr>.s3-pdesc{justify-content:flex-start;padding:5px 10px;border-top:1px dashed var(--s3-line)}
+html body #appContainer .s3-tbl .s3-buy{display:block;width:100%;padding:7px 4px}
