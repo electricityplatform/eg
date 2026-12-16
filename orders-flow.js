@@ -213,6 +213,13 @@
                     amtMap[r.id] = f.amount;
                     foot += '<div class="s3-req-a"><button type="button" class="s3-buy alt" onclick="s3OfxSetAmount(' + r.id + ')">تعديل المبلغ</button></div>';
                 }
+                if (mode === 'in' && f.ship_mode !== 'seller' && f.rep_name && !f.collected
+                    && (f.stage === 'picked_up' || (f.stage === 'delivered' && f.collect_mode === 'rep'))) {
+                    var toM = f.collect_mode === 'rep' ? 'credit' : 'courier';
+                    if (toM === 'credit' || f.stage === 'picked_up')
+                        foot += '<div class="s3-req-a"><button type="button" class="s3-buy alt" onclick="s3OfxPayChangeReq(' + r.id + ',\'' + toM + '\',this)">'
+                            + (toM === 'credit' ? 'تحويل التحصيل لآجل' : 'تحويل التحصيل على المندوب') + '</button></div>';
+                }
                 if (mode === 'in' && f.ship_mode === 'seller' && !f.collected) {
                     foot += '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3OfxSellerCollect(' + r.id + ',this)">تم التحصيل</button></div>';
                 }
@@ -777,6 +784,11 @@
             + (h || '<div class="s3-empty">لا توجد طلبات توصيل حالياً</div>');
     }
     window.s3RepOpen = renderRep;
+    window.s3OfxPayChangeReq = function (id, method, btn) {
+        if (!confirm('هيتبعت طلب للمندوب، والتغيير مش هيتطبق غير لما يوافق. تكمل؟')) return;
+        if (btn) btn.disabled = true;
+        act('seller_request_pay_change', { p_type: 'purchase', p_id: id, p_method: method }, 'اتبعت الطلب للمندوب، بانتظار موافقته ⏳');
+    };
     window.s3OfxPayChange = function (id, ok, btn) {
         if (!confirm(ok ? 'توافق على تغيير طريقة الدفع؟' : 'ترفض التغيير؟')) return;
         if (btn) btn.disabled = true;
