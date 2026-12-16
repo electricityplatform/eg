@@ -1083,7 +1083,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
             const R = rowsOf(it.prices);
             const dmap = {};
             (it.descs || []).forEach(function (d) { dmap[d.label] = d.value; });
-            const cols = (R.hasW ? '1.5fr 1fr 1fr' : '1.5fr 1fr') + (canBuy ? ' auto' : '');
+            const cols = (R.hasW ? '1.5fr 1fr 1fr' : '1.5fr 1fr') + (canBuy ? ' 70px' : '');
             const cell = function (v, span) { return '<div class="v" ' + (span ? 'style="grid-column:span 2"' : '') + ' dir="ltr">' + esc(fmt(v)) + '</div>'; };
             const rows = R.types.map(function (type) {
                 const r = R.map[type];
@@ -1121,7 +1121,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
                 + (R.hasW ? '<div class="c">جملة</div>' : '') + '<div class="c">قطاعى</div>' + (canBuy ? '<div></div>' : '') + '</div>';
             return '<div class="s3-item">'
                 + (groupBased && it.key ? '<div class="s3-chips">' + mprChipHtml(it.key) + '</div>' : '')
-                + head + rows + '</div>';
+                + '<div class="s3-tbl">' + head + rows + '</div></div>';
         }).join('');
         return '<div class="s3-seller"><div class="s3-seller-h">'
             + '<i><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M5 10v10h14V10M4 10l1-6h14l1 6"></path></svg></i>'
@@ -2164,6 +2164,31 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         if (!queued) { queued = true; requestAnimationFrame(run); }
     }).observe(host, { childList: true, subtree: true });
     run();
+})();
+// ================= حركة تلقائية لكروت التجار في شاشة الشراء =================
+(function () {
+    const EVERY = 4500;       // المدة بين كل تاجر والتاني
+    const AFTER_TOUCH = 9000; // بعد ما المستخدم يلمس الكروت نستنى شوية
+    const hold = function (e) {
+        const box = e.target.closest && e.target.closest('.s3-sellers-box');
+        if (box) box._wait = Date.now() + AFTER_TOUCH;
+    };
+    ['pointerdown', 'touchstart', 'touchmove', 'touchend', 'wheel', 'focusin'].forEach(function (n) {
+        document.addEventListener(n, hold, { passive: true, capture: true });
+    });
+    setInterval(function () {
+        if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        document.querySelectorAll('#mprBox .s3-sellers-box').forEach(function (box) {
+            const cards = box.children;
+            if (cards.length < 2 || (box._wait || 0) > Date.now()) return;
+            const b = box.getBoundingClientRect();
+            if (b.bottom < 80 || b.top > innerHeight - 80) return;   // مش باينة على الشاشة
+            const off = function (c) { const r = c.getBoundingClientRect(); return r.left + r.width / 2 - (b.left + b.width / 2); };
+            let cur = 0;
+            for (let i = 1; i < cards.length; i++) if (Math.abs(off(cards[i])) < Math.abs(off(cards[cur]))) cur = i;
+            box.scrollBy({ left: off(cards[(cur + 1) % cards.length]), behavior: 'smooth' });
+        });
+    }, EVERY);
 })();
 // ================= الميك: اضغط وكلّم، سيب = يبحث (Push-to-talk) =================
 (function () {
