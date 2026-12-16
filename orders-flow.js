@@ -264,7 +264,7 @@
         foot += returnControls(r, f, mode);
         var loc = r.status === 'pending' || r.status === 'confirmed' || r.status === 'cancelled' || r.status === 'rejected'
             ? '<div class="ofx-loc">📍 ' + esc(locationText(r, f)) + '</div>' : '';
-        return '<div class="s3-sec s3-req' + (!seen ? ' new' : '') + '">'
+        return '<div class="s3-sec s3-req' + (!seen ? ' new' : '') + '" data-oid="purchase:' + r.id + '">'
             + '<div class="s3-sec-h"><b dir="auto">' + esc(other) + '</b>' + chip(r.status) + '</div>'
             + '<div class="s3-req-t" dir="auto">' + esc(mode === 'in' ? (r.buyer_name || 'مشتري') + ' طلب منك ' + what : what) + '</div>'
             + (det.length ? '<div class="s3-req-d" dir="auto">' + det.join(' • ') + '</div>' : '')
@@ -291,7 +291,7 @@
             btn = '<button type="button" class="ofx-mini" onclick="s3OfxSetAmount(' + r.id + ')">تعديل المبلغ</button>';
         }
         var bad = r.status === 'rejected' || r.status === 'cancelled';
-        return '<div class="ofx-li' + (bad ? ' bad' : '') + '"><div class="ofx-lt"><b dir="auto">' + esc(what + q) + '</b>'
+        return '<div class="ofx-li' + (bad ? ' bad' : '') + '" data-oid="purchase:' + r.id + '"><div class="ofx-lt"><b dir="auto">' + esc(what + q) + '</b>'
             + (price ? '<small dir="auto">' + esc(price) + '</small>' : '') + '</div>'
             + '<div class="ofx-ls">' + esc(st) + esc(extra) + btn + '</div>' + returnControls(r, f, mode) + '</div>';
     }
@@ -547,6 +547,21 @@
         if (i) i.remove();
     }
     window.s3OfxTab = function (t) { tab = t; renderMine(); };
+    window.s3GoOrder = async function (id, pref) {
+        var t = pref === 'in' ? 'in' : 'out';
+        try {
+            var res = await Promise.all([
+                rpc('get_my_purchase_requests', { p_user_id: uid() }).catch(function () { return []; }),
+                rpc('get_my_orders', { p_user_id: uid() }).catch(function () { return []; })
+            ]);
+            var has = function (l) { return (Array.isArray(l) ? l : []).some(function (r) { return Number(r.id) === Number(id); }); };
+            if (has(res[0])) t = 'in'; else if (has(res[1])) t = 'out';
+        } catch (e) {}
+        tab = t; flt.cat = 'all'; flt.rng = 'all'; flt.from = ''; flt.to = '';
+        await renderMine();
+        var el = document.querySelector('#ofxBody [data-oid="purchase:' + id + '"]');
+        if (el && window.s3Flash) window.s3Flash(el);
+    };
 
     window.s3OpenOrders = function (which) {
         if (isRep()) { renderRep(); return; }
@@ -727,7 +742,7 @@
             btns += '<button type="button" class="s3-buy alt" onclick="s3OfxRep(\'rep_mark_collected\',\'' + t + '\',' + id + ',this,\'تم تسجيل التحصيل ✓\',\'حصّلت المبلغ من المشتري؟\')">تم التحصيل</button>';
         }
         if (j.stage === 'picked_up' && !j.collected) btns += notDelBtn(t, id);
-        return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b dir="auto">' + esc(j.summary || 'طلب') + '</b>'
+        return '<div class="s3-sec s3-req" data-oid="' + esc(j.order_type) + ':' + Number(j.order_id) + '"><div class="s3-sec-h"><b dir="auto">' + esc(j.summary || 'طلب') + '</b>'
             + '<span class="s3-chip">' + esc(j.order_type === 'shortage' ? 'نواقص' : 'قطعة') + '</span></div>'
             + '<div class="ofx-loc">' + esc(STAGE_AR[j.stage] || j.stage) + '</div>'
             + party('البائع', j.seller_role, j.seller_name, j.seller_phone, j.seller_address)
@@ -767,7 +782,7 @@
         if (hold) btns += '<button type="button" class="s3-buy" onclick="s3OfxRepAct(this,\'deliver\')">تسليم للمشتري</button>';
         if (col) btns += '<button type="button" class="s3-buy alt" onclick="s3OfxRepAct(this,\'collect\')">تم التحصيل</button>';
         if (hold) btns += '<button type="button" class="s3-buy no" onclick="s3OfxRepAct(this,\'notdel\')">لم يُسلَّم</button>';
-        return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b dir="auto">توصيلة: ' + esc(f0.buyer_name || 'مشتري') + '</b>'
+        return '<div class="s3-sec s3-req" data-oids="' + all.map(function (j) { return esc(j.order_type) + ':' + Number(j.order_id); }).join(' ') + '"><div class="s3-sec-h"><b dir="auto">توصيلة: ' + esc(f0.buyer_name || 'مشتري') + '</b>'
             + '<span class="s3-count">' + all.length + ' صنف • ' + b.so.length + ' تجار</span></div>'
             + (awaiting ? '' : '<div class="ofx-loc">استلم من كل تاجر على حدة، وبعدها سلّم للمشتري مرة واحدة</div>')
             + b.so.map(function (sid) { return repSellerSection(b.sellers[sid]); }).join('')
@@ -855,7 +870,7 @@ h = on ? (await repOffers(avail) || '<div class="s3-empty">مفيش طلبات �
 : '<div class="s3-empty">إنت مش متاح للشغل. فعّل الحالة علشان تظهر لك الطلبات.</div>';
 } else {
 if (pcs.length) h += '<div class="s3-title" style="margin:4px 4px 8px">طلبات تغيير الدفع (' + pcs.length + ')</div>' + pcs.map(function (q) {
-            return '<div class="s3-sec s3-req new"><div class="s3-sec-h"><b dir="auto">' + esc(q.seller_name) + '</b><span class="s3-count" dir="ltr">' + fmtMoney(q.amount) + ' ج</span></div>'
+            return '<div class="s3-sec s3-req new" data-oid="' + esc(q.order_type) + ':' + Number(q.order_id) + '"><div class="s3-sec-h"><b dir="auto">' + esc(q.seller_name) + '</b><span class="s3-count" dir="ltr">' + fmtMoney(q.amount) + ' ج</span></div>'
                 + '<div class="s3-req-d" dir="auto">' + esc(q.summary || '') + (q.buyer_name ? ' ← ' + esc(q.buyer_name) : '') + '</div>'
                 + '<div class="s3-req-d">التاجر عايز يغيّر الدفع إلى <b>' + (q.to_method === 'courier' ? 'على المندوب (هتبقى مسؤول عن المبلغ)' : 'آجل (المبلغ يتشال من عليك)') + '</b></div>'
                 + '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3OfxPayChange(' + q.id + ',true,this)">موافق</button>'
@@ -888,6 +903,17 @@ if (sec <= 0) el.remove(); else el.querySelector('.s3-wait b').textContent = sec
 if (++repTick % 10 === 0 && repTab === 'new') renderRep(true);
 }, 1000);
 window.s3RepOpen = renderRep;
+window.s3GoRep = async function (type, id) {
+    try {
+        var jd = await rpc('get_rep_jobs', { p_user_id: uid() });
+        var jj = (Array.isArray(jd) ? jd : []).filter(function (x) { return x.order_type === type && Number(x.order_id) === Number(id); })[0];
+        repTab = jj && jj.stage === 'awaiting_rep' ? 'new' : 'mine';
+    } catch (e) { repTab = 'mine'; }
+    await renderRep();
+    if (typeof window.s3WaitFor !== 'function') return;
+    var el = await window.s3WaitFor('#ofxBody [data-oid="' + type + ':' + id + '"], #ofxBody [data-oids~="' + type + ':' + id + '"]', 2500);
+    if (el && window.s3Flash) window.s3Flash(el);
+};
     window.s3OfxPayChangeReq = function (id, method, btn) {
         if (!confirm('هيتبعت طلب للمندوب، والتغيير مش هيتطبق غير لما يوافق. تكمل؟')) return;
         if (btn) btn.disabled = true;
@@ -922,7 +948,7 @@ window.s3RepOpen = renderRep;
         else if (o.status === 'rejected') who = 'رفضه البائع';
         var ship = o.ship_mode === 'app' ? 'عن طريق التطبيق' : (o.ship_mode === 'seller' ? 'شحن البائع' : '—');
         var col = !o.collect_mode ? '—' : ((o.collect_mode === 'rep' ? 'على المندوب' : 'آجل') + (o.collected ? ' (تم ✓)' : ''));
-        return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b dir="auto">' + esc(o.summary || '') + '</b>' + chip(o.status) + '</div>'
+        return '<div data-oid="' + t + ':' + id + '" class="s3-sec s3-req"><div class="s3-sec-h"><b dir="auto">' + esc(o.summary || '') + '</b>' + chip(o.status) + '</div>'
             + '<div class="s3-req-t" dir="auto">' + esc(o.seller_name || '؟') + ' (' + esc(roleLabel(o.seller_role)) + ') ← ' + esc(o.buyer_name || '؟') + ' (' + esc(roleLabel(o.buyer_role)) + ')</div>'
             + '<div class="ofx-loc">📍 ' + esc(o.location || '') + (who ? ' — ' + esc(who) : '') + '</div>'
             + '<div class="s3-req-d" dir="auto">الشحن: ' + esc(ship) + ' • التحصيل: ' + esc(col) + (o.rep_name ? ' • المندوب: ' + esc(o.rep_name) : '') + '</div>'
@@ -959,6 +985,12 @@ window.s3RepOpen = renderRep;
         }
     }
     window.s3OfxAdmOpen = renderAdmin;
+    window.s3GoAdmin = async function (type, id) {
+        admTab = 'all';
+        await renderAdmin();
+        var el = document.querySelector('#ofxBody [data-oid="' + type + ':' + id + '"]');
+        if (el && window.s3Flash) window.s3Flash(el);
+    };
     window.s3OfxAdmTab = function (t) { admTab = t; admDraw(); };
     window.s3OfxAdmCancel = function (type, id) {
         var note = prompt('سبب الإلغاء (اختياري):', '');
