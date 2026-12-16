@@ -1365,6 +1365,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
 .nk-dd{font-size:.8rem;color:var(--s3-sub);margin-bottom:12px;line-height:1.7}
 .nk-da{display:flex;gap:8px;margin-bottom:8px}.nk-da .nk-btn{flex:1}
 .nk-opts{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.nk-bf{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}.nk-bf .nk-sel,.nk-bs{flex:none;width:100%}.nk-dlg [hidden]{display:none!important}
 .nk-opt{border:1.5px solid var(--s3-line);background:var(--s3-fld);color:var(--s3-ink);border-radius:14px;padding:10px 12px;font:700 .85rem Cairo,sans-serif;cursor:pointer;text-align:start}
 .nk-opt.on{background:var(--s3-g);color:#0B0B0B;border-color:transparent}
 .nk-ol{flex-wrap:wrap}.nk-ol .nk-ln{flex:1 1 100%}
@@ -1677,6 +1678,145 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         render();
     };
 
+    // ---------- إضافة نواقص بالجملة من داخل السلة: القطعة ← الجودة ← الماركة ----------
+    const nkNamesCache = {};
+    const nkList = d => Array.isArray(d) ? d : [];
+    async function nkPool(list, size, fn) {
+        let i = 0;
+        await Promise.all(Array.from({ length: size }, async () => { while (i < list.length) await fn(list[i++]); }));
+    }
+    // القطع اللي ليها مجموعات بترجّع أسماء المجموعات، والباقي أسماء الموديلات
+    async function nkNames(brand, part, progress) {
+        const key = brand + '|' + part;
+        if (nkNamesCache[key]) return nkNamesCache[key];
+        const models = [...new Set(nkList(await rpc('get_models', { p_brand: brand })).map(r => r.model_name).filter(Boolean))];
+        let names = models, skipped = 0;
+        if (GROUP_PARTS.includes(part)) {
+            const found = new Set();
+            let done = 0;
+            await nkPool(models, 8, async m => {
+                const g = nkList(await rpc('get_model_part_groups', { p_brand: brand, p_part: part, p_model_name: m }));
+                if (g.length) g.forEach(x => found.add(String(x).trim())); else skipped++;
+                progress(++done, models.length);
+            });
+            names = [...found];
+        }
+        names.sort((a, b) => a.localeCompare(b, 'ar', { numeric: true }));
+        return (nkNamesCache[key] = { names: names, skipped: skipped });
+    }
+    window.nkBulkOpen = async function () {
+        const ov = document.createElement('div');
+        ov.className = 'nk-ov';
+        ov.innerHTML = '<div class="nk-dlg"><div class="nk-dt">أضف المزيد من النواقص</div>'
+            + '<div class="nk-bf"><select class="nk-sel" data-f="part" aria-label="القطعة"><option value="">١. اختار القطعة</option></select>'
+            + '<select class="nk-sel" data-f="type" aria-label="الجودة"><option value="">٢. الجودة (اختياري)</option></select>'
+            + '<select class="nk-sel" data-f="brand" aria-label="الماركة"><option value="">٣. اختار الماركة</option></select></div>'
+            + '<div class="nk-da" hidden data-modes><button type="button" class="nk-btn" data-mode="need">أحدد الناقص</button>'
+            + '<button type="button" class="nk-btn alt" data-mode="have">أحدد الموجود عندي</button></div>'
+            + '<div class="nk-dd" data-msg></div><input class="nk-sel nk-bs" data-q type="search" placeholder="ابحث في القائمة" hidden>'
+            + '<div class="nk-opts" data-items></div>'
+            + '<div class="nk-da"><button type="button" class="nk-btn" data-save disabled>إضافة للسلة</button>'
+            + '<button type="button" class="nk-btn alt" data-close>إغلاق</button></div></div>';
+        document.body.appendChild(ov);
+        const $ = q => ov.querySelector(q);
+        const part = $('[data-f=part]'), type = $('[data-f=type]'), brand = $('[data-f=brand]');
+        const msg = $('[data-msg]'), box = $('[data-items]'), save = $('[data-save]'), search = $('[data-q]');
+        let mode = 'need', names = [], mine = [], marked = new Set(), run = 0, busy = false, ready = false;
+
+        const slugs = () => ({ b: sdcBrandSlug(brand.value), p: sdcPartSuffix(part.value) });
+        const inCart = n => {
+            const k = slugs();
+            return mine.some(x => String(x.brand) === k.b && String(x.part) === k.p && String(x.model_name).trim() === n
+                && (!type.value || !x.price_type || x.price_type === type.value));
+        };
+        const missing = () => names.filter(n => !inCart(n) && (mode === 'need' ? marked.has(n) : !marked.has(n)));
+        function count() {
+            // في وضع "الموجود عندي" لازم تعلّم على حاجة واحدة على الأقل، عشان ما نضيفش القايمة كلها بالغلط
+            const n = ready && marked.size ? missing().length : 0;
+            save.disabled = busy || !n;
+            save.textContent = n ? 'إضافة ' + n + ' للسلة' : 'إضافة للسلة';
+        }
+        function draw() {
+            const q = search.value.trim().toLowerCase();
+            box.innerHTML = names.map((n, i) => {
+                const had = inCart(n);
+                return n.toLowerCase().includes(q) ? '<label class="nk-opt" style="display:flex;gap:8px"><input type="checkbox" data-i="' + i + '"'
+                    + (had ? ' disabled' : (marked.has(n) ? ' checked' : '')) + '><span dir="auto">' + esc(n) + (had ? ' (في السلة)' : '') + '</span></label>' : '';
+            }).join('');
+            ov.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('alt', b.dataset.mode !== mode));
+            msg.textContent = !ready ? '' : (mode === 'need' ? 'علّم على الناقص عندك.' : 'علّم على الموجود عندك، وأي حاجة من غير علامة هتتضاف للنواقص.')
+                + (nkNamesCache[slugs().b + '|' + slugs().p].skipped ? ' (فيه موديلات من غير مجموعة للقطعة دي ومش ظاهرة.)' : '');
+            count();
+        }
+        async function load() {
+            const my = ++run;
+            ready = false; names = []; marked = new Set(); search.value = '';
+            type.length = 1;
+            $('[data-modes]').hidden = search.hidden = true;
+            draw();
+            if (!part.value || !brand.value) return;
+            const k = slugs();
+            if (!k.b || !k.p) { msg.textContent = 'القطعة أو الماركة دي مش معروفة.'; return; }
+            msg.textContent = 'جاري التحميل...';
+            try {
+                const res = await nkNames(k.b, k.p, (d, t) => { if (my === run) msg.textContent = 'جاري جلب المجموعات ' + d + ' / ' + t; });
+                mine = nkList(await rpc('get_my_shortage_items', { p_user_id: currentUserId }));
+                if (my !== run) return;
+                names = res.names; ready = true;
+                $('[data-modes]').hidden = search.hidden = !names.length;
+                draw();
+                if (!names.length) { msg.textContent = 'مفيش مجموعات أو موديلات للاختيار ده.'; return; }
+                // الجودات المتاحة (من أول 30 صنف) بتتحمّل في الخلفية
+                const seen = new Set();
+                await nkPool(names.slice(0, 30), 4, async n => {
+                    if (my !== run) return;
+                    try {
+                        typesOf(await priceSellersForItem({ brand: k.b, part: k.p, model_name: n })).forEach(t => {
+                            if (my === run && t && !seen.has(t)) { seen.add(t); type.add(new Option(t, t)); }
+                        });
+                    } catch (e) { console.error(e); }
+                });
+            } catch (e) { console.error(e); if (my === run) msg.textContent = 'تعذر التحميل: ' + (e.message || e); }
+        }
+        ov.addEventListener('change', e => {
+            const t = e.target;
+            if (t === part || t === brand) load();
+            else if (t === type) draw();
+            else if (t.dataset.i !== undefined) { const n = names[t.dataset.i]; t.checked ? marked.add(n) : marked.delete(n); count(); }
+        });
+        search.oninput = draw;
+        ov.addEventListener('click', async e => {
+            const b = e.target.closest('button');
+            if (!b || busy) return;
+            if (b.hasAttribute('data-close')) { run++; ov.remove(); return; }
+            if (b.dataset.mode) { if (mode !== b.dataset.mode) { mode = b.dataset.mode; marked = new Set(); draw(); } return; }
+            if (!b.hasAttribute('data-save')) return;
+            const list = missing();
+            if (!confirm('هيتضاف ' + list.length + ' صنف لسلة النواقص. تمام؟')) return;
+            busy = true; count();
+            ov.querySelectorAll('select,input,button').forEach(x => x.disabled = true);
+            const k = slugs();
+            let added = 0, fail = '';
+            try {
+                for (const n of list) {
+                    const r = await rpc('add_shortage_item', { p_user_id: currentUserId, p_brand: k.b, p_brand_label: brand.value,
+                        p_model: n, p_part: k.p, p_part_label: part.value, p_price_type: type.value, p_qty: 1, p_note: null });
+                    if (r && r.success === false) { fail = r.message || 'تعذر الإضافة'; break; }
+                    msg.textContent = 'جاري الإضافة ' + (++added) + ' / ' + list.length;
+                }
+            } catch (err) { console.error(err); fail = err.message || String(err); }
+            ov.remove();
+            if (fail) alert('اتضاف ' + added + ' من ' + list.length + '. ' + fail); else toast('تمت إضافة ' + added + ' صنف ✓');
+            if (tab === 'cart') renderCart('cart');
+        });
+        try {
+            const [parts, brands] = await Promise.all([rpc('get_spare_parts'), rpc('get_brands')]);
+            nkList(parts).forEach(x => part.add(new Option(ar(x), x)));
+            nkList(brands).forEach(x => brand.add(new Option(x, x)));
+        } catch (e) { console.error(e); msg.textContent = 'تعذر تحميل القطع والماركات: ' + (e.message || e); }
+    };
+    const nkBulkBtn = '<button type="button" class="nk-btn main block" style="margin-bottom:10px" onclick="nkBulkOpen()">➕ أضف المزيد من النواقص</button>';
+
     // ---------- تاب السلة (الشكل الجديد) ----------
     function brandsView() {
         const g = {};
@@ -1758,11 +1898,11 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         if (!body || tab !== my) return;
         if (!basket.length) {
             nkBrand = null;
-            body.innerHTML = '<div class="s3-empty">سلة النواقص فاضية.<br>افتح أي قطعة من «شراء قطع الغيار» واضغط «أضف لنواقص المحل».</div>' + nkLockedHtml();
+            body.innerHTML = nkBulkBtn + '<div class="s3-empty">سلة النواقص فاضية.<br>افتح أي قطعة من «شراء قطع الغيار» واضغط «أضف لنواقص المحل».</div>' + nkLockedHtml();
             return;
         }
         if (nkBrand && !basket.some(x => ar(x.brand_label || x.brand) === nkBrand)) nkBrand = null;
-        body.innerHTML = (nkBrand ? brandView(nkBrand) : brandsView()) + nkLockedHtml();
+        body.innerHTML = nkBulkBtn + (nkBrand ? brandView(nkBrand) : brandsView()) + nkLockedHtml();
         nkMarkLast();
     }
     async function saveItem(it) {
