@@ -2166,7 +2166,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
             foot = '<div class="nk-meta" dir="auto">الطالب: ' + (o.from_phone ? '<a href="tel:' + esc(o.from_phone) + '">' + esc(o.from_phone) + '</a>' : '—')
                 + ' • المطلوب منه: ' + (o.to_phone ? '<a href="tel:' + esc(o.to_phone) + '">' + esc(o.to_phone) + '</a>' : '—') + '</div>';
         }
-        return '<div class="s3-sec nk-order">'
+        return '<div class="s3-sec nk-order" data-oid="shortage:' + o.id + '">'
             + '<div class="s3-sec-h"><b dir="auto">' + esc(title) + '</b>' + nkChip(o) + '</div>'
             + lines + '<div class="nk-total"><span>' + (pending ? 'إجمالي الطلب' : 'إجمالي المتوفر') + '</span><b dir="ltr">' + fmt(total) + '</b></div>'
             + '<div class="nk-meta">' + esc(when(o.created_at)) + '</div>' + foot + '</div>';
@@ -3409,6 +3409,64 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
     }
 
     // ---------- كشف حساب تاجر ----------
+    (function () {
+        if (document.getElementById('lgFltCss')) return;
+        const st = document.createElement('style'); st.id = 'lgFltCss';
+        st.textContent = '.lg-flt{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none}.lg-flt::-webkit-scrollbar{display:none}'
+            + '.lg-fc{flex:none;border:1px solid var(--s3-line,rgba(255,255,255,.14));background:transparent;color:inherit;border-radius:999px;padding:6px 12px;font-size:.8rem;font-weight:700;cursor:pointer}'
+            + '.lg-fc b{margin-inline-start:4px;opacity:.75;font-weight:800}.lg-fc.on{background:#22A559;border-color:transparent;color:#fff}.lg-fc.al:not(.on){border-color:#F59E0B;color:#F59E0B}'
+            + '.lg-sech{display:flex;justify-content:space-between;align-items:center;margin:14px 2px 6px;font-size:.9rem}.lg-sech span{font-size:.75rem;opacity:.7}'
+            + '.lg-st{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 10px}.lg-st .lg-box{padding:8px 6px}.lg-note{margin-top:6px;font-size:.78rem;opacity:.85;word-break:break-word}';
+        document.head.appendChild(st);
+    })();
+    let lgPays = [], lgRets = {}, lgFlow = {}, lgFilter = 'all', lgPcs = [], lgName = '';
+    function entryOid(e) {
+        const t = e.source || e.order_type || 'purchase';
+        const id = e.source_id != null ? e.source_id : e.order_id;
+        return t === 'purchase' && id != null ? Number(id) : null;
+    }
+    function entryQty(e) {
+        const d = e.details;
+        if (d && !Array.isArray(d) && d.qty) return Number(d.qty) || 1;
+        const m = String(e.title || '').match(/^(\d+)\s*×/);
+        return m ? Number(m[1]) : 1;
+    }
+    function retPendingHtml(x) {
+        const why = x.reason ? ' — ' + esc(x.reason) : '';
+        if (x.mine_as === 'seller') {
+            return '<div class="s3-wait">↩️ طلب مرتجع ' + x.qty + ' قطعة (' + fmt(x.refund) + ')' + why + '</div>'
+                + '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="ledgerReturnRespond(' + x.id + ',true,this)">تأكيد المرتجع</button>'
+                + '<button type="button" class="s3-buy no" onclick="ledgerReturnRespond(' + x.id + ',false,this)">رفض</button></div>';
+        }
+        return '<div class="s3-wait">↩️ طلب المرتجع (' + x.qty + ' قطعة — ' + fmt(x.refund) + ') معلّق على تأكيد التاجر ⏳</div>'
+            + '<div class="s3-req-a"><button type="button" class="s3-buy no" onclick="ledgerReturnCancel(' + x.id + ',this)">إلغاء طلب المرتجع</button></div>';
+    }
+    function retControls(e, i) {
+        const oid = entryOid(e); if (oid == null) return '';
+        const list = lgRets[oid] || []; let out = '', pending = false;
+        list.forEach(x => {
+            if (x.status === 'confirmed') out += '<div class="s3-ok">↩️ مرتجع ' + x.qty + ' قطعة — ' + fmt(x.refund) + ' ✓</div>';
+            else if (x.status === 'pending') { pending = true; out += retPendingHtml(x); }
+        });
+        const f = lgFlow[oid];
+        const eligible = f ? (f.stage === 'delivered' || f.stage === 'received') : true;
+        const used = list.filter(x => x.status === 'confirmed' || x.status === 'pending').reduce((s, x) => s + Number(x.qty || 0), 0);
+        const left = Math.max(entryQty(e) - used, 0);
+        if (eligible && !pending && left > 0 && Number(e.amount) > 0) {
+            out += '<div class="s3-req-a"><button type="button" class="s3-buy alt" onclick="ledgerReturn(' + i + ',' + left + ')">'
+                + (e.i_am_seller ? 'عمل مرتجع' : 'طلب مرتجع') + '</button></div>';
+        }
+        return out;
+    }
+    function retCard(x) {
+        const lab = { confirmed: 'مؤكد', pending: 'معلّق', rejected: 'مرفوض', cancelled: 'ملغي' }[x.status] || x.status;
+        return '<div class="s3-sec s3-req' + (x.status === 'pending' && x.mine_as === 'seller' ? ' new' : '') + '" data-oid="purchase:' + x.order_id + '">'
+            + '<div class="s3-sec-h"><b>↩️ مرتجع ' + x.qty + ' قطعة</b><span class="s3-chip">' + lab + '</span></div>'
+            + '<div class="s3-req-t">القيمة: <b dir="ltr">' + fmt(x.refund) + '</b></div>'
+            + (x.reason ? '<div class="lg-note" dir="auto">📝 ' + esc(x.reason) + '</div>' : '')
+            + '<div class="s3-req-m">' + esc(when(x.created_at)) + ' • ' + (x.initiated_by === 'seller' ? 'من التاجر' : 'طلب من المشتري') + '</div>'
+            + (x.status === 'pending' ? retPendingHtml(x) : '') + '</div>';
+    }
     function entryCard(e, i) {
         const rem = Number(e.amount) - Number(e.paid_amount);
         let how;
@@ -3420,10 +3478,12 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
             how = '<div class="s3-wait">آجل: متبقي <b dir="ltr">' + fmt(rem) + '</b>' + (e.paid_amount > 0 ? ' (مدفوع ' + fmt(e.paid_amount) + ')' : '') + '</div>';
         }
         const edited = e.edited ? ' <small>(معدّل من ' + fmt(e.original_amount) + ')</small>' : '';
-        return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b dir="auto">' + esc(e.title || 'طلب') + '</b>'
+        const oid = entryOid(e);
+        return '<div class="s3-sec s3-req"' + (oid != null ? ' data-oid="purchase:' + oid + '"' : '') + '><div class="s3-sec-h"><b dir="auto">' + esc(e.title || 'طلب') + '</b>'
             + '<span class="s3-chip">' + (e.i_am_seller ? 'بعت له' : 'اشتريت منه') + '</span></div>'
             + '<div class="s3-req-t">المبلغ: <b dir="ltr">' + fmt(e.amount) + '</b>' + edited + '</div>' + how
             + '<div class="s3-req-m">' + esc(when(e.created_at)) + '</div>'
+            + retControls(e, i)
             + '<div class="s3-req-a"><button type="button" class="s3-buy alt" onclick="ledgerDetails(' + i + ')">تفاصيل الطلب</button>'
             + (e.i_am_seller ? '<button type="button" class="s3-buy alt" onclick="ledgerEdit(' + i + ')">تعديل المبلغ / الدفع</button>' : '')
             + '</div></div>';
@@ -3435,9 +3495,60 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
         else if (p.needs_my_response) foot = '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="ledgerRespond(' + p.id + ',true,this)">تأكيد</button>'
             + '<button type="button" class="s3-buy no" onclick="ledgerRespond(' + p.id + ',false,this)">رفض</button></div>';
         else foot = '<div class="s3-wait">في انتظار تأكيد الطرف الآخر ⏳</div>';
-        return '<div class="s3-sec s3-req' + (p.needs_my_response ? ' new' : '') + '"><div class="s3-sec-h"><b>دفعة <span dir="ltr">' + fmt(p.amount) + '</span></b>'
-            + '</div><div class="s3-req-m">' + esc(when(p.created_at)) + '</div>' + foot + '</div>';
+        return '<div class="s3-sec s3-req' + (p.needs_my_response ? ' new' : '') + '" data-pid="' + p.id + '"><div class="s3-sec-h"><b>دفعة <span dir="ltr">' + fmt(p.amount) + '</span></b>'
+            + '</div>' + (p.note ? '<div class="lg-note" dir="auto">📝 ' + esc(p.note) + '</div>' : '')
+            + '<div class="s3-req-m">' + esc(when(p.created_at)) + '</div>' + foot + '</div>';
     }
+    const lgSec = (label, n, sub) => '<div class="lg-sech"><b>' + label + '</b><span>' + n + (sub ? ' • ' + sub : '') + '</span></div>';
+    function drawDetail() {
+        const body = document.getElementById('lgBody'); if (!body) return;
+        const owe = entries.filter(e => !e.i_am_seller).reduce((s, e) => s + Number(e.amount) - Number(e.paid_amount), 0);
+        const get = entries.filter(e => e.i_am_seller).reduce((s, e) => s + Number(e.amount) - Number(e.paid_amount), 0);
+        const retAll = [];
+        Object.keys(lgRets).forEach(k => lgRets[k].forEach(x => retAll.push(x)));
+        retAll.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+        const retDone = retAll.filter(x => x.status === 'confirmed').reduce((s, x) => s + Number(x.refund || 0), 0);
+        const totAmt = entries.reduce((s, e) => s + Number(e.amount || 0), 0);
+        const payOk = lgPays.filter(p => p.status === 'confirmed').reduce((s, p) => s + Number(p.amount || 0), 0);
+        const pendPays = lgPays.filter(p => p.status !== 'confirmed' && p.status !== 'rejected');
+        const pendRets = retAll.filter(x => x.status === 'pending');
+        const needMe = lgPays.filter(p => p.needs_my_response).length + pendRets.filter(x => x.mine_as === 'seller').length;
+        const pendN = pendPays.length + pendRets.length + lgPcs.length;
+        const chips = [['all', 'الكل', entries.length + lgPays.length + retAll.length], ['orders', 'الطلبات', entries.length],
+            ['pays', 'المدفوعات', lgPays.length], ['rets', 'المرتجعات', retAll.length], ['wait', 'معلّق', pendN]];
+        const form = function (role, label, btn, color) {
+            return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b>' + label + ' <span class="' + color + '" dir="ltr">' + fmt(role === 'buyer' ? owe : get) + '</span></b></div>'
+                + '<div class="lg-pay"><input class="nk-in" id="lgAmt-' + role + '" type="text" inputmode="decimal" placeholder="المبلغ (جزء أو الكل)">'
+                + '<button type="button" class="s3-buy" onclick="ledgerPay(\'' + role + '\',this)">' + btn + '</button></div>'
+                + '<input class="nk-in" id="lgNote-' + role + '" type="text" maxlength="200" placeholder="ملاحظة (اختياري)" style="margin-top:6px"></div>';
+        };
+        const pcHtml = lgPcs.map(q => '<div class="s3-sec s3-req"><div class="s3-sec-h"><b>⏳ طلب تغيير دفع بانتظار المندوب</b></div>'
+            + '<div class="s3-req-d" dir="auto">' + esc(q.summary || '') + ' • ' + fmt(q.amount) + ' • إلى ' + (q.to_method === 'courier' ? 'على المندوب' : 'آجل') + '</div>'
+            + '<div class="s3-req-a"><button type="button" class="s3-buy alt" onclick="ledgerCancelPc(' + q.id + ',this)">إلغاء الطلب</button></div></div>').join('');
+        const ordersH = entries.length ? lgSec('الطلبات', entries.length, 'إجمالي ' + fmt(totAmt)) + entries.map(entryCard).join('') : '';
+        const paysH = lgPays.length ? lgSec('المدفوعات', lgPays.length, 'مؤكد ' + fmt(payOk)) + lgPays.map(payCard).join('') : '';
+        const retsH = retAll.length ? lgSec('المرتجعات', retAll.length, 'مؤكد ' + fmt(retDone)) + retAll.map(retCard).join('') : '';
+        let list;
+        if (lgFilter === 'orders') list = ordersH || '<div class="s3-empty">لا توجد طلبات</div>';
+        else if (lgFilter === 'pays') list = paysH || '<div class="s3-empty">لا توجد مدفوعات</div>';
+        else if (lgFilter === 'rets') list = retsH || '<div class="s3-empty">لا توجد مرتجعات</div>';
+        else if (lgFilter === 'wait') {
+            list = (pcHtml + (pendPays.length ? lgSec('دفعات معلّقة', pendPays.length) + pendPays.map(payCard).join('') : '')
+                + (pendRets.length ? lgSec('مرتجعات معلّقة', pendRets.length) + pendRets.map(retCard).join('') : '')) || '<div class="s3-empty">مفيش حاجة معلّقة ✓</div>';
+        } else list = (ordersH + paysH + retsH) || '<div class="s3-empty">لا توجد قيود</div>';
+        body.innerHTML = '<div class="s3-hd"><h2 class="s3-title" dir="auto">' + esc(lgName || 'تاجر') + '</h2></div>'
+            + '<div class="lg-sum"><div class="lg-box"><small>عليك</small><span class="lg-owe" dir="ltr">' + fmt(owe) + '</span></div>'
+            + '<div class="lg-box"><small>ليك</small><span class="lg-get" dir="ltr">' + fmt(get) + '</span></div></div>'
+            + '<div class="lg-st"><div class="lg-box"><small>الطلبات</small><span dir="ltr">' + fmt(totAmt) + '</span></div>'
+            + '<div class="lg-box"><small>المدفوعات</small><span dir="ltr">' + fmt(payOk) + '</span></div>'
+            + '<div class="lg-box"><small>المرتجعات</small><span dir="ltr">' + fmt(retDone) + '</span></div></div>'
+            + (lgFilter === 'all' || lgFilter === 'wait' ? '' : pcHtml)
+            + (owe > 0 ? form('buyer', 'مستحق عليك', 'تم دفع المبلغ', 'lg-owe') : '')
+            + (get > 0 ? form('seller', 'مستحق ليك', 'استلمت المبلغ', 'lg-get') : '')
+            + '<div class="lg-flt">' + chips.map(c => '<button type="button" class="lg-fc' + (lgFilter === c[0] ? ' on' : '') + (c[0] === 'wait' && needMe > 0 ? ' al' : '') + '" onclick="ledgerFilter(\'' + c[0] + '\')">' + c[1] + ' <b>' + c[2] + '</b></button>').join('') + '</div>'
+            + (lgFilter === 'all' ? pcHtml : '') + list;
+    }
+    window.ledgerFilter = function (k) { lgFilter = k; drawDetail(); };
     async function renderDetail(otherId) {
         cur = otherId;
         const my = ++tok;
@@ -3454,29 +3565,67 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
         const body = document.getElementById('lgBody');
         if (!body || my !== tok || !d) return;
         entries = Array.isArray(d.entries) ? d.entries : [];
-        const pays = Array.isArray(d.payments) ? d.payments : [];
-        let pcs = [];
-        try { const x = await rpc('my_pay_changes', { p_user_id: currentUserId }); pcs = (Array.isArray(x) ? x : []).filter(q => q.mine_as === 'seller' && String(q.buyer_id) === String(otherId)); } catch (_) { pcs = []; }
-        const pcHtml = pcs.map(q => '<div class="s3-sec s3-req"><div class="s3-sec-h"><b>⏳ طلب تغيير دفع بانتظار المندوب</b></div>'
-            + '<div class="s3-req-d" dir="auto">' + esc(q.summary || '') + ' • ' + fmt(q.amount) + ' • إلى ' + (q.to_method === 'courier' ? 'على المندوب' : 'آجل') + '</div>'
-            + '<div class="s3-req-a"><button type="button" class="s3-buy alt" onclick="ledgerCancelPc(' + q.id + ',this)">إلغاء الطلب</button></div></div>').join('');
-        const owe = entries.filter(e => !e.i_am_seller).reduce((s, e) => s + Number(e.amount) - Number(e.paid_amount), 0);
-        const get = entries.filter(e => e.i_am_seller).reduce((s, e) => s + Number(e.amount) - Number(e.paid_amount), 0);
-        const form = function (role, label, btn, color) {
-            return '<div class="s3-sec s3-req"><div class="s3-sec-h"><b>' + label + ' <span class="' + color + '" dir="ltr">' + fmt(role === 'buyer' ? owe : get) + '</span></b></div>'
-                + '<div class="lg-pay"><input class="nk-in" id="lgAmt-' + role + '" type="text" inputmode="decimal" placeholder="المبلغ (جزء أو الكل)">'
-                + '<button type="button" class="s3-buy" onclick="ledgerPay(\'' + role + '\',this)">' + btn + '</button></div></div>';
-        };
-        body.innerHTML = '<div class="s3-hd"><h2 class="s3-title" dir="auto">' + esc(d.name || 'تاجر') + '</h2></div>'
-            + '<div class="lg-sum"><div class="lg-box"><small>عليك</small><span class="lg-owe" dir="ltr">' + fmt(owe) + '</span></div>'
-            + '<div class="lg-box"><small>ليك</small><span class="lg-get" dir="ltr">' + fmt(get) + '</span></div></div>'
-            + pcHtml
-            + (owe > 0 ? form('buyer', 'مستحق عليك', 'تم دفع المبلغ', 'lg-owe') : '')
-            + (get > 0 ? form('seller', 'مستحق ليك', 'استلمت المبلغ', 'lg-get') : '')
-            + (pays.length ? '<div class="nk-d" style="text-align:center">الدفعات</div>' + pays.map(payCard).join('') : '')
-            + '<div class="nk-d" style="text-align:center">القيود</div>'
-            + (entries.length ? entries.map(entryCard).join('') : '<div class="s3-empty">لا توجد قيود</div>');
+        lgPays = Array.isArray(d.payments) ? d.payments : [];
+        lgName = d.name || '';
+        const ex = await Promise.all([
+            rpc('my_pay_changes', { p_user_id: currentUserId }).catch(() => []),
+            rpc('my_returns', { p_user_id: currentUserId }).catch(() => []),
+            rpc('get_order_flow_map', { p_user_id: currentUserId }).catch(() => [])
+        ]);
+        if (my !== tok) return;
+        lgPcs = (Array.isArray(ex[0]) ? ex[0] : []).filter(q => q.mine_as === 'seller' && String(q.buyer_id) === String(otherId));
+        const oids = new Set(entries.map(entryOid).filter(x => x != null));
+        lgRets = {};
+        (Array.isArray(ex[1]) ? ex[1] : []).forEach(x => {
+            if (x.order_type === 'purchase' && oids.has(Number(x.order_id))) (lgRets[x.order_id] = lgRets[x.order_id] || []).push(x);
+        });
+        lgFlow = {};
+        (Array.isArray(ex[2]) ? ex[2] : []).forEach(f => { if (f.order_type === 'purchase') lgFlow[f.order_id] = f; });
+        drawDetail();
     }
+    window.ledgerReturn = async function (i, left) {
+        const e = entries[i]; if (!e) return;
+        const oid = entryOid(e); if (oid == null) return;
+        let q = 1;
+        if (left > 1) {
+            const v = prompt('كام قطعة ترجّع؟ (المتاح: ' + left + ')', String(left));
+            if (v === null) return;
+            q = Math.floor(toNum(v));
+            if (!(q >= 1 && q <= left)) { alert('اكتب عدد من 1 إلى ' + left); return; }
+        }
+        const why = prompt('سبب المرتجع (اختياري):', '');
+        if (why === null) return;
+        const seller = !!e.i_am_seller;
+        if (!confirm(seller ? 'هتسجّل مرتجع ' + q + ' قطعة، وقيمتها هتتخصم من الحساب فوراً. تكمل؟'
+                            : 'هتبعت طلب مرتجع ' + q + ' قطعة للتاجر، ومش هيتطبق غير لما يوافق. تكمل؟')) return;
+        try {
+            const r = await rpc(seller ? 'seller_create_return' : 'buyer_request_return',
+                { p_user_id: currentUserId, p_type: 'purchase', p_id: oid, p_qty: q, p_reason: why ? why : null });
+            if (r && r.success === false) { alert(r.message || 'تعذر تنفيذ المرتجع'); return; }
+            toast(seller ? 'تم تسجيل المرتجع ✓' : 'اتبعت طلب المرتجع للتاجر، بانتظار موافقته ⏳');
+        } catch (x) { console.error(x); alert('حدث خطأ: ' + (x && x.message ? x.message : x)); }
+        renderDetail(cur);
+    };
+    window.ledgerReturnRespond = async function (id, ok, btn) {
+        if (!confirm(ok ? 'تأكّد المرتجع؟ هيتخصم من الحساب.' : 'ترفض طلب المرتجع؟')) return;
+        btn.disabled = true;
+        try {
+            const r = await rpc('seller_respond_return', { p_user_id: currentUserId, p_id: id, p_accept: !!ok });
+            if (r && r.success === false) alert(r.message || 'تعذر التنفيذ');
+            else toast(ok ? 'تم تأكيد المرتجع ✓' : 'تم رفض المرتجع');
+        } catch (x) { console.error(x); alert('حدث خطأ: ' + (x && x.message ? x.message : x)); }
+        renderDetail(cur);
+    };
+    window.ledgerReturnCancel = async function (id, btn) {
+        if (!confirm('تلغي طلب المرتجع؟')) return;
+        btn.disabled = true;
+        try {
+            const r = await rpc('buyer_cancel_return', { p_user_id: currentUserId, p_id: id });
+            if (r && r.success === false) alert(r.message || 'تعذر الإلغاء');
+            else toast('تم إلغاء طلب المرتجع');
+        } catch (x) { console.error(x); alert('حدث خطأ: ' + (x && x.message ? x.message : x)); }
+        renderDetail(cur);
+    };
     window.ledgerCancelPc = async function (id, btn) {
         if (!confirm('تلغي طلب تغيير طريقة الدفع؟')) return;
         btn.disabled = true;
@@ -3500,7 +3649,11 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
         if (!confirm(msg)) return;
         btn.disabled = true;
         try {
-            const r = await rpc('ledger_request_payment', { p_user_id: currentUserId, p_other_id: cur, p_role: role, p_amount: amt });
+            const noteEl = document.getElementById('lgNote-' + role);
+            const note = noteEl && noteEl.value ? noteEl.value.trim() : '';
+            const args = { p_user_id: currentUserId, p_other_id: cur, p_role: role, p_amount: amt };
+            if (note) args.p_note = note;
+            const r = await rpc('ledger_request_payment', args);
             if (r && r.success === false) { alert(r.message || 'تعذر التسجيل'); btn.disabled = false; return; }
             toast('تم إرسال الدفعة للتأكيد');
         } catch (e) { console.error(e); alert('حدث خطأ: ' + (e && e.message ? e.message : e)); }
