@@ -15,7 +15,11 @@
     var ICONS = {
         new_order: '🛒', confirmed: '✅', rejected: '❌', cancelled: '🚫', rep_job: '🚚', rep_accepted: '🚚',
         picked_up: '📦', delivered: '✅', collected: '💰', received: '✅', shipped_by_seller: '🚚',
-        confirm_receipt: '📬', rep_changed: '🔄', rep_removed: '🔄'
+        confirm_receipt: '📬', rep_changed: '🔄', rep_removed: '🔄',
+        payment_request: '💳', payment_confirmed: '✅', payment_rejected: '❌',
+        pay_change: '🔄', pay_change_approved: '✅', pay_change_rejected: '❌',
+        return_request: '↩️', return_confirmed: '↩️', return_rejected: '❌',
+        settlement: '💰', settlement_confirm: '✅', settlement_reject: '❌', not_delivered: '⚠️'
     };
     var BELL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>';
 
@@ -33,7 +37,10 @@
         + '.s3-nlink,.s3-nx{border:1px solid var(--s3-line,rgba(255,255,255,.14));background:transparent;color:inherit;border-radius:10px;padding:5px 10px;font-size:.8rem;cursor:pointer}'
         + '.s3-nbody{overflow:auto;padding:8px 12px 14px}'
         + '.s3-nempty{padding:28px 8px;text-align:center;color:var(--s3-sub,#9a9a9a);font-size:.9rem}'
-        + '.s3-ni{display:flex;gap:10px;padding:11px 10px;margin:6px 0;border-radius:14px;border:1px solid var(--s3-line,rgba(255,255,255,.1))}'
+        + '.s3-ni{display:flex;gap:10px;padding:11px 10px;margin:6px 0;border-radius:14px;border:1px solid var(--s3-line,rgba(255,255,255,.1));cursor:pointer}'
+        + '.s3-ni .s3-go{flex:none;align-self:center;color:var(--s3-sub,#8a8a8a);font-size:1.1rem;font-style:normal}'
+        + '@keyframes s3flash{0%,100%{box-shadow:0 0 0 0 rgba(34,165,89,0)}50%{box-shadow:0 0 0 6px rgba(34,165,89,.35)}}'
+        + '.s3-flash{animation:s3flash 1s ease 3;outline:2px solid #22A559;outline-offset:2px;border-radius:14px}'
         + '.s3-ni.new{border-right:3px solid #22A559;background:rgba(34,165,89,.08)}'
         + '.s3-ni i{font-style:normal;font-size:1.25rem;line-height:1.4}'
         + '.s3-ni div{flex:1;min-width:0}'
@@ -75,12 +82,85 @@
         document.querySelectorAll('.s3-nov').forEach(function (n) { n.remove(); });
     }
 
-    function row(n) {
-        return '<div class="s3-ni' + (n.is_read ? '' : ' new') + '"><i>' + (ICONS[n.kind] || '🔔') + '</i><div>'
+    var lastList = [];
+    function row(n, i) {
+        return '<div class="s3-ni' + (n.is_read ? '' : ' new') + '" data-i="' + i + '"><i>' + (ICONS[n.kind] || '🔔') + '</i><div>'
             + '<b dir="auto">' + esc(n.title) + '</b>'
             + (n.body ? '<p dir="auto">' + esc(n.body) + '</p>' : '')
-            + '<small>' + esc(when(n.created_at)) + '</small></div></div>';
+            + '<small>' + esc(when(n.created_at)) + '</small></div><em class="s3-go">‹</em></div>';
     }
+
+    // ===== الانتقال للصفحة المرتبطة بالإشعار (لكل الرتب) =====
+    var roleName = function () { try { return String(currentUserRole || ''); } catch (e) { return ''; } };
+    var isRepRole = function () { return roleName() === 'مندوب'; };
+    var isAdminRole = function () { var r = roleName(); return r === 'مدير' || r === 'أدمن'; };
+    function waitFor(sel, ms) {
+        return new Promise(function (res) {
+            var t0 = Date.now();
+            (function tick() {
+                var el = document.querySelector(sel);
+                if (el) return res(el);
+                if (Date.now() - t0 > (ms || 3000)) return res(null);
+                setTimeout(tick, 120);
+            })();
+        });
+    }
+    function flash(el) {
+        if (!el) return;
+        var t = (el.closest && el.closest('.s3-sec')) || el;
+        try { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+        t.classList.add('s3-flash');
+        setTimeout(function () { t.classList.remove('s3-flash'); }, 3200);
+    }
+    window.s3WaitFor = waitFor;
+    window.s3Flash = flash;
+    async function goShortage(id) {
+        var box = null, boxes = ['in', 'out'];
+        for (var bi = 0; bi < boxes.length && !box; bi++) {
+            try {
+                var r = await supabaseClient.rpc('get_shortage_orders', { p_user_id: me(), p_box: boxes[bi] });
+                var l = parse(r.data);
+                if (Array.isArray(l) && l.some(function (o) { return Number(o.id) === id; })) box = boxes[bi];
+            } catch (e) {}
+        }
+        if (typeof window.nkOpen !== 'function') return;
+        window.nkOpen(box || 'in');
+        flash(await waitFor('[data-oid="shortage:' + id + '"]', 3500));
+    }
+    async function goPayment(id) {
+        try {
+            var r = await supabaseClient.rpc('ledger_payment_other', { p_user_id: me(), p_payment_id: id });
+            var other = r && r.data ? String(r.data) : '';
+            if (other && typeof window.ledgerOpenWith === 'function') {
+                window.ledgerOpenWith(other);
+                flash(await waitFor('[data-pid="' + id + '"]', 3500));
+                return;
+            }
+        } catch (e) {}
+        if (typeof window.ledgerOpen === 'function') window.ledgerOpen();
+    }
+    function go(n) {
+        closeAll();
+        if (!n) return;
+        var k = String(n.kind || ''), ty = String(n.order_type || ''), id = n.order_id != null ? Number(n.order_id) : null;
+        var call = function (fn) {
+            if (typeof window[fn] !== 'function') return false;
+            window[fn].apply(null, Array.prototype.slice.call(arguments, 1));
+            return true;
+        };
+        if (ty === 'settlement' || /^settlement/.test(k)) { call('s3OfxLedger', isAdminRole() ? 'admin' : (isRepRole() ? 'rep' : 'seller')); return; }
+        if (id && ty === 'payment') { goPayment(id); return; }
+        if (/payment|ledger/.test(k) || ty === 'ledger') { call('ledgerOpen'); return; }
+        if (id && ty === 'shortage') { goShortage(id); return; }
+        if (id && (ty === 'purchase' || !ty)) {
+            if (isAdminRole()) { call('s3GoAdmin', 'purchase', id); return; }
+            if (isRepRole()) { call('s3GoRep', 'purchase', id); return; }
+            call('s3GoOrder', id, /^(new_order|return_request)/.test(k) ? 'in' : 'out');
+            return;
+        }
+        if (isRepRole()) call('s3RepOpen'); else call('s3OpenOrders');
+    }
+    window.s3GoNotification = go;
 
     async function openList() {
         var uid = me();
@@ -95,6 +175,8 @@
             + '<div class="s3-nbody"><div class="s3-nempty">جاري التحميل...</div></div></div>';
         ov.addEventListener('click', function (e) {
             var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+            var it = e.target && e.target.closest ? e.target.closest('.s3-ni[data-i]') : null;
+            if (it && a !== 'close' && a !== 'orders') { go(lastList[Number(it.getAttribute('data-i'))]); return; }
             if (e.target === ov || a === 'close') closeAll();
             else if (a === 'orders') { closeAll(); if (typeof window.s3OpenOrders === 'function') window.s3OpenOrders(); }
         });
@@ -105,6 +187,7 @@
             if (r.error) throw r.error;
             var list = parse(r.data);
             list = Array.isArray(list) ? list : [];
+            lastList = list;
             box.innerHTML = list.length ? list.map(row).join('') : '<div class="s3-nempty">لا توجد إشعارات حتى الآن</div>';
             if (list.some(function (n) { return !n.is_read; })) {
                 await supabaseClient.rpc('mark_notifications_read', { p_user_id: uid });
@@ -121,7 +204,7 @@
         t.className = 's3-ntoast';
         t.innerHTML = '<i style="font-style:normal;font-size:1.2rem">' + (ICONS[n.kind] || '🔔') + '</i><div><b dir="auto">' + esc(n.title) + '</b>'
             + (n.body ? '<p dir="auto">' + esc(n.body) + '</p>' : '') + '</div>';
-        t.onclick = function () { t.remove(); openList(); };
+        t.onclick = function () { t.remove(); go(n); };
         document.body.appendChild(t);
         setTimeout(function () { if (t.parentNode) t.remove(); }, 5000);
     }
