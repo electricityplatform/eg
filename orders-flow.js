@@ -753,37 +753,74 @@
         if (btn) btn.disabled = true;
         act('rep_accept_batch', { p_buyer_id: buyerId }, 'تم قبول التوصيلة ✓');
     };
-    async function renderRep() {
-        if (!uid()) { needLogin(); return; }
-        cur = renderRep;
-        var my = ++tok;
-        document.getElementById('appContainer').innerHTML = shell('طلبات التوصيل', 'renderMainDashboard()');
-        var tabsEl = document.getElementById('ofxTabs'); if (tabsEl) tabsEl.style.display = 'none';
-        var list = [], err = '';
-        try { var d = await rpc('get_rep_jobs', { p_user_id: uid() }); list = Array.isArray(d) ? d : []; }
-        catch (e) { err = e && e.message ? e.message : String(e); }
-        var box = document.getElementById('ofxBody');
-        if (!box || my !== tok) return;
-        if (err) { box.innerHTML = '<div class="s3-errt">تعذر التحميل: ' + esc(err) + '</div>'; return; }
-        var avail = list.filter(function (j) { return j.stage === 'awaiting_rep'; });
-        var mine = list.filter(function (j) { return j.stage !== 'awaiting_rep'; });
-        var h = '';
-        var pcs = [];
-        try { var px = await rpc('my_pay_changes', { p_user_id: uid() }); pcs = (Array.isArray(px) ? px : []).filter(function (q) { return q.mine_as === 'rep'; }); } catch (_) { pcs = []; }
-        if (my !== tok) return;
-        if (pcs.length) h += '<div class="s3-title" style="margin:4px 4px 8px">طلبات تغيير الدفع (' + pcs.length + ')</div>' + pcs.map(function (q) {
+    var repTab = 'new';
+// الطلب المتاح بيتعرض بمهلة، وللمندوب النشط بس
+async function repOffers(avail) {
+var groups = {};
+avail.forEach(function (j) {
+var k = j.order_type === 'purchase' && j.buyer_id && j.seller_id ? 'b:' + j.buyer_id : j.order_type + ':' + j.order_id;
+(groups[k] = groups[k] || []).push(j);
+});
+var keys = Object.keys(groups);
+if (!keys.length) return '';
+var left = await rpc('rep_offer_times', { p_user_id: uid(), p_keys: keys }) || {};
+return keys.filter(function (k) { return left[k] > 0; }).map(function (k) {
+return '<div data-until="' + (Date.now() + left[k] * 1000) + '"><div class="s3-wait" style="margin:0 0 6px">⏱ باقي <b>' + Number(left[k]) + '</b> ثانية</div>' + repAvailCards(groups[k]) + '</div>';
+}).join('');
+}
+async function renderRep(quiet) {
+if (!uid()) { needLogin(); return; }
+cur = renderRep;
+var my = ++tok;
+if (quiet !== true) {
+document.getElementById('appContainer').innerHTML = shell('طلبات التوصيل', 'renderMainDashboard()');
+var tabsEl = document.getElementById('ofxTabs'); if (tabsEl) tabsEl.style.display = 'none';
+}
+var list = [], pcs = [], h = '', on = false;
+try {
+var d = await rpc('get_rep_jobs', { p_user_id: uid() }); list = Array.isArray(d) ? d : [];
+on = !!(await rpc('rep_active', { p_user_id: uid() }));
+try { var px = await rpc('my_pay_changes', { p_user_id: uid() }); pcs = (Array.isArray(px) ? px : []).filter(function (q) { return q.mine_as === 'rep'; }); } catch (e) {}
+var avail = list.filter(function (j) { return j.stage === 'awaiting_rep'; });
+var mine = list.filter(function (j) { return j.stage !== 'awaiting_rep'; });
+if (repTab === 'new') {
+h = on ? (await repOffers(avail) || '<div class="s3-empty">مفيش طلبات جديدة دلوقتي</div>')
+: '<div class="s3-empty">إنت مش متاح للشغل. فعّل الحالة علشان تظهر لك الطلبات.</div>';
+} else {
+if (pcs.length) h += '<div class="s3-title" style="margin:4px 4px 8px">طلبات تغيير الدفع (' + pcs.length + ')</div>' + pcs.map(function (q) {
             return '<div class="s3-sec s3-req new"><div class="s3-sec-h"><b dir="auto">' + esc(q.seller_name) + '</b><span class="s3-count" dir="ltr">' + fmtMoney(q.amount) + ' ج</span></div>'
                 + '<div class="s3-req-d" dir="auto">' + esc(q.summary || '') + (q.buyer_name ? ' ← ' + esc(q.buyer_name) : '') + '</div>'
                 + '<div class="s3-req-d">التاجر عايز يغيّر الدفع إلى <b>' + (q.to_method === 'courier' ? 'على المندوب (هتبقى مسؤول عن المبلغ)' : 'آجل (المبلغ يتشال من عليك)') + '</b></div>'
                 + '<div class="s3-req-a"><button type="button" class="s3-buy" onclick="s3OfxPayChange(' + q.id + ',true,this)">موافق</button>'
                 + '<button type="button" class="s3-buy no" onclick="s3OfxPayChange(' + q.id + ',false,this)">رفض</button></div></div>';
         }).join('');
-        if (mine.length) h += '<div class="s3-title" style="margin:4px 4px 8px">طلباتي (' + mine.length + ')</div>' + repAvailCards(mine);
-        if (avail.length) h += '<div class="s3-title" style="margin:10px 4px 8px">طلبات متاحة (' + avail.length + ')</div>' + repAvailCards(avail);
-        box.innerHTML = '<div class="s3-req-a" style="margin:0 0 10px"><button type="button" class="s3-buy alt" onclick="s3OfxLedger(\'rep\')">💰 حسابي مع التجار</button></div>'
-            + (h || '<div class="s3-empty">لا توجد طلبات توصيل حالياً</div>');
-    }
-    window.s3RepOpen = renderRep;
+        h += mine.length ? repAvailCards(mine) : '<div class="s3-empty">مفيش توصيلات معاك</div>';
+}
+} catch (e) { h = '<div class="s3-errt">تعذر التحميل: ' + esc(e && e.message ? e.message : e) + '</div>'; }
+var box = document.getElementById('ofxBody');
+if (!box || my !== tok) return;
+var tab = function (k, label) { return '<button type="button" class="s3-tab' + (repTab === k ? ' on' : '') + '" onclick="s3RepTab(\'' + k + '\')">' + label + '</button>'; };
+box.innerHTML = '<div id="ofxRep" class="s3-tabs">' + tab('new', 'طلبات جديدة') + tab('mine', 'توصيلاتي') + '</div>'
++ '<div class="s3-req-a" style="margin:0 0 10px"><button type="button" class="s3-buy' + (on ? '' : ' no') + '" onclick="s3RepActive(' + !on + ',this)">' + (on ? '🟢 متاح للشغل' : '⚪ غير متاح، دوس للتفعيل') + '</button></div>'
++ (repTab === 'mine' ? '<div class="s3-req-a" style="margin:0 0 10px"><button type="button" class="s3-buy alt" onclick="s3OfxLedger(\'rep\')">💰 حسابي مع التجار</button></div>' : '') + h;
+}
+window.s3RepTab = function (k) { repTab = k; renderRep(true); };
+window.s3RepActive = async function (on, btn) {
+btn.disabled = true;
+try { await rpc('rep_active', { p_user_id: uid(), p_on: on }); }
+catch (e) { alert('تعذر تغيير الحالة: ' + e.message); }
+renderRep(true);
+};
+var repTick = 0;
+setInterval(function () {
+if (!document.getElementById('ofxRep') || document.hidden) return;
+document.querySelectorAll('[data-until]').forEach(function (el) {
+var sec = Math.ceil((Number(el.dataset.until) - Date.now()) / 1000);
+if (sec <= 0) el.remove(); else el.querySelector('.s3-wait b').textContent = sec;
+});
+if (++repTick % 10 === 0 && repTab === 'new') renderRep(true);
+}, 1000);
+window.s3RepOpen = renderRep;
     window.s3OfxPayChangeReq = function (id, method, btn) {
         if (!confirm('هيتبعت طلب للمندوب، والتغيير مش هيتطبق غير لما يوافق. تكمل؟')) return;
         if (btn) btn.disabled = true;
