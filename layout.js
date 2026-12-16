@@ -2170,7 +2170,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
     const EVERY = 4500;       // المدة بين كل تاجر والتاني
     const AFTER_TOUCH = 9000; // بعد ما المستخدم يلمس الكروت نستنى شوية
     const hold = function (e) {
-        const box = e.target.closest && e.target.closest('.s3-sellers-box');
+        const box = e.target.closest && e.target.closest('.s3-sellers-box, .s3-hero .s3-ads');
         if (box) box._wait = Date.now() + AFTER_TOUCH;
     };
     ['pointerdown', 'touchstart', 'touchmove', 'touchend', 'wheel', 'focusin'].forEach(function (n) {
@@ -2178,7 +2178,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
     });
     setInterval(function () {
         if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        document.querySelectorAll('#mprBox .s3-sellers-box').forEach(function (box) {
+        document.querySelectorAll('#mprBox .s3-sellers-box, .s3-hero .s3-ads').forEach(function (box) {
             const cards = box.children;
             if (cards.length < 2 || (box._wait || 0) > Date.now()) return;
             const b = box.getBoundingClientRect();
@@ -2186,7 +2186,9 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
             const off = function (c) { const r = c.getBoundingClientRect(); return r.left + r.width / 2 - (b.left + b.width / 2); };
             let cur = 0;
             for (let i = 1; i < cards.length; i++) if (Math.abs(off(cards[i])) < Math.abs(off(cards[cur]))) cur = i;
-            box.scrollBy({ left: off(cards[(cur + 1) % cards.length]), behavior: 'smooth' });
+            const last = cards[cards.length - 1].getBoundingClientRect();
+            const atEnd = last.left >= b.left - 2 && last.right <= b.right + 2;
+            box.scrollBy({ left: off(cards[atEnd ? 0 : (cur + 1) % cards.length]), behavior: 'smooth' });
         });
     }, EVERY);
 })();
