@@ -549,7 +549,7 @@ async function mprBuildSections(kind, partName) {
         sections.push(mprSectionHtml(kind === 'alerts' ? `تنبيهات صيانة ${partName}` : `توافقات ${partName}`, items, kind, cfg.empty));
     }
     if (groupsCol) {
-        const items = row ? mprItems(row[groupsCol], cfg.splitRe) : [];
+       const items = row ? mprItems(row[groupsCol], cfg.splitRe).filter(x => !x.includes('(منفرد)')) : [];
         // صورة المجموعة بتتحط جوه مربع الهيدر فوق (مش قسم لوحده)
         sections.headImg = giHeadImgHtml(slug, partKey, items);
         sections.push(mprSectionHtml(`مجموعات توافق ${partName}`, items, kind, cfg.empty, x => mprGroupChipHtml(slug, partKey, x)) + giAdminBarHtml(slug, partKey));
