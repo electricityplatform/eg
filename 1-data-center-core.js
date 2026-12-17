@@ -189,21 +189,25 @@ function refreshPinnedColumns(table) {
         if (idx < 0) return;
         const pinW = Math.max(48, Math.min(maxW, widthOf(idx)));
 
-        const apply = (el, z) => {
-            el.classList.add('pin-cell');
-            el.style.width = pinW + 'px';
-            el.style.minWidth = pinW + 'px';
-            el.style.maxWidth = pinW + 'px';
-            el.style.position = 'sticky';
-            el.style.right = offset + 'px';
-            el.style.zIndex = z;
-            el.style.background = sheetResolveBg(el);
+        // لون الخلفية بيتحسب مرة للعنوان ومرة للخلايا (مش لكل خلية لوحدها: ده كان تقيل مع الجداول الكبيرة)
+        const firstTd = rows.length ? rows[0].children[idx] : null;
+        const thBg = sheetResolveBg(ths[idx]);
+        const tdBg = firstTd ? sheetResolveBg(firstTd) : thBg;
+        const wpx = pinW + 'px', rpx = offset + 'px';
+        const apply = (el, z, bg) => {
+            const st = el.style;
+            if (!el.classList.contains('pin-cell')) el.classList.add('pin-cell');
+            if (st.width !== wpx) { st.width = wpx; st.minWidth = wpx; st.maxWidth = wpx; }
+            if (st.position !== 'sticky') st.position = 'sticky';
+            if (st.right !== rpx) st.right = rpx;
+            st.zIndex = z;
+            st.background = bg;
         };
 
-        apply(ths[idx], 6);
+        apply(ths[idx], 6, thBg);
         rows.forEach(tr => {
             const td = tr.children[idx];
-            if (td) apply(td, 5);
+            if (td) apply(td, 5, tdBg);
         });
 
         offset += ths[idx].offsetWidth;
@@ -324,7 +328,12 @@ function enableExcelPasteAndDragFill() {
         table.addEventListener('input', e => {
             if (e.target.classList && e.target.classList.contains('excel-input')) {
                 sheetFitCell(e.target);
-                requestAnimationFrame(() => refreshPinnedColumns(table));
+                // نعيد حساب التثبيت بس لو الخلية المتعدّلة في العمود المثبّت (ومرة واحدة لكل فريم)
+                const td = e.target.closest('td');
+                if (td && td.classList.contains('pin-cell') && !table._pinQueued) {
+                    table._pinQueued = true;
+                    requestAnimationFrame(() => { table._pinQueued = false; refreshPinnedColumns(table); });
+                }
             }
         });
     }

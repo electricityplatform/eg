@@ -148,5 +148,13 @@
     }
 
     const host = document.getElementById('appContainer');
-    if (host) new MutationObserver(() => { addEntry(); decorate(); }).observe(host, { childList: true, subtree: true });
+    if (host) {
+        let idTimer = 0;
+        new MutationObserver(muts => {
+            if (idTimer) return;
+            // التغييرات جوه جداول الإكسل مالهاش علاقة بالهوية
+            if (muts.every(m => m.target.closest && m.target.closest('#editableUsersTable'))) return;
+            idTimer = setTimeout(() => { idTimer = 0; addEntry(); decorate(); }, 200);
+        }).observe(host, { childList: true, subtree: true });
+    }
 })();

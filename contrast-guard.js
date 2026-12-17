@@ -161,6 +161,8 @@
         new MutationObserver(function (muts) {
             for (var i = 0; i < muts.length; i++) {
                 var m = muts[i];
+                var tg = m.target && (m.target.nodeType === 1 ? m.target : m.target.parentElement);
+                if (tg && tg.closest && tg.closest('#editableUsersTable')) continue;   // جداول الإكسل: ألوانها من الثيم
                 if (m.type === 'childList') {
                     m.addedNodes.forEach(function (n) { if (n.nodeType === 1) pending.add(n); else if (n.nodeType === 3 && n.parentElement) pending.add(n.parentElement); });
                 } else if (m.type === 'characterData' && m.target.parentElement) {

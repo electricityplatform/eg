@@ -2756,7 +2756,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
     // ---------- نسخ العدّادات من أزرار الهيدر (المخفية) لأزرار الشريط السفلي ----------
     function setB(sel, src) {
         if (!src) return;
-        document.querySelectorAll(sel).forEach(function (b) { b.textContent = src.textContent; b.hidden = src.hidden; });
+        document.querySelectorAll(sel).forEach(function (b) { if (b.textContent !== src.textContent) b.textContent = src.textContent; if (b.hidden !== src.hidden) b.hidden = src.hidden; });
     }
     function sync() {
         setB('.s3-nb-orders', document.querySelector('.app-topbar .s3-bell b'));
