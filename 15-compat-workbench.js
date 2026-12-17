@@ -293,3 +293,304 @@
 
     window.cwcSync = Object.assign(api, { collect, decide, pendingCount, flush, queue, status });
 })();
+
+// =====================================================================
+// المرحلة 3: الشاشة الواحدة (أجهزة من غير مجموعة فوق، والمجموعات تحتها)
+// =====================================================================
+// بتستبدل شاشة جدول المجموعات للقطع الخمسة اللي ليها مجموعات. الشاشة القديمة (لصق Excel / المسودة)
+// فضلت موجودة تحت "أدوات متقدمة". رجوع كامل للقديم: localStorage.setItem('cwc_old_table','1')
+// كل الكتابة بتعدّي على cadmRpc، فالمزامنة التلقائية (المرحلة 2) بتشتغل لوحدها.
+(function () {
+    'use strict';
+    if (typeof cadmTableScreen !== 'function' || typeof cadmShell !== 'function' || typeof cadmEl !== 'function') return;
+
+    const GROUPABLE = ['screen', 'battery', 'internal_speaker', 'external_speaker', 'socket'];
+    const MAX_CHIPS = 150;
+    const kn = s => String(s || '').toLowerCase().replace(/[\s\-_]+/g, '');
+    const mkey = (b, m) => b + '|' + kn(m);
+
+    // ---------- منطق نقي (بيتجرب لوحده) ----------
+    function filterGaps(rows, q, brand) {
+        const n = kn(q);
+        return (rows || []).filter(r => (!brand || r.brand === brand) && (!n || kn(r.model).includes(n)));
+    }
+    function filterGroups(groups, q) {
+        const n = kn(q);
+        if (!n) return groups || [];
+        return (groups || []).filter(g => kn(g.group).includes(n) || (g.members || []).some(m => kn(m.model).includes(n)));
+    }
+    function autoName(first, count, taken) {
+        const base = first + (count > 1 ? ' +' + (count - 1) : '');
+        let name = base, i = 2;
+        while (taken.has(name)) name = base + ' #' + (i++);
+        return name;
+    }
+    // مجموعة جديدة من أجهزة معلّمة
+    function planNew(o) {
+        const sel = o.selected || [];
+        if (!sel.length) return { ok: false, error: 'علّم أجهزة الأول' };
+        const taken = new Set((o.groups || []).map(g => g.group));
+        let name = String(o.name || '').trim();
+        if (o.isBattery) {
+            const codes = [...new Set(sel.map(r => kn(r.battery_code)).filter(Boolean))];
+            if (codes.length > 1) return { ok: false, error: 'الأجهزة المحددة أكوادها مختلفة. علّم أجهزة بنفس الكود.' };
+            if (!name) name = (sel.find(r => r.battery_code) || {}).battery_code || '';
+            if (!name) return { ok: false, error: 'اكتب كود البطارية في خانة الاسم' };
+        } else if (!name) {
+            name = autoName(sel[0].model, sel.length, taken);
+        }
+        if (taken.has(name)) return { ok: false, error: 'فيه مجموعة بنفس الاسم "' + name + '". استخدم "ضيف لمجموعة" لو عايز تضيف عليها.' };
+        return { ok: true, name, old: null, members: sel.map(r => ({ brand: r.brand, model: r.model })) };
+    }
+    // إضافة أجهزة معلّمة لمجموعة موجودة
+    function planAdd(o) {
+        const sel = o.selected || [];
+        if (!sel.length) return { ok: false, error: 'علّم أجهزة الأول' };
+        if (!o.group) return { ok: false, error: 'اختار المجموعة الأول' };
+        const seen = new Set(), members = [];
+        (o.group.members || []).concat(sel).forEach(m => {
+            const k = mkey(m.brand, m.model);
+            if (seen.has(k)) return;
+            seen.add(k);
+            members.push({ brand: m.brand, model: m.model });
+        });
+        return { ok: true, name: o.group.group, old: o.group.group, members };
+    }
+    // تعديل مجموعة: شيل أجهزة و/أو غيّر الاسم
+    function planEdit(o) {
+        const g = o.group, removed = o.removed || new Set();
+        const keep = (g.members || []).filter(m => !removed.has(mkey(m.brand, m.model)));
+        const name = String(o.newName == null ? g.group : o.newName).trim();
+        if (!keep.length) return { ok: false, error: 'المجموعة لازم يفضل فيها جهاز واحد. لو مش عايزها استخدم "مسح".' };
+        if (!name) return { ok: false, error: 'اسم المجموعة فاضي' };
+        if (name !== g.group && (o.groups || []).some(x => x.group === name)) return { ok: false, error: 'فيه مجموعة بنفس الاسم "' + name + '"' };
+        const changed = keep.length !== (g.members || []).length || name !== g.group;
+        return { ok: true, changed, name, old: g.group, members: keep.map(m => ({ brand: m.brand, model: m.model })) };
+    }
+    window.cwcWb = { filterGaps, filterGroups, planNew, planAdd, planEdit, autoName };
+
+    // ---------- الشاشة ----------
+    async function workbench() {
+        const fam = cadm.fam, part = cadm.partObj;
+        const isBattery = part.key === 'battery';
+        const multi = fam.brands.length > 1;
+        const box = cadmShell('cadmPartsScreen()', escapeHtmlValue(fam.name) + ' <span style="color:var(--s3-t)">(' + escapeHtmlValue(part.name) + ')</span>');
+
+        let gaps = [], famGroups = [], allGroups = [];
+        const picked = new Map();          // mkey -> صف الجهاز
+        let gapQ = '', gapBrand = '', grpQ = '', editing = null, removed = new Set(), bdec = {}, pendingPlan = null;
+
+        const msg = cadmEl('div'); msg.style.display = 'none';
+        const show = (t, err) => { msg.textContent = t; msg.className = 'cadm-msg' + (err ? ' err' : ''); msg.style.display = t ? '' : 'none'; };
+        const conflictHost = cadmEl('div');
+
+        // ----- أدوات متقدمة -----
+        const adv = cadmEl('div', { className: 'cadm-row' });
+        adv.style.display = 'none';
+        const advBtn = (label, fn) => cadmEl('button', { type: 'button', className: 'cadm-btn', textContent: label, onclick: fn });
+        adv.append(
+            advBtn('لصق Excel / مسودة (الشاشة القديمة)', () => cadmTableScreenOriginal()),
+            advBtn('مزامنة ومعاينة وتراجع', () => cadmSyncScreen()),
+            advBtn('مراجعة المجموعات', () => cadmReviewScreen()),
+            advBtn('تغطية البيانات', () => cadmCoverageScreen()),
+            advBtn('موديلات ناقصة من الموقع', () => cadmMissingScreen())
+        );
+        const advToggle = cadmEl('button', { type: 'button', className: 'cadm-btn', textContent: 'أدوات متقدمة',
+            onclick: () => { adv.style.display = adv.style.display === 'none' ? '' : 'none'; } });
+
+        // ----- القسم العلوي: أجهزة من غير مجموعة -----
+        const gapTitle = cadmEl('b', { textContent: 'أجهزة من غير مجموعة' });
+        const gapCount = cadmEl('span', { className: 's3-count', textContent: '0' });
+        const gapSearch = cadmEl('input', { className: 'cadm-in', placeholder: 'ابحث باسم الجهاز' });
+        gapSearch.style.width = '100%';
+        const brandBar = cadmEl('div', { className: 's3-chips' });
+        const chipsHost = cadmEl('div', { className: 's3-chips' });
+        const pickInfo = cadmEl('div', { className: 'cadm-hint' });
+
+        const nameIn = cadmEl('input', { className: 'cadm-in', placeholder: isBattery ? 'كود البطارية' : 'اسم المجموعة (لو فاضي بيتولّد لوحده)' });
+        const newBtn = cadmEl('button', { type: 'button', className: 'cadm-btn pri', textContent: 'مجموعة جديدة من المحدد' });
+        const addSel = cadmEl('select', { className: 'cadm-in' });
+        const addBtn = cadmEl('button', { type: 'button', className: 'cadm-btn', textContent: 'ضيف لمجموعة' });
+        const selAllBtn = cadmEl('button', { type: 'button', className: 'cadm-btn', textContent: 'تحديد الظاهر' });
+        const clrBtn = cadmEl('button', { type: 'button', className: 'cadm-btn', textContent: 'إلغاء التحديد' });
+        const actions = cadmEl('div', { className: 'cadm-row' }, [selAllBtn, clrBtn, nameIn, newBtn, addSel, addBtn]);
+        actions.style.margin = '10px 0';
+
+        const gapSec = cadmEl('div', { className: 's3-sec' }, [
+            cadmEl('div', { className: 's3-sec-h' }, [gapTitle, gapCount]),
+            gapSearch, brandBar, chipsHost, pickInfo, actions, conflictHost
+        ]);
+
+        // ----- القسم السفلي: المجموعات الموجودة -----
+        const grpCount = cadmEl('span', { className: 's3-count', textContent: '0' });
+        const grpSearch = cadmEl('input', { className: 'cadm-in', placeholder: 'ابحث باسم المجموعة أو الموديل' });
+        grpSearch.style.width = '100%';
+        const grpHost = cadmEl('div', { className: 'cadm-tbl' });
+        const grpSec = cadmEl('div', { className: 's3-sec' }, [
+            cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: 'المجموعات الموجودة' }), grpCount]),
+            grpSearch, grpHost
+        ]);
+
+        box.innerHTML = '';
+        box.append(cadmEl('div', { className: 'cadm-row' }, [advToggle]), adv, msg, gapSec, grpSec);
+
+        // ----- رسم -----
+        function drawGaps() {
+            const visible = filterGaps(gaps, gapQ, gapBrand);
+            gapCount.textContent = String(gaps.length);
+
+            brandBar.innerHTML = '';
+            if (multi) {
+                [['', 'الكل']].concat(fam.brands.map(b => [b.slug, b.name])).forEach(([slug, label]) => {
+                    brandBar.append(cadmEl('button', { type: 'button', className: 'cadm-btn' + (gapBrand === slug ? ' pri' : ''),
+                        textContent: label, onclick: () => { gapBrand = slug; drawGaps(); } }));
+                });
+            }
+            chipsHost.innerHTML = '';
+            visible.slice(0, MAX_CHIPS).forEach(r => {
+                const k = mkey(r.brand, r.model), on = picked.has(k);
+                const chip = cadmEl('span', { className: 's3-chip', textContent: r.model
+                    + (multi ? ' · ' + (typeof cadmBrandName === 'function' ? cadmBrandName(r.brand) : r.brand) : '')
+                    + (isBattery && r.battery_code ? ' · ' + r.battery_code : '') });
+                chip.style.cursor = 'pointer';
+                if (on) chip.style.outline = '2px solid #84cc16';
+                chip.addEventListener('click', () => { if (picked.has(k)) picked.delete(k); else picked.set(k, r); drawGaps(); });
+                chipsHost.append(chip);
+            });
+            if (!gaps.length) chipsHost.append(cadmEl('div', { className: 's3-note', textContent: 'كل الأجهزة ليها مجموعة' }));
+            else if (!visible.length) chipsHost.append(cadmEl('div', { className: 's3-note', textContent: 'مفيش نتيجة للبحث' }));
+            if (visible.length > MAX_CHIPS) chipsHost.append(cadmEl('span', { className: 'cadm-hint', textContent: '... و' + (visible.length - MAX_CHIPS) + ' كمان. ضيّق البحث تلاقيهم.' }));
+            pickInfo.textContent = picked.size ? 'محدد: ' + picked.size : '';
+            newBtn.disabled = addBtn.disabled = !picked.size;
+        }
+        function drawAddSelect() {
+            addSel.innerHTML = '';
+            addSel.append(cadmEl('option', { value: '', textContent: 'اختار مجموعة...' }));
+            famGroups.forEach(g => addSel.append(cadmEl('option', { value: g.group, textContent: g.group })));
+        }
+        function drawGroups() {
+            const list = filterGroups(famGroups, grpQ);
+            grpCount.textContent = String(famGroups.length);
+            grpHost.innerHTML = '';
+            if (!list.length) grpHost.append(cadmEl('div', { className: 's3-note', textContent: famGroups.length ? 'مفيش نتيجة للبحث' : 'مفيش مجموعات للقطعة دي لسه' }));
+            list.forEach(g => grpHost.append(editing === g.group ? editRow(g) : viewRow(g)));
+        }
+        function viewRow(g) {
+            const names = g.members.map(m => m.model);
+            const txt = names.slice(0, 8).join(' / ') + (names.length > 8 ? ' ... (+' + (names.length - 8) + ')' : '');
+            const del = cadmEl('button', { type: 'button', className: 'cadm-btn del', textContent: 'مسح' });
+            del.addEventListener('click', async () => {
+                if (!confirm('مسح مجموعة "' + g.group + '" (' + names.length + ' جهاز)؟\nالأجهزة هترجع في قايمة "من غير مجموعة".')) return;
+                try {
+                    await cadmRpc('compat_admin_delete_group', { p_part: part.key, p_group: g.group }, 'مسح المجموعة');
+                    show('تم مسح: ' + g.group);
+                    await reload();
+                } catch (e) {}
+            });
+            return cadmEl('div', { className: 'cadm-tr' }, [
+                cadmEl('div', { className: 'cadm-models', textContent: txt }),
+                cadmEl('div', { className: 'cadm-name', textContent: g.group + ' (' + names.length + ')' }),
+                cadmEl('div', { className: 'acts' }, [cadmEl('button', { type: 'button', className: 'cadm-btn', textContent: 'تعديل',
+                    onclick: () => { editing = g.group; removed = new Set(); drawGroups(); } }), del])
+            ]);
+        }
+        function editRow(g) {
+            const nm = cadmEl('input', { className: 'cadm-in', value: g.group });
+            const chips = cadmEl('div', { className: 's3-chips' });
+            const paint = () => {
+                chips.innerHTML = '';
+                g.members.forEach(m => {
+                    const gone = removed.has(mkey(m.brand, m.model));
+                    const c = cadmEl('span', { className: 's3-chip', textContent: (gone ? '✖ ' : '') + m.model });
+                    c.style.cursor = 'pointer';
+                    if (gone) { c.style.textDecoration = 'line-through'; c.style.opacity = '.5'; }
+                    c.title = gone ? 'اضغط ترجّعه' : 'اضغط تشيله من المجموعة';
+                    c.addEventListener('click', () => { const k = mkey(m.brand, m.model); if (removed.has(k)) removed.delete(k); else removed.add(k); paint(); });
+                    chips.append(c);
+                });
+            };
+            paint();
+            const save = cadmEl('button', { type: 'button', className: 'cadm-btn pri', textContent: 'حفظ' });
+            save.addEventListener('click', () => {
+                const p = planEdit({ group: g, removed, newName: nm.value, groups: famGroups });
+                if (!p.ok) return show(p.error, true);
+                if (!p.changed) { editing = null; return drawGroups(); }
+                commit(p);
+            });
+            const cancel = cadmEl('button', { type: 'button', className: 'cadm-btn', textContent: 'إلغاء', onclick: () => { editing = null; drawGroups(); } });
+            return cadmEl('div', { className: 'cadm-tr' }, [
+                cadmEl('div', {}, [chips, cadmEl('div', { className: 'cadm-hint', textContent: 'اضغط على جهاز يتشال من المجموعة. لإضافة أجهزة جديدة علّمها من فوق واختار "ضيف لمجموعة".' })]),
+                nm, cadmEl('div', { className: 'acts' }, [save, cancel])
+            ]);
+        }
+
+        // ----- التنفيذ: فحص تعارض كود البطارية، وبعدين حفظ -----
+        async function commit(plan) {
+            show(''); conflictHost.innerHTML = '';
+            let members = plan.members.map(m => Object.assign({}, m));
+            if (isBattery) {
+                let cf = [];
+                try { cf = await cadmBatteryCheck(members.map(m => ({ group: plan.name, brand: m.brand, model: m.model }))); } catch (e) { return; }
+                if (cf.length) {
+                    if (!cf.every(c => bdec[cadmCfKey(c.brand, c.model, c.group)])) {
+                        pendingPlan = plan;
+                        show('فيه تعارض في كود البطارية. اختار لكل جهاز وبعدها اضغط "تأكيد وحفظ":', true);
+                        conflictHost.append(cadmBatteryPanel(cf, bdec, () => {}, () => commit(pendingPlan)));
+                        return;
+                    }
+                    members = members.filter(m => bdec[cadmCfKey(m.brand, m.model, plan.name)] !== 'delete');
+                    members.forEach(m => { const d = bdec[cadmCfKey(m.brand, m.model, plan.name)]; if (d === 'approve' || d === 'exception') m.code = d; });
+                    if (!members.length) return show('كل الأجهزة اتشالت من المجموعة. امسح المجموعة لو مش عايزها.', true);
+                }
+            }
+            try {
+                const res = await cadmRpc('compat_admin_save_group', { p_part: part.key, p_group: plan.name, p_members: members, p_old_group: plan.old }, 'حفظ المجموعة');
+                picked.clear(); nameIn.value = ''; bdec = {}; pendingPlan = null; editing = null;
+                await reload();
+                show(String(res || 'تم الحفظ'));
+            } catch (e) { /* cadmRpc بيعرض السبب */ }
+        }
+
+        newBtn.addEventListener('click', () => {
+            const p = planNew({ selected: [...picked.values()], name: nameIn.value, groups: allGroups, isBattery });
+            if (!p.ok) return show(p.error, true);
+            commit(p);
+        });
+        addBtn.addEventListener('click', () => {
+            const g = famGroups.find(x => x.group === addSel.value);
+            const p = planAdd({ selected: [...picked.values()], group: g });
+            if (!p.ok) return show(p.error, true);
+            commit(p);
+        });
+        selAllBtn.addEventListener('click', () => { filterGaps(gaps, gapQ, gapBrand).slice(0, MAX_CHIPS).forEach(r => picked.set(mkey(r.brand, r.model), r)); drawGaps(); });
+        clrBtn.addEventListener('click', () => { picked.clear(); drawGaps(); });
+        gapSearch.addEventListener('input', () => { gapQ = gapSearch.value; drawGaps(); });
+        grpSearch.addEventListener('input', () => { grpQ = grpSearch.value; drawGroups(); });
+
+        async function reload() {
+            try {
+                const [groups, ...lists] = await Promise.all([
+                    cadmRpc('compat_admin_list', { p_part: part.key }, 'جلب المجموعات'),
+                    ...fam.brands.map(b => cadmRpc('compat_admin_gaps', { p_brand: b.slug, p_kind: part.key }, 'جلب الأجهزة الناقصة')
+                        .then(rows => (rows || []).map(r => ({ brand: b.slug, model: r.model, battery_code: r.battery_code || '' }))))
+                ]);
+                allGroups = groups || [];
+                cadm.groupsAll = allGroups;      // المزامنة التلقائية بتقرا منها
+                famGroups = allGroups.filter(g => g.members.some(m => fam.slugs.includes(m.brand)));
+                gaps = [].concat(...lists);
+                picked.forEach((r, k) => { if (!gaps.some(x => mkey(x.brand, x.model) === k)) picked.delete(k); });
+            } catch (e) { return show(e.message || 'حدث خطأ', true); }
+            drawAddSelect(); drawGaps(); drawGroups();
+        }
+        await reload();
+    }
+
+    const cadmTableScreenOriginal = cadmTableScreen;
+    cadmTableScreen = function () {
+        let old = false;
+        try { old = localStorage.getItem('cwc_old_table') === '1'; } catch (e) {}
+        const part = typeof cadm !== 'undefined' && cadm.partObj;
+        if (old || !part || !GROUPABLE.includes(part.key) || !cadm.fam) return cadmTableScreenOriginal.apply(this, arguments);
+        return workbench();
+    };
+})();
