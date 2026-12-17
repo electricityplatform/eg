@@ -320,70 +320,58 @@ function enableExcelPasteAndDragFill() {
     const table = document.getElementById('editableUsersTable');
     if (!table) return;
 
-    const inputs = table.querySelectorAll('.excel-input');
+    // مستمعين الأحداث: مرة واحدة على الجدول كله (تفويض)، بدل 3 مستمعين لكل خلية.
+    // ده فرق كبير في السرعة على الموبايل مع الجداول الكبيرة.
+    if (!table.dataset.xlBound) {
+        table.dataset.xlBound = '1';
 
-    // تحديث مقاس الخلية أثناء الكتابة (مرة واحدة لكل جدول)
-    if (!table.dataset.fitBound) {
-        table.dataset.fitBound = '1';
+        // تحديث مقاس الخلية أثناء الكتابة + احتياطي لكيبوردات الموبايل اللي بتلصق من غير حدث paste
         table.addEventListener('input', e => {
-            if (e.target.classList && e.target.classList.contains('excel-input')) {
-                sheetFitCell(e.target);
-                // نعيد حساب التثبيت بس لو الخلية المتعدّلة في العمود المثبّت (ومرة واحدة لكل فريم)
-                const td = e.target.closest('td');
-                if (td && td.classList.contains('pin-cell') && !table._pinQueued) {
-                    table._pinQueued = true;
-                    requestAnimationFrame(() => { table._pinQueued = false; refreshPinnedColumns(table); });
-                }
+            const el = e.target;
+            if (!el.classList || !el.classList.contains('excel-input')) return;
+            if (/[\r\n\t]/.test(el.value)) {
+                distributePastedText(table, el, el.value);
+            }
+            sheetFitCell(el);
+            // نعيد حساب التثبيت بس لو الخلية المتعدّلة في العمود المثبّت (ومرة واحدة لكل فريم)
+            const td = el.closest('td');
+            if (td && td.classList.contains('pin-cell') && !table._pinQueued) {
+                table._pinQueued = true;
+                requestAnimationFrame(() => { table._pinQueued = false; refreshPinnedColumns(table); });
             }
         });
-    }
-    sheetFitAll(table);
-    sheetEnsureNumColumns(table);
-    refreshPinnedColumns(table);
-    requestAnimationFrame(() => refreshPinnedColumns(table));
 
-    inputs.forEach(input => {
-        if (input.dataset.bound) return;
-        input.dataset.bound = '1';
-
-        // 1. اللصق الجماعي: كل قيمة في خلية لوحدها
-        input.addEventListener('paste', function(e) {
+        // اللصق الجماعي: كل قيمة في خلية لوحدها
+        table.addEventListener('paste', e => {
+            const el = e.target;
+            if (!el.classList || !el.classList.contains('excel-input')) return;
             const clipboardData = e.clipboardData || window.clipboardData;
             const pastedData = clipboardData ? clipboardData.getData('Text') : '';
             // نص عادي بدون أسطر أو Tab: نترك اللصق الافتراضي
             if (!pastedData || !/[\r\n\t]/.test(pastedData)) return;
             e.preventDefault();
-            distributePastedText(table, this, pastedData);
+            distributePastedText(table, el, pastedData);
             requestAnimationFrame(() => refreshPinnedColumns(table));
         });
 
-        // احتياطي: بعض كيبوردات الموبايل تلصق النص بدون حدث paste
-        input.addEventListener('input', function() {
-            if (/[\r\n\t]/.test(this.value)) {
-                distributePastedText(table, this, this.value);
-            }
-        });
-
         // Enter ينقل للخلية اللي تحت (زي إكسل) بدل ما يضيف سطر داخل الخلية
-        input.addEventListener('keydown', function(e) {
-            if (e.key !== 'Enter') return;
+        table.addEventListener('keydown', e => {
+            const el = e.target;
+            if (e.key !== 'Enter' || !el.classList || !el.classList.contains('excel-input')) return;
             e.preventDefault();
-            const row = this.closest('tr');
-            const idx = Array.from(row.querySelectorAll('td')).indexOf(this.closest('td'));
+            const row = el.closest('tr');
+            const idx = Array.from(row.querySelectorAll('td')).indexOf(el.closest('td'));
             const nextRow = row.nextElementSibling;
             const next = nextRow ? nextRow.querySelectorAll('td')[idx]?.querySelector('.excel-input') : null;
             if (next) next.focus();
         });
-    });
 
-    // 2. السحب للتعبئة (Drag Fill Handle)
-    const handles = table.querySelectorAll('.drag-handle');
-    handles.forEach(handle => {
-        if (handle.dataset.bound) return;
-        handle.dataset.bound = '1';
-        handle.addEventListener('mousedown', function(e) {
+        // السحب للتعبئة (Drag Fill Handle)
+        table.addEventListener('mousedown', function (e) {
+            const handle = e.target.closest ? e.target.closest('.drag-handle') : null;
+            if (!handle) return;
             e.preventDefault();
-            const sourceCell = this.closest('td');
+            const sourceCell = handle.closest('td');
             const sourceInput = sourceCell.querySelector('.excel-input');
             const sourceRow = sourceCell.closest('tr');
             const allRows = Array.from(table.querySelectorAll('tbody tr'));
@@ -420,7 +408,15 @@ function enableExcelPasteAndDragFill() {
             document.addEventListener('mousemove', onMouseMove);
             document.addEventListener('mouseup', onMouseUp);
         });
+    }
+
+    // الخلايا الجديدة بس هي اللي بنظبط مقاسها (مش الجدول كله في كل مرة)
+    table.querySelectorAll('.excel-input:not([data-bound])').forEach(input => {
+        input.dataset.bound = '1';
+        sheetFitCell(input);
     });
+    sheetEnsureNumColumns(table);
+    refreshPinnedColumns(table);
 }
 // ---------- إضافة صف جديد فارغ للشيت (مشترك بين شيت الموديلات وشيت المستخدمين) ----------
 // extraCellsHtml: خلايا إضافية في آخر الصف (مثلاً خلية الإجراءات في شيت الموديلات)

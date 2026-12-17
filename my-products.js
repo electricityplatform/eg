@@ -376,7 +376,7 @@ function sdcRenderPriceTable(columns, rows) {
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
                 <span>تصدير إلى إكسل</span>
             </button>
-            <input id="sdcFilter" type="text" oninput="sdcApplyFilter(this.value)" placeholder="ابحث في ${sdcEsc(sdcSearchCol)}" class="input input-bordered bg-base-200 flex-1 min-w-[140px]">
+            <input id="sdcFilter" type="text" oninput="sdcApplyFilterLater(this.value)" placeholder="ابحث في ${sdcEsc(sdcSearchCol)}" class="input input-bordered bg-base-200 flex-1 min-w-[140px]">
         </div>
 
         <div id="sdcSheetContainer" class="flex-1 overflow-auto p-1 border border-base-300 rounded-xl bg-base-100 shadow-inner">
@@ -406,6 +406,13 @@ function sdcSyncInputs() {
             row[input.getAttribute('data-field')] = input.value;
         });
     });
+}
+
+// البحث بيستنى ثانية صغيرة بعد آخر حرف (بدل ما يعيد رسم الجدول مع كل حرف)
+let _sdcFilterTimer = 0;
+function sdcApplyFilterLater(q) {
+    clearTimeout(_sdcFilterTimer);
+    _sdcFilterTimer = setTimeout(() => sdcApplyFilter(q), 180);
 }
 
 function sdcApplyFilter(q) {
