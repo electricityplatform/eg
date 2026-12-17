@@ -594,3 +594,95 @@
         return workbench();
     };
 })();
+
+// =====================================================================
+// المرحلة 4: ترتيب الأزرار
+// =====================================================================
+// 1) الشيتين القدام (التوافقات / مجموعات التوافقات) بيختفوا من مركز البيانات (إخفاء من الواجهة بس، مفيش مسح).
+//    بيفضلوا ظاهرين تحت "أدوات متقدمة" مع تحذير. لإظهارهم تاني في مركز البيانات:
+//    localStorage.setItem('cwc_show_old_sheets','1')
+// 2) شاشة "جداول مجموعات التوافقات": العائلات فوق، وكل الباقي (مزامنة، مراجعة، تغطية، مفاتيح، إضافة ماركة)
+//    متلمّ تحت زرار "أدوات متقدمة" مقفول.
+// 3) زرار التراجع في شاشة المزامنة بيتوضّح إنه لآخر ماركة وقطعة بس.
+(function () {
+    'use strict';
+    const lsOn = k => { try { return localStorage.getItem(k) === '1'; } catch (e) { return false; } };
+
+    // ---------- 1) إخفاء الشيتين من مركز البيانات ----------
+    const OLD_SHEETS = ['التوافقات', 'مجموعات التوافقات'];
+    function hideOldSheets() {
+        if (lsOn('cwc_show_old_sheets')) return;
+        const c = document.getElementById('dataCenterContainer');
+        if (!c) return;
+        Array.from(c.children).forEach(el => {
+            const s = el.querySelector && el.querySelector('span.font-bold');
+            if (s && OLD_SHEETS.includes(s.textContent.trim())) el.remove();
+        });
+    }
+    window.cwcHideOldSheets = hideOldSheets;
+    if (typeof fetchAndDisplayDataCenterMenu === 'function') {
+        const origMenu = fetchAndDisplayDataCenterMenu;
+        fetchAndDisplayDataCenterMenu = async function () {
+            const r = await origMenu.apply(this, arguments);
+            hideOldSheets();
+            return r;
+        };
+    }
+
+    // ---------- 2) "أدوات متقدمة" في شاشة جداول مجموعات التوافقات ----------
+    if (typeof renderCompatAdminScreen === 'function' && typeof cadmEl === 'function') {
+        const origScreen = renderCompatAdminScreen;
+        renderCompatAdminScreen = async function () {
+            await origScreen.apply(this, arguments);
+            const extra = document.getElementById('cadmExtra');
+            if (!extra || document.getElementById('cwcAdv')) return;
+
+            const wrap = cadmEl('div');
+            wrap.id = 'cwcAdv';
+            wrap.style.display = 'none';
+            Array.from(extra.children).forEach(k => wrap.appendChild(k));
+
+            // الشيتين القدام: متاحين بس لازم تدوس وانت عارف إنهم خطر
+            if (typeof renderCompatBrandsScreen === 'function' && typeof renderCompatGroupsBrandsScreen === 'function') {
+                const warn = cadmEl('div', { className: 'cadm-msg err', textContent: 'الشيتين دول بيعدّلوا الجداول القديمة مباشرة، وغلطة فيهم ممكن تمسح أسعار تجار. استخدمهم للضرورة بس.' });
+                warn.style.marginTop = '12px';
+                const go = (label, fn) => cadmEl('button', { type: 'button', className: 'cadm-btn del', textContent: label,
+                    onclick: () => { if (confirm('ده الشيت القديم المباشر على الجداول. متأكد إنك عايز تفتحه؟')) fn(); } });
+                wrap.append(warn, cadmEl('div', { className: 'cadm-row' }, [
+                    go('شيت التوافقات (قديم)', () => renderCompatBrandsScreen()),
+                    go('شيت مجموعات التوافقات (قديم)', () => renderCompatGroupsBrandsScreen())
+                ]));
+            }
+
+            const toggle = cadmEl('button', { type: 'button', className: 'cadm-btn', textContent: 'أدوات متقدمة ▾' });
+            toggle.style.cssText = 'width:100%;margin-top:14px';
+            toggle.addEventListener('click', () => {
+                const open = wrap.style.display === 'none';
+                wrap.style.display = open ? '' : 'none';
+                toggle.textContent = open ? 'أدوات متقدمة ▴' : 'أدوات متقدمة ▾';
+            });
+            extra.append(toggle, wrap);
+        };
+    }
+
+    // ---------- 3) توضيح زرار التراجع ----------
+    if (typeof cadmSyncScreen === 'function') {
+        const origSync = cadmSyncScreen;
+        cadmSyncScreen = async function () {
+            const r = await origSync.apply(this, arguments);
+            const box = document.getElementById('cadmBox');
+            if (box && typeof MutationObserver === 'function') {
+                const relabel = () => box.querySelectorAll('button').forEach(b => {
+                    if (b.textContent === 'تراجع عن آخر مزامنة') {
+                        b.textContent = 'تراجع عن آخر مزامنة (ماركة وقطعة واحدة بس)';
+                        b.title = 'لو حفظت مجموعة فيها أكتر من ماركة، كل ماركة بتتزامن لوحدها، فالتراجع الواحد بيرجّع ماركة واحدة. اضغطه أكتر من مرة لو محتاج.';
+                    }
+                });
+                relabel();
+                const mo = new MutationObserver(() => { if (!document.body.contains(box)) mo.disconnect(); else relabel(); });
+                mo.observe(box, { childList: true, subtree: true });
+            }
+            return r;
+        };
+    }
+})();
