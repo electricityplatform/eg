@@ -378,6 +378,7 @@
 
         let gaps = [], famGroups = [], allGroups = [];
         const picked = new Map();          // mkey -> صف الجهاز
+        const chipEls = new Map();         // mkey -> عنصر الجهاز الظاهر حاليًا
         let gapQ = '', gapBrand = '', grpQ = '', editing = null, removed = new Set(), bdec = {}, pendingPlan = null;
 
         const msg = cadmEl('div'); msg.style.display = 'none';
@@ -447,19 +448,26 @@
                 });
             }
             chipsHost.innerHTML = '';
+            chipEls.clear();
             visible.slice(0, MAX_CHIPS).forEach(r => {
-                const k = mkey(r.brand, r.model), on = picked.has(k);
+                const k = mkey(r.brand, r.model);
                 const chip = cadmEl('span', { className: 's3-chip', textContent: r.model
                     + (multi ? ' · ' + (typeof cadmBrandName === 'function' ? cadmBrandName(r.brand) : r.brand) : '')
                     + (isBattery && r.battery_code ? ' · ' + r.battery_code : '') });
                 chip.style.cursor = 'pointer';
-                if (on) chip.style.outline = '2px solid #84cc16';
-                chip.addEventListener('click', () => { if (picked.has(k)) picked.delete(k); else picked.set(k, r); drawGaps(); });
+                // التعليم بيغيّر الجهاز ده بس من غير ما القايمة تتعاد (عشان ما تومضش ولا السكرول يتحرك)
+                chip.addEventListener('click', () => { if (picked.has(k)) picked.delete(k); else picked.set(k, r); paintPick(); });
+                chipEls.set(k, chip);
                 chipsHost.append(chip);
             });
             if (!gaps.length) chipsHost.append(cadmEl('div', { className: 's3-note', textContent: 'كل الأجهزة ليها مجموعة' }));
             else if (!visible.length) chipsHost.append(cadmEl('div', { className: 's3-note', textContent: 'مفيش نتيجة للبحث' }));
             if (visible.length > MAX_CHIPS) chipsHost.append(cadmEl('span', { className: 'cadm-hint', textContent: '... و' + (visible.length - MAX_CHIPS) + ' كمان. ضيّق البحث تلاقيهم.' }));
+            paintPick();
+        }
+        // تحديث التعليم والعداد والأزرار في مكانهم من غير إعادة رسم
+        function paintPick() {
+            chipEls.forEach((chip, k) => { chip.style.outline = picked.has(k) ? '2px solid #84cc16' : ''; });
             pickInfo.textContent = picked.size ? 'محدد: ' + picked.size : '';
             newBtn.disabled = addBtn.disabled = !picked.size;
         }
@@ -562,8 +570,8 @@
             if (!p.ok) return show(p.error, true);
             commit(p);
         });
-        selAllBtn.addEventListener('click', () => { filterGaps(gaps, gapQ, gapBrand).slice(0, MAX_CHIPS).forEach(r => picked.set(mkey(r.brand, r.model), r)); drawGaps(); });
-        clrBtn.addEventListener('click', () => { picked.clear(); drawGaps(); });
+        selAllBtn.addEventListener('click', () => { filterGaps(gaps, gapQ, gapBrand).slice(0, MAX_CHIPS).forEach(r => picked.set(mkey(r.brand, r.model), r)); paintPick(); });
+        clrBtn.addEventListener('click', () => { picked.clear(); paintPick(); });
         gapSearch.addEventListener('input', () => { gapQ = gapSearch.value; drawGaps(); });
         grpSearch.addEventListener('input', () => { grpQ = grpSearch.value; drawGroups(); });
 
