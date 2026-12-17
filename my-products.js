@@ -415,26 +415,15 @@ function sdcApplyFilterLater(q) {
     _sdcFilterTimer = setTimeout(() => sdcApplyFilter(q), 180);
 }
 
-function sdcApplyFilter(q) {
-    const tbody = document.getElementById('sdcTableBody');
-    if (!tbody) return;
+// الجدول بيترسم على دفعات (60 صف في المرة) وبيكمّل مع التمرير، عشان الجداول الكبيرة ما تعلّقش الموبايل.
+// التعديلات محفوظة في sdcWorkRows، فالصفوف اللي لسه ماترسمتش ما بتتأثرش، والحفظ والتصدير بياخدوا كل الصفوف.
+const SDC_CHUNK = 60;
+let sdcVisible = [];
+let sdcShown = 0;
 
-    // نحفظ التعديلات الحالية قبل ما نعيد رسم الصفوف بسبب البحث
-    sdcSyncInputs();
-
-    const key = sdcSearchCol;
-    const needle = String(q || '').trim().toLowerCase();
-
-    const visible = [];
-    sdcWorkRows.forEach((r, idx) => {
-        if (!needle || String(r[key] ?? '').toLowerCase().includes(needle)) visible.push(idx);
-    });
-
-    tbody.innerHTML = visible.length === 0
-        ? emptyTableRowHtml(sdcTableCols.length, needle ? 'لا توجد نتائج مطابقة للبحث' : 'لا توجد صفوف في هذا الجدول')
-        : visible.map(idx => {
-        const r = sdcWorkRows[idx];
-        return `
+function sdcRowHtml(idx) {
+    const r = sdcWorkRows[idx];
+    return `
         <tr data-idx="${idx}">
             ${sdcTableCols.map(c => {
                 const v = (r[c] === null || r[c] === undefined) ? '' : r[c];
@@ -448,12 +437,63 @@ function sdcApplyFilter(q) {
                     </td>`;
             }).join('')}
         </tr>`;
-    }).join('');
+}
 
-    enableExcelPasteAndDragFill();
-
+function sdcUpdateCount() {
     const count = document.getElementById('sdcRowsCount');
-    if (count) count.textContent = `${visible.length} صف`;
+    if (count) count.textContent = sdcShown < sdcVisible.length
+        ? `${sdcShown} من ${sdcVisible.length} صف (كمّل تمرير لتحميل الباقي)`
+        : `${sdcVisible.length} صف`;
+}
+
+function sdcRenderMore() {
+    const tbody = document.getElementById('sdcTableBody');
+    if (!tbody || sdcShown >= sdcVisible.length) return;
+    const next = sdcVisible.slice(sdcShown, sdcShown + SDC_CHUNK);
+    tbody.insertAdjacentHTML('beforeend', next.map(sdcRowHtml).join(''));
+    sdcShown += next.length;
+    enableExcelPasteAndDragFill();
+    sdcUpdateCount();
+}
+
+function sdcBindScrollLoad() {
+    const box = document.getElementById('sdcSheetContainer');
+    if (!box || box.dataset.scrollLoad) return;
+    box.dataset.scrollLoad = '1';
+    box.addEventListener('scroll', () => {
+        if (sdcShown >= sdcVisible.length) return;
+        if (box.scrollTop + box.clientHeight >= box.scrollHeight - 600) sdcRenderMore();
+    }, { passive: true });
+}
+
+function sdcApplyFilter(q) {
+    const tbody = document.getElementById('sdcTableBody');
+    if (!tbody) return;
+
+    // نحفظ التعديلات الحالية قبل ما نعيد رسم الصفوف بسبب البحث
+    sdcSyncInputs();
+
+    const key = sdcSearchCol;
+    const needle = String(q || '').trim().toLowerCase();
+
+    sdcVisible = [];
+    sdcWorkRows.forEach((r, idx) => {
+        if (!needle || String(r[key] ?? '').toLowerCase().includes(needle)) sdcVisible.push(idx);
+    });
+
+    sdcShown = 0;
+    if (sdcVisible.length === 0) {
+        tbody.innerHTML = emptyTableRowHtml(sdcTableCols.length, needle ? 'لا توجد نتائج مطابقة للبحث' : 'لا توجد صفوف في هذا الجدول');
+        sdcUpdateCount();
+        return;
+    }
+    tbody.innerHTML = '';
+    const box = document.getElementById('sdcSheetContainer');
+    if (box) box.scrollTop = 0;
+    sdcBindScrollLoad();
+    sdcRenderMore();
+    // لو الدفعة الأولى ماملتش الشاشة (شاشة كبيرة) نكمّل لحد ما تتملي
+    while (box && box.scrollHeight <= box.clientHeight + 100 && sdcShown < sdcVisible.length) sdcRenderMore();
 }
 
 // ---------- حفظ التعديلات (بنبعت الصفوف اللي اتغيرت بس، وبالحقول اللي اتغيرت بس) ----------
