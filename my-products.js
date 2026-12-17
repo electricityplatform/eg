@@ -417,7 +417,9 @@ function sdcApplyFilterLater(q) {
 
 // الجدول بيترسم على دفعات (60 صف في المرة) وبيكمّل مع التمرير، عشان الجداول الكبيرة ما تعلّقش الموبايل.
 // التعديلات محفوظة في sdcWorkRows، فالصفوف اللي لسه ماترسمتش ما بتتأثرش، والحفظ والتصدير بياخدوا كل الصفوف.
-const SDC_CHUNK = 60;
+const SDC_CHUNK = 25;
+// مقبض السحب للتعبئة بيشتغل بالماوس بس، فبنشيله من الموبايل (عنصر أقل في كل خلية)
+const SDC_HAS_MOUSE = window.matchMedia && window.matchMedia('(hover: hover)').matches;
 let sdcVisible = [];
 let sdcShown = 0;
 
@@ -433,7 +435,7 @@ function sdcRowHtml(idx) {
                 return `
                     <td class="relative">
                         ${sheetCellInputHtml(c, v)}
-                        <div class="drag-handle" title="اسحب للتعبئة التلقائية"></div>
+                        ${SDC_HAS_MOUSE ? '<div class="drag-handle" title="اسحب للتعبئة التلقائية"></div>' : ''}
                     </td>`;
             }).join('')}
         </tr>`;
@@ -450,9 +452,12 @@ function sdcRenderMore() {
     const tbody = document.getElementById('sdcTableBody');
     if (!tbody || sdcShown >= sdcVisible.length) return;
     const next = sdcVisible.slice(sdcShown, sdcShown + SDC_CHUNK);
+    const before = tbody.children.length;
     tbody.insertAdjacentHTML('beforeend', next.map(sdcRowHtml).join(''));
     sdcShown += next.length;
-    enableExcelPasteAndDragFill();
+    const table = document.getElementById('editableUsersTable');
+    if (before === 0) enableExcelPasteAndDragFill();     // أول دفعة: تجهيز كامل
+    else sheetAfterAppend(table, Array.from(tbody.children).slice(before));   // باقي الدفعات: تجهيز الصفوف الجديدة بس
     sdcUpdateCount();
 }
 
@@ -460,9 +465,12 @@ function sdcBindScrollLoad() {
     const box = document.getElementById('sdcSheetContainer');
     if (!box || box.dataset.scrollLoad) return;
     box.dataset.scrollLoad = '1';
+    let queued = false;
     box.addEventListener('scroll', () => {
-        if (sdcShown >= sdcVisible.length) return;
-        if (box.scrollTop + box.clientHeight >= box.scrollHeight - 600) sdcRenderMore();
+        if (queued || sdcShown >= sdcVisible.length) return;
+        if (box.scrollTop + box.clientHeight < box.scrollHeight - 1800) return;   // نحمّل بدري قبل ما توصل للآخر
+        queued = true;
+        requestAnimationFrame(() => { queued = false; sdcRenderMore(); });
     }, { passive: true });
 }
 

@@ -147,9 +147,28 @@ window.addEventListener('resize', function () {
     if (table && table.dataset.pinCols) refreshPinnedColumns(table);
 });
 
-function refreshPinnedColumns(table) {
+// تطبيق التثبيت على خلية واحدة (مشترك بين التحديث الكامل وإضافة صفوف جديدة)
+function sheetApplyPin(el, z, bg, wpx, rpx) {
+    const st = el.style;
+    if (!el.classList.contains('pin-cell')) el.classList.add('pin-cell');
+    if (st.width !== wpx) { st.width = wpx; st.minWidth = wpx; st.maxWidth = wpx; }
+    if (st.position !== 'sticky') st.position = 'sticky';
+    if (st.right !== rpx) st.right = rpx;
+    st.zIndex = z;
+    st.background = bg;
+}
+
+// onlyRows: صفوف جديدة اتضافت لسه (تمرير/تحميل دفعة): بنطبّق عليها نفس التثبيت المحسوب من غير قياس ولا مسح من الأول
+function refreshPinnedColumns(table, onlyRows) {
     const pins = (table.dataset.pinCols || '').split(',').filter(Boolean);
     if (!pins.length) return;
+
+    if (onlyRows && table._pinCache && table._pinCache.key === pins.join(',')) {
+        table._pinCache.cols.forEach(c => {
+            onlyRows.forEach(tr => { const td = tr.children[c.idx]; if (td) sheetApplyPin(td, 5, c.tdBg, c.wpx, c.rpx); });
+        });
+        return;
+    }
 
     const ths = Array.from(table.querySelectorAll('thead th'));
     const rows = Array.from(table.querySelectorAll('tbody tr'));
@@ -184,6 +203,7 @@ function refreshPinnedColumns(table) {
     };
 
     let offset = 0;
+    const pinCols = [];
     pins.forEach(col => {
         const idx = ths.findIndex(th => th.getAttribute('data-col') === col);
         if (idx < 0) return;
@@ -194,15 +214,8 @@ function refreshPinnedColumns(table) {
         const thBg = sheetResolveBg(ths[idx]);
         const tdBg = firstTd ? sheetResolveBg(firstTd) : thBg;
         const wpx = pinW + 'px', rpx = offset + 'px';
-        const apply = (el, z, bg) => {
-            const st = el.style;
-            if (!el.classList.contains('pin-cell')) el.classList.add('pin-cell');
-            if (st.width !== wpx) { st.width = wpx; st.minWidth = wpx; st.maxWidth = wpx; }
-            if (st.position !== 'sticky') st.position = 'sticky';
-            if (st.right !== rpx) st.right = rpx;
-            st.zIndex = z;
-            st.background = bg;
-        };
+        const apply = (el, z, bg) => sheetApplyPin(el, z, bg, wpx, rpx);
+        pinCols.push({ idx, tdBg, wpx, rpx });
 
         apply(ths[idx], 6, thBg);
         rows.forEach(tr => {
@@ -212,6 +225,7 @@ function refreshPinnedColumns(table) {
 
         offset += ths[idx].offsetWidth;
     });
+    table._pinCache = { key: pins.join(','), cols: pinCols };
 }
 
 // إلغاء التثبيت: بنشيل الـ style الـ inline من عناوين وخلايا الأعمدة المثبتة
@@ -418,6 +432,15 @@ function enableExcelPasteAndDragFill() {
     sheetEnsureNumColumns(table);
     refreshPinnedColumns(table);
 }
+// خفيفة: بعد إضافة دفعة صفوف في آخر الجدول (تحميل مع التمرير). بتظبط الخلايا الجديدة بس من غير ما تلمس الباقي.
+function sheetAfterAppend(table, newRows) {
+    if (!table) return;
+    newRows.forEach(tr => {
+        tr.querySelectorAll('.excel-input:not([data-bound])').forEach(input => { input.dataset.bound = '1'; sheetFitCell(input); });
+    });
+    if (table.dataset.pinCols) refreshPinnedColumns(table, newRows);
+}
+
 // ---------- إضافة صف جديد فارغ للشيت (مشترك بين شيت الموديلات وشيت المستخدمين) ----------
 // extraCellsHtml: خلايا إضافية في آخر الصف (مثلاً خلية الإجراءات في شيت الموديلات)
 function appendBlankSheetRow(columns, readOnlyCols, focus = true, extraCellsHtml = '', withIdDup = false) {

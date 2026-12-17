@@ -201,6 +201,12 @@ html.dark input::placeholder, html.dark textarea::placeholder { color: oklch(var
 }
 td:hover .drag-handle { display: block; }
 
+/* تمرير أسلس على الموبايل: عزل رسم الخلايا + إخفاء مقبض السحب (للماوس بس) */
+.sheet-cell { contain: layout style; }
+#sdcSheetContainer, #editableUsersTable { overscroll-behavior: contain; }
+#sdcSheetContainer { -webkit-overflow-scrolling: touch; }
+@media (hover: none) { .drag-handle { display: none !important; } }
+
 /* العمود المميز المثبّت: ضيّق، والنص بيلف على سطرين بدل ما يوسّع العمود */
 #editableUsersTable .pin-cell { overflow: hidden; white-space: normal !important; overflow-wrap: anywhere; }
 #editableUsersTable th.pin-cell { font-size: 12px; line-height: 1.3; }
