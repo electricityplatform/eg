@@ -62,6 +62,10 @@ async function renderPartitionsSheet() {
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>
                     <span>حفظ التعديلات لقاعدة البيانات</span>
                 </button>
+                <button type="button" id="keyPinBtn" onclick="toggleKeyColumnPin()" class="btn btn-sm btn-outline btn-accent gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path></svg>
+                    <span id="keyPinLabel">تثبيت العمود المميز</span>
+                </button>
                 <button type="button" onclick="exportPartitionsSheetToExcel()" class="btn btn-sm btn-primary gap-1.5">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
                     <span>تصدير إلى إكسل</span>
@@ -145,7 +149,10 @@ async function renderPartitionsSheet() {
             </table>
         `;
 
-        document.getElementById('editableUsersTable').addRowFn = addPartitionsSheetRow;
+        const sheetTable = document.getElementById('editableUsersTable');
+        sheetTable.addRowFn = addPartitionsSheetRow;
+        // العمود المميز (اسم الماركة / القسم / المجموعة..): أول عمود غير id ومش تاريخ
+        applyKeyPinState(sheetTable, columns.find(c => c !== 'id' && !/(_at|date)$/i.test(c)) || columns[0]);
         enableExcelPasteAndDragFill();
         if (rows.length === 0) addPartitionsSheetRow(false);
     } catch (err) {

@@ -288,7 +288,57 @@ function sdcIsReadonlyCol(col) {
 }
 
 // ---------- جدول الأسعار بشكل شيت قابل للتعديل (نفس نمط شيت المستخدمين والموديلات) ----------
+// ترتيب الأعمدة: عمود الوصف بيقعد بين سعر الجملة وسعر القطاعي لنفس المنتج
+// (مثال: شاشة اقتصادية جملة ← وصف شاشة اقتصادية ← شاشة اقتصادية قطاعي). باقي الأعمدة مكانها ما بيتغيّرش.
+function sdcOrderColumns(cols) {
+    const kindOf = c => {
+        const s = String(c).toLowerCase();
+        if (/desc|وصف/.test(s)) return 'd';
+        if (/wholesale|جمل/.test(s)) return 'w';
+        if (/retail|قطاع/.test(s)) return 'r';
+        return null;
+    };
+    const keyOf = c => String(c).toLowerCase()
+        .replace(/(wholesale|retail|description|descr|desc|price|سعر|الوصف|وصف|جملة|جمله|قطاعى|قطاعي)/g, ' ')
+        .replace(/["'_\-\s]+/g, ' ').trim();
+
+    const groups = new Map();      // اسم المنتج -> { pos, w, d, r }
+    const owner = new Map();       // العمود -> المجموعة اللي بيتحط معاها
+    cols.forEach((c, i) => {
+        const k = kindOf(c);
+        if (!k) return;
+        const key = keyOf(c);
+        if (!groups.has(key)) groups.set(key, { pos: i, w: [], d: [], r: [] });
+        const g = groups.get(key);
+        g[k].push(c);
+        owner.set(c, g);
+    });
+
+    // وصف عام من غير اسم منتج: لو في منتج واحد بس من غير وصف نربطه بيه
+    groups.forEach(g => {
+        if (g.d.length && !g.w.length && !g.r.length) {
+            const targets = [...groups.values()].filter(x => x !== g && (x.w.length || x.r.length) && !x.d.length);
+            if (targets.length === 1) {
+                g.d.forEach(c => { targets[0].d.push(c); owner.set(c, targets[0]); });
+                g.d = [];
+            }
+        }
+    });
+
+    const out = [];
+    const emitted = new Set();
+    cols.forEach(c => {
+        if (emitted.has(c)) return;
+        const g = owner.get(c);
+        // مفيش وصف مع جملة/قطاعي: العمود يفضل مكانه زي ما هو
+        if (!g || !g.d.length || !(g.w.length || g.r.length)) { out.push(c); emitted.add(c); return; }
+        [...g.w, ...g.d, ...g.r].forEach(x => { out.push(x); emitted.add(x); });
+    });
+    return out;
+}
+
 function sdcRenderPriceTable(columns, rows) {
+    columns = sdcOrderColumns(columns);
     sdcTableCols = columns;
     // نحدد عمود الاسم/المجموعة باسمه (مش بترتيبه)، والاحتياطي أول عمود غير id
     sdcSearchCol = columns.find(c => /_names$|_compatibility_groups$/.test(c))
@@ -318,7 +368,11 @@ function sdcRenderPriceTable(columns, rows) {
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>
                 <span>حفظ التعديلات لقاعدة البيانات</span>
             </button>
-            <button type="button" onclick="sdcExportPriceSheet()" class="btn btn-sm btn-primary gap-1.5">
+            <button type="button" id="keyPinBtn" onclick="toggleKeyColumnPin()" class="btn btn-sm btn-outline btn-accent gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path></svg>
+                    <span id="keyPinLabel">تثبيت العمود المميز</span>
+                </button>
+                <button type="button" onclick="sdcExportPriceSheet()" class="btn btn-sm btn-primary gap-1.5">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
                 <span>تصدير إلى إكسل</span>
             </button>
@@ -328,13 +382,16 @@ function sdcRenderPriceTable(columns, rows) {
         <div id="sdcSheetContainer" class="flex-1 overflow-auto p-1 border border-base-300 rounded-xl bg-base-100 shadow-inner">
             <table id="editableUsersTable">
                 <thead>
-                    <tr>${columns.map(c => `<th class="sticky top-0 z-10">${sdcEsc(c)}</th>`).join('')}</tr>
+                    <tr>${columns.map(c => sheetThHtml(c, '', ' class="sticky top-0 z-10"')).join('')}</tr>
                 </thead>
                 <tbody id="sdcTableBody"></tbody>
             </table>
         </div>
         <div id="sdcRowsCount" class="text-xs text-base-content/60 text-center flex-shrink-0"></div>
     `;
+    // العمود المميز (اسم الموديل / مجموعة التوافق): بيتسجّل مرة واحدة هنا، والتثبيت نفسه بيتفعّل بالزرار.
+    // مهم: applyKeyPinState بتصفّر حالة التثبيت، فما ننادهاش مع كل بحث؛ enableExcelPasteAndDragFill بتعيد تطبيق التثبيت لوحدها بعد إعادة رسم الصفوف.
+    applyKeyPinState(document.getElementById('editableUsersTable'), sdcSearchCol);
     sdcApplyFilter('');
 }
 

@@ -141,6 +141,12 @@ function sheetResolveBg(el) {
     return '#ffffff';
 }
 
+// لو حجم الشاشة اتغيّر (لف الموبايل مثلاً) نعيد حساب عرض العمود المميز
+window.addEventListener('resize', function () {
+    const table = document.getElementById('editableUsersTable');
+    if (table && table.dataset.pinCols) refreshPinnedColumns(table);
+});
+
 function refreshPinnedColumns(table) {
     const pins = (table.dataset.pinCols || '').split(',').filter(Boolean);
     if (!pins.length) return;
@@ -156,12 +162,21 @@ function refreshPinnedColumns(table) {
         rows.forEach(tr => { if (tr.children[idx]) tr.children[idx].style.background = ''; });
     });
 
+    // عرض العمود المميز: صغير عشان يبان جنبه عمودين على الأقل (إجمالي المثبّت حوالي 36% من عرض الجدول، وما يقلش عن 84px للعمود)
+    const holder = table.parentElement;
+    const viewW = (holder && holder.clientWidth) || window.innerWidth || 360;
+    const pinW = Math.max(84, Math.min(170, Math.floor(viewW * 0.36 / pins.length)));
+
     let offset = 0;
     pins.forEach(col => {
         const idx = ths.findIndex(th => th.getAttribute('data-col') === col);
         if (idx < 0) return;
 
         const apply = (el, z) => {
+            el.classList.add('pin-cell');
+            el.style.width = pinW + 'px';
+            el.style.minWidth = pinW + 'px';
+            el.style.maxWidth = pinW + 'px';
             el.style.position = 'sticky';
             el.style.right = offset + 'px';
             el.style.zIndex = z;
@@ -184,6 +199,10 @@ function clearPinnedColumns(table, colsCsv) {
     const ths = Array.from(table.querySelectorAll('thead th'));
     const rows = Array.from(table.querySelectorAll('tbody tr'));
     const reset = el => {
+        el.classList.remove('pin-cell');
+        el.style.width = '';
+        el.style.minWidth = '';
+        el.style.maxWidth = '';
         el.style.position = '';
         el.style.right = '';
         el.style.zIndex = '';

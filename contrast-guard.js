@@ -94,6 +94,8 @@
         var isField = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT';
         if (!isField && !hasOwnText(el)) return;
         if (el.hasAttribute('data-cg-skip')) return;
+        // جداول الإكسل ألوانها من الثيم، ومفيهاش آلاف الخلايا نفحصها (كانت بتبطّئ التمرير والكتابة)
+        if (el.closest && el.closest('#editableUsersTable')) return;
 
         // نشيل تصحيحنا القديم الأول عشان الحساب يبقى على اللون الأصلي (مهم لما الوضع يتبدّل)
         if (el.hasAttribute('data-cg')) { restore(el); el.removeAttribute('data-cg'); }
