@@ -162,15 +162,32 @@ function refreshPinnedColumns(table) {
         rows.forEach(tr => { if (tr.children[idx]) tr.children[idx].style.background = ''; });
     });
 
-    // عرض العمود المميز: صغير عشان يبان جنبه عمودين على الأقل (إجمالي المثبّت حوالي 36% من عرض الجدول، وما يقلش عن 84px للعمود)
+    // عرض العمود المميز = على قد أطول كلام جواه بس (من غير مساحة زيادة)، وبحد أقصى حوالي 36% من عرض الجدول عشان يبان جنبه عمودين على الأقل
     const holder = table.parentElement;
     const viewW = (holder && holder.clientWidth) || window.innerWidth || 360;
-    const pinW = Math.max(84, Math.min(170, Math.floor(viewW * 0.36 / pins.length)));
+    const maxW = Math.floor(viewW * 0.36 / pins.length);
+    const canvas = refreshPinnedColumns._cv || (refreshPinnedColumns._cv = document.createElement('canvas'));
+    const ctx = canvas.getContext('2d');
+    ctx.font = '13px ' + (getComputedStyle(table).fontFamily || 'sans-serif');
+    const widthOf = idx => {
+        let best = 0;
+        const limit = Math.min(rows.length, 600);
+        for (let r = 0; r < limit; r++) {
+            const td = rows[r].children[idx];
+            if (!td) continue;
+            const cell = td.querySelector('.sheet-cell');
+            const field = td.querySelector('[data-field]');
+            const txt = String((cell && cell.getAttribute('data-value')) || (field && field.value) || td.textContent || '');
+            txt.split('\n').forEach(line => { best = Math.max(best, ctx.measureText(line).width); });
+        }
+        return Math.ceil(best) + 24;   // + الحشو الداخلي للخلية
+    };
 
     let offset = 0;
     pins.forEach(col => {
         const idx = ths.findIndex(th => th.getAttribute('data-col') === col);
         if (idx < 0) return;
+        const pinW = Math.max(48, Math.min(maxW, widthOf(idx)));
 
         const apply = (el, z) => {
             el.classList.add('pin-cell');

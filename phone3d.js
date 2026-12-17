@@ -509,7 +509,8 @@ function p3Build(host, photos) {
         yaw: Math.PI, pitch: 0, vel: 0.45, vx: 0, vy: 0, init: true, dragging: false,   // زاوية الدوران (راديان)، سرعته، وهل الإصبع ماسك
         quat: new T.Quaternion(),
         zoom: 1, zoomT: 1, ptrs: new Map(), pinch: null, multi: false,                    // التكبير (بإصبعين أو عجلة الماوس)
-        w: 1, h: 1, down: null, ro: null, pad: false, padL: 0, padT: 0, cw: 1, ch: 1
+        w: 1, h: 1, down: null, ro: null, pad: false, padL: 0, padT: 0, cw: 1, ch: 1,
+        prCur: Math.min(window.devicePixelRatio || 1, 1.5), rawLast: 0, fSum: 0, fN: 0, lf: 0, chipW: new Map()
     };
 
     function resize() {
@@ -596,7 +597,14 @@ function p3Build(host, photos) {
 // ---------- خروج المجسم المفكوك برّه إطار اللوحة ----------
 // وهو مفكوك: الكانفاس بيكبر لبرّه الإطار (لحد حواف الشاشة يمين وشمال، ونص طول الإطار فوق وتحت)،
 // والكاميرا بتفضل بتعرض نفس الكادر (setViewOffset) فحجم المجسم ما بيتغيّرش، بس بقى مش مقصوص.
+// دقة الرسم: بنحدّها بعدد بكسلات معقول (الكانفاس على الكمبيوتر كبير ومكلّف)، وبتنزل تلقائي لو الجهاز بيعلّق
+const P3_PIXEL_BUDGET = 1.8e6, P3_MIN_RATIO = 0.7;
+function p3FitRatio(s, cw, ch) {
+    const cap = Math.sqrt(P3_PIXEL_BUDGET / Math.max(1, cw * ch));
+    s.renderer.setPixelRatio(Math.max(P3_MIN_RATIO, Math.min(s.prCur, cap)));
+}
 function p3ApplyPad(s) {
+    s.chipW.clear();
     const cv = s.renderer.domElement, w = s.w, h = s.h;
     if (s.pad) {
         const r = s.host.getBoundingClientRect();
@@ -607,6 +615,7 @@ function p3ApplyPad(s) {
         s.cw = w + s.padL + padR; s.ch = h + s.padT * 2;
         cv.style.position = 'absolute'; cv.style.left = -s.padL + 'px'; cv.style.top = -s.padT + 'px';
         cv.style.width = s.cw + 'px'; cv.style.height = s.ch + 'px';
+        p3FitRatio(s, s.cw, s.ch);
         s.renderer.setSize(s.cw, s.ch, false);
         s.camera.aspect = w / h;
         s.camera.setViewOffset(w, h, -s.padL, -s.padT, s.cw, s.ch);
@@ -614,6 +623,7 @@ function p3ApplyPad(s) {
         s.padL = s.padT = 0; s.cw = w; s.ch = h;
         cv.style.position = ''; cv.style.left = ''; cv.style.top = '';
         cv.style.width = ''; cv.style.height = '';
+        p3FitRatio(s, w, h);
         s.renderer.setSize(w, h, false);
         s.camera.clearViewOffset();
         s.camera.aspect = w / h;
@@ -638,9 +648,10 @@ function p3Rotate(s, ay, ax) {
 }
 function p3Pose(s) {
     const T = THREE;
-    const qy = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), s.yaw);
-    const qx = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), s.pitch);
-    s.holder.quaternion.copy(s.quat.copy(qx).multiply(qy));
+    const A = p3Pose._a || (p3Pose._a = { y: new T.Vector3(0, 1, 0), x: new T.Vector3(1, 0, 0), qy: new T.Quaternion(), qx: new T.Quaternion() });
+    A.qy.setFromAxisAngle(A.y, s.yaw);
+    A.qx.setFromAxisAngle(A.x, s.pitch);
+    s.holder.quaternion.copy(s.quat.copy(A.qx).multiply(A.qy));
 }
 
 // اللي اتلمس: في وضع التجميع أي حتة من التليفون (غير الزجاج الشفاف)، وفي وضع الفك القطع المسمّاة بس
@@ -757,6 +768,21 @@ function p3Frame(now) {
     const dt = Math.min((now - s.last) / 1000 || 0.016, 0.05);
     s.last = now;
 
+    // لو الجهاز بيعلّق (متوسط الفريم أطول من ~26ms) ننزّل دقة الرسم تدريجياً لحد ما يسلس
+    const raw = now - s.rawLast;
+    s.rawLast = now;
+    if (raw > 0 && raw < 200) {
+        s.fSum += raw; s.fN++;
+        if (s.fN >= 40) {
+            const avg = s.fSum / s.fN;
+            s.fSum = 0; s.fN = 0;
+            if (avg > 26 && s.prCur > P3_MIN_RATIO + 0.01) {
+                s.prCur = Math.max(P3_MIN_RATIO, s.prCur * 0.8);
+                p3ApplyPad(s);
+            }
+        }
+    }
+
     s.ex += (s.target - s.ex) * Math.min(1, dt * 4.5);
     if (Math.abs(s.target - s.ex) < 0.002) s.ex = s.target;
     const e = s.ex;
@@ -810,6 +836,7 @@ function p3Labels(s, e) {
         return;
     }
 
+    if ((s.lf++ & 1) && e < 0.99) return;   // تحديث الأسماء كل فريمين بس (بيقرا مقاسات من الصفحة وده تقيل)
     const W = s.w, H = s.h;
     const items = PHONE_PARTS.map(([k]) => {
         s.anchors[k].getWorldPosition(s.vec);
@@ -825,7 +852,7 @@ function p3Labels(s, e) {
         let prevEnd = -1e9;
         row.forEach(it => {
             const c = s.chips[it.k];
-            const w = c.offsetWidth || 60;
+            let w = s.chipW.get(it.k); if (!w) { w = c.offsetWidth || 60; s.chipW.set(it.k, w); }
             it.w = w;
             it.cx = Math.max(it.x, prevEnd + w / 2 + 6, w / 2 + 2);
             prevEnd = it.cx + w / 2;
@@ -837,7 +864,7 @@ function p3Labels(s, e) {
         }
         row.forEach(it => {
             const c = s.chips[it.k];
-            const ch = c.offsetHeight || 22;
+            const ch = s.chipW.get(it.k + '_h') || (s.chipW.set(it.k + '_h', c.offsetHeight || 22), c.offsetHeight || 22);
             c.style.left = it.cx + 'px';
             if (ri === 0) { c.style.top = '2px'; c.style.bottom = 'auto'; }
             else { c.style.bottom = '2px'; c.style.top = 'auto'; }
