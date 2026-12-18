@@ -105,7 +105,7 @@
             if (r && r.success === false) { alert(r.message || 'تعذر تنفيذ الإجراء'); }
             else toast(okMsg);
         } catch (e) { console.error(e); alert('حدث خطأ: ' + (e && e.message ? e.message : e)); }
-        if (typeof cur === 'function') cur();
+        if (typeof cur === 'function') cur(true);
         if (typeof window.s3RefreshNotifications === 'function') window.s3RefreshNotifications();
     }
 
@@ -355,7 +355,7 @@
         }
         if (bad) alert('تم تنفيذ ' + (ids.length - bad) + ' من ' + ids.length + (msg ? ' — ' + msg : ''));
         else toast(okMsg);
-        if (typeof cur === 'function') cur();
+        if (typeof cur === 'function') cur(true);
         if (typeof window.s3RefreshNotifications === 'function') window.s3RefreshNotifications();
     }
     function idList(str) { return String(str).split(',').map(Number).filter(Boolean); }
@@ -484,12 +484,15 @@
         applyFilter();
     };
 
-    async function renderMine() {
+    async function renderMine(silent) {
         if (!uid()) { needLogin(); return; }
         cur = renderMine;
         var my = ++tok;
         var b = window.__s3Badge || { seller: 0, buyer: 0 };
-        document.getElementById('appContainer').innerHTML = shell('الطلبات', 'renderMainDashboard()');
+        // تحديث صامت: نسيب الهيدر والكروت القديمة في مكانها ونحدّث البيانات بس (من غير وميض ولا رجوع لفوق)
+        var keepY = window.pageYOffset || document.documentElement.scrollTop || 0;
+        var soft = silent === true && !!document.getElementById('ofxBody') && !!document.getElementById('ofxTabs');
+        if (!soft) document.getElementById('appContainer').innerHTML = shell('الطلبات', 'renderMainDashboard()');
         setTabs([['out', 'متابعة طلباتي', b.buyer], ['in', 'طلبات واردة', b.seller]], tab, 's3OfxTab');
         var role2 = tab === 'in' ? 'seller' : 'buyer', list = [], flow = {}, err = '';
         try {
@@ -525,6 +528,7 @@
             + (cards.length ? '<div id="ofxFlt"></div>' + cards.join('') + '<div id="ofxNone" class="s3-empty" style="display:none">مفيش طلبات بالفلتر ده</div>'
             : '<div class="s3-empty">' + (tab === 'in' ? 'لا توجد طلبات واردة حتى الآن' : 'لم تطلب أي قطعة حتى الآن') + '</div>');
         if (cards.length) applyFilter();
+        if (soft) window.scrollTo(0, keepY);
         if (tab === 'out') {
             try {
                 var bt = await rpc('get_my_batches', { p_user_id: uid() });

@@ -86,6 +86,8 @@
 
     // بنراقب تغيّر الشاشة (قبل ما تتعرض)، وبنعمل التراكب بس لما الشاشة نفسها تتغيّر (مش لو اتعاد رسمها)
     let lastSig = null;
+    let screenChangedAt = 0;      // وقت آخر مرة اتفتحت فيها شاشة جديدة
+    let screenRevealed = false;   // هل ظهر محتوى الشاشة الحالية بالحركة قبل كده
     function isBackText(btn) {
         return /^(رجوع|عودة|السابق)(\s|$)/.test((btn.textContent || '').replace(/\s+/g, ' ').trim());
     }
@@ -112,6 +114,7 @@
         const sig = signature();
         const same = sig === lastSig;
         lastSig = sig;
+        if (!same) { screenChangedAt = Date.now(); screenRevealed = false; }
         if (reduceMotion || same) return;
         crossfade(removed);
     }).observe(container, { childList: true });
@@ -185,6 +188,9 @@
     }
     new MutationObserver(function (records) {
         if (reduceMotion) return;
+        // نفس الشاشة اتحدّثت بعد ضغطة زرار (تأكيد، إلغاء، تبويب...): من غير حركة ولا وميض.
+        // الحركة بس لما تتفتح شاشة جديدة (أول ثانيتين ونص بعد فتحها، أو لحد ما أول محتوى يظهر).
+        if (screenRevealed && Date.now() - screenChangedAt > 1500) return;
         const all = [];
         records.forEach(function (r) {
             if (r.target === container) return;   // تبديل الشاشة كلها: بيتعامل معاه التراكب فوق
@@ -199,7 +205,7 @@
         });
         // العناصر دي كلها اتجابت مع بعض: تتحط في تسلسل واحد (مش كل مجموعة تبدأ من الأول). بنشيل اللي جوه عنصر تاني.
         const flat = all.filter(function (i) { return !all.some(function (o) { return o !== i && o.contains(i); }); });
-        if (flat.length) revealSequence(flat);
+        if (flat.length) { screenRevealed = true; revealSequence(flat); }
     }).observe(container, { childList: true, subtree: true });
 
     // ---------- السحب ----------
