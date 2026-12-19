@@ -1,5 +1,5 @@
 // صفحة الماركة (17) - بتتحمّل بعد 16-compat-net.js
-// المرحلة 1: هيكل صفحة الماركة (عرض). المرحلة 2: صفحة قطعة الشاشة (أجهزة ناقصة + بناء مجموعة بإيدك). المرحلة 3: بحث الشاشة جهاز جهاز + مراجعة الاقتراحات. المرحلة 4: النشر (نشر المعتمد ← معاينة ← تأكيد ← تراجع).
+// المرحلة 1: هيكل صفحة الماركة (عرض). المرحلة 2: صفحة قطعة الشاشة (أجهزة ناقصة + بناء مجموعة بإيدك). المرحلة 3: بحث الشاشة جهاز جهاز + مراجعة الاقتراحات. المرحلة 4: النشر (نشر المعتمد ← معاينة ← تأكيد ← تراجع). المرحلة 5: البطارية (نفس الصفحة، والاقتراح باسم الكود، مع فحص تعارض الكود قبل النشر).
 // بتظهر كزرار "صفحة الماركة (تجريبي)" فوق شاشة اختيار القطعة، والشاشات القديمة زي ما هي.
 // الكتابة الوحيدة في الملف ده هي حفظ مجموعة بإيدك (compat_admin_save_group)، بنفس دالة الشاشة الحالية.
 // للتراجع عن الملف كله: امسح سطر <script> بتاعه من index.html.
@@ -10,7 +10,7 @@
     // القطع المدعومة في الصفحة (الشاشة الأول، وبعدها البطارية)
     const PARTS = [
         { key: 'screen', name: 'الشاشة', net: true },
-        { key: 'battery', name: 'البطارية', net: false }   // بحث البطارية في المرحلة 5
+        { key: 'battery', name: 'البطارية', net: true }
     ];
 
     // ---------- منطق نقي (بيتجرب لوحده) ----------
@@ -111,11 +111,8 @@
         const step = nextStep(parts);
         if (step) {
             const go = btn('الخطوة الجاية: ' + step.text, () => {
-                // مؤقتًا: بنوجّه للشاشات الحالية لحد ما المراحل 2 و3 و4 تتبني جوه الصفحة
                 cadm.partObj = cadm.parts.find(x => x.key === step.part) || cadm.partObj;
-                if (step.kind === 'gaps' && step.part === 'screen') return partPage('screen', filter);
-                if (step.kind === 'gaps' && cadm.partObj) return cadmTableScreen();
-                if (typeof cadmNetScreen === 'function' || typeof window.cadmNetScreen === 'function') return window.cadmNetScreen();
+                partPage(step.part, filter);
             }, 'pri cbp-next');
             box.append(go);
         } else {
@@ -138,13 +135,10 @@
                 stats.append(cadmEl('span', { className: 'cbp-chip', textContent: 'مقترح ' + p.sug }));
                 stats.append(cadmEl('span', { className: 'cbp-chip', textContent: 'معتمد ولسه ماتنشرش ' + p.appr }));
             } else {
-                stats.append(cadmEl('span', { className: 'cbp-chip', textContent: 'البحث من النت للبطارية قريبًا' }));
             }
             card.append(stats);
             const openOld = () => { cadm.partObj = cadm.parts.find(x => x.key === p.key) || cadm.partObj; cadmTableScreen(); };
-            card.append(cadmEl('div', { className: 'cadm-row' }, p.key === 'screen'
-                ? [btn('افتح ' + p.name, () => partPage('screen', filter), 'pri'), btn('الجدول الحالي', openOld)]
-                : [btn('افتح جدول ' + p.name, openOld)]));
+            card.append(cadmEl('div', { className: 'cadm-row' }, [btn('افتح ' + p.name, () => partPage(p.key, filter), 'pri'), btn('الجدول الحالي', openOld)]));
             card.lastChild.style.marginTop = '10px';
             box.append(card);
         });
@@ -199,12 +193,12 @@
         const stopB = btn('وقّف', () => { stopFlag = true; stopB.disabled = true; }); stopB.style.display = 'none';
         const s2 = sec(2, 'اقتراحات النت');
         s2.append(sugLine, cadmEl('div', { className: 'cadm-row' }, [runSel, runShown, stopB]), pbar, prog, sugBox,
-            cadmEl('div', { className: 'cadm-row' }, [btn('افتح شاشة اقتراحات النت (تفاصيل أكتر)', () => { if (window.cadmNetScreen) window.cadmNetScreen(); })]));
+            cadmEl('div', { className: 'cadm-row' }, partKey === 'screen' ? [btn('افتح شاشة اقتراحات النت (تفاصيل أكتر)', () => { if (window.cadmNetScreen) window.cadmNetScreen(); })] : []));
         s2.lastChild.style.marginTop = '8px';
 
         // 3) بناء مجموعة بإيدك
         const nameIn = cadmEl('input', { className: 'cadm-in', placeholder: 'اسم المجموعة (لو فاضي بيتولّد لوحده)' });
-        const newBtn = btn('مجموعة جديدة من المحدد', () => commit(wb.planNew({ selected: [...picked.values()], name: nameIn.value, groups, isBattery: false })), 'pri');
+        const newBtn = btn('مجموعة جديدة من المحدد', () => commit(wb.planNew({ selected: [...picked.values()], name: nameIn.value, groups, isBattery: partKey === 'battery' })), 'pri');
         const addSel = cadmEl('select', { className: 'cadm-in' });
         const addBtn = btn('ضيف لمجموعة', () => commit(wb.planAdd({ selected: [...picked.values()], group: groups.find(g => g.group === addSel.value) })));
         const s3 = sec(3, 'بناء مجموعة بإيدك');
@@ -278,13 +272,13 @@
             if (high.length) { const hb = btn('اعتمد كل العالي (' + high.length + ')', () => act(high.map(r => r.id), 'approved')); hb.style.marginTop = '8px'; sugBox.append(hb); }
             rows.slice(0, 30).forEach(r => {
                 const c = cadmEl('div', { className: 'cbp-card' });
-                c.append(cadmEl('div', { className: 'cbp-top' }, [cadmEl('b', { textContent: r.target_group ? 'إضافة لـ ' + r.target_group : r.group, dir: 'auto' }),
+                c.append(cadmEl('div', { className: 'cbp-top' }, [cadmEl('b', { textContent: (partKey === 'battery' ? 'كود ' : '') + (r.target_group ? 'إضافة لـ ' + r.target_group : r.group), dir: 'auto' }),
                     cadmEl('span', { className: 'cbp-chip', textContent: CONF[r.confidence] || '' })]));
                 c.append(cadmEl('div', { className: 'cadm-hint', textContent: (r.members || []).map(m => m.model).join(' / '), dir: 'auto' }));
                 const src = (r.sources || []).filter(x => x && /^https?:\/\//i.test(x.url || '')).slice(0, 3);
                 if (src.length) { const d = cadmEl('div', { className: 'cadm-hint' }); src.forEach(x => { let h = x.url; try { h = new URL(x.url).hostname.replace(/^www\./, ''); } catch (e) { /* خليه */ } d.append(cadmEl('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer', textContent: h + '  ' })); }); c.append(d); }
                 const row = cadmEl('div', { className: 'cadm-row' }, [btn('✓ اعتمد', () => act([r.id], 'approved'), 'pri'), btn('✗ ارفض', () => act([r.id], 'rejected')),
-                    btn('تعديل', () => { if (window.cadmNetScreen) window.cadmNetScreen(); })]);
+                    ...(partKey === 'screen' ? [btn('تعديل', () => { if (window.cadmNetScreen) window.cadmNetScreen(); })] : [])]);
                 row.style.marginTop = '8px'; c.append(row); sugBox.append(c);
             });
             if (rows.length > 30) sugBox.append(cadmEl('div', { className: 'cadm-hint', textContent: '... و' + (rows.length - 30) + ' كمان. اعتمد/ارفض وهتظهر الباقي.' }));
@@ -330,12 +324,34 @@
             let n; try { n = await approvedCount(); } catch (e) { return show(e.message, true); }
             if (!n) return show('مفيش مجموعات معتمدة تتنشر. اعتمد اقتراحات الأول.', true);
             if (!confirm('هتحفظ ' + n + ' مجموعة معتمدة كمجموعات حقيقية.\nمش هتظهر للزباين غير بعد خطوة المعاينة والتأكيد.\nتكمّل؟')) return;
+            if (partKey === 'battery' && await checkConflicts()) return;
             const out = [];
             try { for (const b of brands) out.push(String(await callRpc('compat_net_publish', { p_brand: b.slug, p_part: partKey }))); }
             catch (e) { return show(e.message, true); }
             await reload();
             show(out.join('\n'));
             showPreview();
+        }
+        // تعارض كود البطارية: جهاز كوده المسجل مختلف عن كود المجموعة. لازم قرار منك قبل النشر.
+        async function checkConflicts() {
+            pubBox.innerHTML = '';
+            let cs = [];
+            try { const ls = await Promise.all(brands.map(b => callRpc('compat_net_battery_conflicts', { p_brand: b.slug }))); cs = [].concat(...ls.map(x => x || [])); }
+            catch (e) { show(e.message, true); return true; }
+            if (!cs.length) return false;
+            const panel = cadmEl('div', { className: 'cbp-card' });
+            panel.append(cadmEl('b', { textContent: 'فيه ' + cs.length + ' تعارض في كود البطارية. اختار لكل جهاز قبل النشر:' }));
+            cs.forEach(c => {
+                const decide = async (act) => { try { await callRpc('compat_net_battery_decide', { p_id: c.id, p_model: c.model, p_action: act }); await reload(); if (!(await checkConflicts())) show('كل التعارضات اتحسمت. دوس "انشر المعتمد" تاني.'); } catch (e) { show(e.message, true); } };
+                const box2 = cadmEl('div', { className: 'cadm-msg err' });
+                box2.style.marginTop = '8px';
+                box2.append(cadmEl('div', { textContent: c.model + ': كوده المسجل "' + c.code + '" وكود المجموعة "' + c.group + '"', dir: 'auto' }));
+                const r3 = cadmEl('div', { className: 'cadm-row' }, [btn('اعتمد الكود الجديد', () => decide('approve'), 'pri'), btn('استثناء', () => decide('exception')), btn('شيل الجهاز', () => decide('remove'))]);
+                r3.style.marginTop = '6px'; box2.append(r3); panel.append(box2);
+            });
+            pubBox.append(panel);
+            show('وقفت النشر لحد ما تحسم التعارضات.', true);
+            return true;
         }
         async function showPreview() {
             pubBox.innerHTML = '';
@@ -345,8 +361,8 @@
             const sum = f => rows.reduce((a, r) => a + (f(r) || 0), 0);
             const items = [['موديلات جديدة هتتضاف للموقع', sum(r => r.new_models)], ['مجموعات جديدة', sum(r => r.action === 'create' ? 1 : 0)],
                 ['مجموعات هتتربط بأسماء قديمة (الأسعار تفضل)', sum(r => r.action === 'link' ? 1 : 0)], ['أجهزة هتاخد اسم مجموعتها', sum(r => r.to_write)],
-                ['أجهزة هتتشال منها المجموعة القديمة', sum(r => r.to_clear)]];
-            const changed = [...new Set(rows.filter(r => r.action !== 'ok' || r.new_models || r.to_write || r.to_clear).map(r => r.brand))];
+                ['أجهزة هتتشال منها المجموعة القديمة', sum(r => r.to_clear)], ['أكواد بطارية هتتكتب في جدول الموديلات', sum(r => r.battery_writes)]];
+            const changed = [...new Set(rows.filter(r => r.action !== 'ok' || r.new_models || r.to_write || r.to_clear || r.battery_writes).map(r => r.brand))];
             const panel = cadmEl('div', { className: 'cbp-card' });
             panel.append(cadmEl('b', { textContent: 'معاينة: ده اللي هيتغيّر على الموقع' }));
             items.forEach(i => { if (i[1]) panel.append(cadmEl('div', { className: 'cadm-msg', textContent: i[0] + ': ' + i[1] })); });
