@@ -189,7 +189,7 @@
         const sugBox = cadmEl('div');
         let running = false, stopFlag = false;
         const runSel = btn('اقترح للمحدد', () => runFind([...picked.values()]), 'pri');
-        const runShown = btn('اقترح للظاهر (أول 20)', () => runFind(shown().slice(0, 20)));
+        const runShown = btn('اقترح للظاهر (أول 20)', () => runFind(shown().slice(0, 20), false));
         const stopB = btn('وقّف', () => { stopFlag = true; stopB.disabled = true; }); stopB.style.display = 'none';
         const s2 = sec(2, 'اقتراحات النت');
         s2.append(sugLine, cadmEl('div', { className: 'cadm-row' }, [runSel, runShown, stopB]), pbar, prog, sugBox,
@@ -284,11 +284,11 @@
             if (rows.length > 30) sugBox.append(cadmEl('div', { className: 'cadm-hint', textContent: '... و' + (rows.length - 30) + ' كمان. اعتمد/ارفض وهتظهر الباقي.' }));
         }
         // بحث جهاز جهاز: كل جهاز طلب لوحده، والأجهزة اللي اتحلت معاه بتتشال من الطابور
-        async function runFind(items) {
+        async function runFind(items, manual = true) {
             if (running || !items.length) return;
             running = true; stopFlag = false; stopB.style.display = ''; stopB.disabled = false; pbar.style.display = '';
             const queue = items.slice(), total = items.length, doneSet = new Set();
-            let created = 0, none = 0, handled = 0, stopMsg = '', failed = false;
+            let created = 0, none = 0, handled = 0, stopMsg = '', failed = false; const traces = [];
             const paintP = () => { pbar.firstChild.style.width = Math.round(100 * Math.min(handled, total) / total) + '%'; };
             while (queue.length && !stopFlag) {
                 const it = queue.shift();
@@ -296,13 +296,14 @@
                 prog.textContent = 'بدوّر على: ' + it.model + ' (' + Math.min(handled + 1, total) + ' من ' + total + ') · اتقترح ' + created + ' مجموعة';
                 try {
                     const { data, error } = await supabaseClient.functions.invoke('compat-net-suggest',
-                        { body: { user_id: currentUserId, brand: it.brand, brands: fam.slugs, part: partKey, model: it.model } });
+                        { body: { user_id: currentUserId, brand: it.brand, brands: fam.slugs, part: partKey, model: it.model, retry: manual } });
                     if (error) {
                         let m = error.message; try { const j = await error.context.json(); if (j && j.message) m = j.message; } catch (e) { /* خليه */ }
                         throw new Error(/not found|404/i.test(m) ? 'الدالة compat-net-suggest مش منشورة على Supabase.' : m);
                     }
                     if (!data || data.ok === false) throw new Error((data && data.message) || 'رد غير متوقع من الدالة');
                     created += data.created || 0; if (data.unresolved) none++;
+                    if (!data.created && traces.length < 3) traces.push(it.model + ' ← ' + (data.trace ? data.trace.join(' | ') : data.message));
                     (data.resolved || []).forEach(x => doneSet.add(mkey(x.brand, x.model)));
                     if (data.rate_limited) { stopMsg = data.message; break; }
                 } catch (e) { stopMsg = e.message; failed = true; break; }
@@ -311,7 +312,7 @@
             running = false; stopB.style.display = 'none';
             prog.textContent = '';
             await reload();
-            show('خلص: اتقترح ' + created + ' مجموعة، و' + none + ' جهاز من غير نتيجة واضحة.' + (stopFlag ? ' (وقفت بإيدك)' : '') + (stopMsg ? ' ' + stopMsg : ''), failed);
+            show('خلص: اتقترح ' + created + ' مجموعة، و' + none + ' جهاز من غير نتيجة واضحة.' + (stopFlag ? ' (وقفت بإيدك)' : '') + (stopMsg ? ' ' + stopMsg : '') + (traces.length ? '\nليه ماجبش نتيجة:\n' + traces.join('\n') : ''), failed);
         }
 
         // ---------- المرحلة 4 ----------
