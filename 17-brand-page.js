@@ -163,6 +163,7 @@
         let gaps = [], groups = [], q = '', brandSel = '';
         const picked = new Map(), rowEls = new Map();
         const msg = cadmEl('div'); msg.style.display = 'none';
+        msg.title = 'دوس عشان تخفي الرسالة'; msg.style.cursor = 'pointer'; msg.onclick = () => { msg.style.display = 'none'; };
         const show = (t, err) => { msg.textContent = t; msg.className = 'cadm-msg' + (err ? ' err' : ''); msg.style.display = t ? '' : 'none'; };
         const sec = (n, title, extra) => {
             const h = cadmEl('div', { className: 's3-sec-h' }, [cadmEl('b', { textContent: n + '. ' + title })].concat(extra ? [extra] : []));
@@ -275,6 +276,7 @@
                 c.append(cadmEl('div', { className: 'cbp-top' }, [cadmEl('b', { textContent: (partKey === 'battery' ? 'كود ' : '') + (r.target_group ? 'إضافة لـ ' + r.target_group : r.group), dir: 'auto' }),
                     cadmEl('span', { className: 'cbp-chip', textContent: CONF[r.confidence] || '' })]));
                 c.append(cadmEl('div', { className: 'cadm-hint', textContent: (r.members || []).map(m => m.model).join(' / '), dir: 'auto' }));
+                if (r.note && r.note.charAt(0) === '⚠') c.append(cadmEl('div', { className: 'cadm-hint', textContent: r.note.split(' — ')[0], dir: 'auto' }));
                 const src = (r.sources || []).filter(x => x && /^https?:\/\//i.test(x.url || '')).slice(0, 3);
                 if (src.length) { const d = cadmEl('div', { className: 'cadm-hint' }); src.forEach(x => { let h = x.url; try { h = new URL(x.url).hostname.replace(/^www\./, ''); } catch (e) { /* خليه */ } d.append(cadmEl('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer', textContent: h + '  ' })); }); c.append(d); }
                 const row = cadmEl('div', { className: 'cadm-row' }, [btn('✓ اعتمد', () => act([r.id], 'approved'), 'pri'), btn('✗ ارفض', () => act([r.id], 'rejected')),
@@ -286,7 +288,7 @@
         // بحث جهاز جهاز: كل جهاز طلب لوحده، والأجهزة اللي اتحلت معاه بتتشال من الطابور
         async function runFind(items, manual = true) {
             if (running || !items.length) return;
-            running = true; stopFlag = false; stopB.style.display = ''; stopB.disabled = false; pbar.style.display = '';
+            running = true; stopFlag = false; show('');   // نمسح رسالة المرة اللي فاتت stopB.style.display = ''; stopB.disabled = false; pbar.style.display = '';
             const queue = items.slice(), total = items.length, doneSet = new Set();
             let created = 0, none = 0, handled = 0, stopMsg = '', failed = false; const traces = [];
             const paintP = () => { pbar.firstChild.style.width = Math.round(100 * Math.min(handled, total) / total) + '%'; };
@@ -295,8 +297,10 @@
                 if (doneSet.has(mkey(it.brand, it.model))) { handled++; paintP(); continue; }
                 prog.textContent = 'بدوّر على: ' + it.model + ' (' + Math.min(handled + 1, total) + ' من ' + total + ') · اتقترح ' + created + ' مجموعة';
                 try {
-                    const { data, error } = await supabaseClient.functions.invoke('compat-net-suggest',
-                        { body: { user_id: currentUserId, brand: it.brand, brands: fam.slugs, part: partKey, model: it.model, retry: manual } });
+                    const { data, error } = await Promise.race([
+                        supabaseClient.functions.invoke('compat-net-suggest',
+                            { body: { user_id: currentUserId, brand: it.brand, brands: fam.slugs, part: partKey, model: it.model, retry: manual } }),
+                        new Promise((_, rej) => setTimeout(() => rej(new Error('البحث عن ' + it.model + ' اتأخر أكتر من دقيقتين. بص على Logs في Supabase.')), 130000))]);
                     if (error) {
                         let m = error.message; try { const j = await error.context.json(); if (j && j.message) m = j.message; } catch (e) { /* خليه */ }
                         throw new Error(/not found|404/i.test(m) ? 'الدالة compat-net-suggest مش منشورة على Supabase.' : m);
