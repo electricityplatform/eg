@@ -6,12 +6,12 @@
 // - ملفات الـ CDN (tailwind / daisyui / supabase / الخطوط): نعرض المخزن فوراً ونحدّثه في الخلفية.
 // - أي طلبات تانية (زي API بتاع Supabase) بنسيبها تعدّي من غير تدخل.
 
-const VERSION = '20261231-102';
+const VERSION = '20261231-106';
 const CACHE = 'electricity-shell-' + VERSION;
 const NETWORK_TIMEOUT_MS = 3000;
 
 // صور كروت الأقسام في الشاشة الرئيسية (في نفس فولدر index.html): بتتحمّل مع التثبيت عشان تظهر حتى لو مفيش نت.
-const CARD_IMAGES = ['buy-parts.jpg', 'compat.jpg', 'maintenance-alerts.jpg', 'repair-shops.jpg', 'phone-3d/phone-front.webp', 'phone-3d/phone-back.webp', 'phone-3d/phone-side-r.png', 'phone-3d/phone-side-l.png'];
+const CARD_IMAGES = ['buy-parts.webp', 'compat.webp', 'maintenance-alerts.webp', 'repair-shops.webp', 'phone-3d/phone-front.webp', 'phone-3d/phone-back.webp', 'phone-3d/phone-side-r.png', 'phone-3d/phone-side-l.png'];
 const CDN_HOSTS = [
     'cdn.tailwindcss.com',
     'cdn.jsdelivr.net',
@@ -112,6 +112,17 @@ async function staleWhileRevalidate(req) {
     return res || Response.error();
 }
 
+// مكتبات الإنترنت (Tailwind, DaisyUI, Supabase, الخطوط...): من المخزن على طول من غير ما تتنزّل تاني في الخلفية.
+// بتتحدّث لما تغيّر VERSION فوق (وقتها المخزن بيتجدّد).
+async function cdnCacheFirst(req) {
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(req);
+    if (cached) return cached;
+    const res = await fetch(req);
+    if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
+    return res;
+}
+
 self.addEventListener('fetch', (event) => {
     const req = event.request;
     if (req.method !== 'GET') return;
@@ -126,7 +137,7 @@ self.addEventListener('fetch', (event) => {
         const fixed = url.searchParams.has('v') || /\.(png|jpe?g|webp)$/i.test(url.pathname);
         event.respondWith(fixed ? cacheFirst(req) : networkFirst(req));
     } else if (CDN_HOSTS.includes(url.hostname)) {
-        event.respondWith(staleWhileRevalidate(req));
+        event.respondWith(cdnCacheFirst(req));
     }
 });
 async function pageFromCache(event, req) {
