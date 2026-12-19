@@ -1,5 +1,5 @@
 // صفحة الماركة (17) - بتتحمّل بعد 16-compat-net.js
-// المرحلة 1: هيكل صفحة الماركة (عرض). المرحلة 2: صفحة قطعة الشاشة (أجهزة ناقصة + بناء مجموعة بإيدك). المرحلة 3: بحث الشاشة جهاز جهاز + مراجعة الاقتراحات.
+// المرحلة 1: هيكل صفحة الماركة (عرض). المرحلة 2: صفحة قطعة الشاشة (أجهزة ناقصة + بناء مجموعة بإيدك). المرحلة 3: بحث الشاشة جهاز جهاز + مراجعة الاقتراحات. المرحلة 4: النشر (نشر المعتمد ← معاينة ← تأكيد ← تراجع).
 // بتظهر كزرار "صفحة الماركة (تجريبي)" فوق شاشة اختيار القطعة، والشاشات القديمة زي ما هي.
 // الكتابة الوحيدة في الملف ده هي حفظ مجموعة بإيدك (compat_admin_save_group)، بنفس دالة الشاشة الحالية.
 // للتراجع عن الملف كله: امسح سطر <script> بتاعه من index.html.
@@ -212,10 +212,12 @@
             cadmEl('div', { className: 'cadm-row' }, [nameIn, newBtn, addSel, addBtn]));
         s3.lastChild.style.marginTop = '8px';
 
-        // 4) النشر (بتتفعّل في المرحلة 4)
+        // 4) النشر (المرحلة 4): نشر المعتمد ← معاينة ← تأكيد ← تراجع
         const pubLine = cadmEl('div', { className: 'cadm-hint', textContent: 'جاري الحساب...' });
+        const pubBox = cadmEl('div');
+        const apprBtn = btn('انشر المعتمد', () => publishApproved(), 'pri');
         const s4 = sec(4, 'النشر على الموقع');
-        s4.append(pubLine, cadmEl('div', { className: 'cadm-row' }, [btn('افتح معاينة المزامنة', () => { if (typeof cadmSyncScreen === 'function') cadmSyncScreen(); })]));
+        s4.append(pubLine, cadmEl('div', { className: 'cadm-row' }, [apprBtn, btn('معاينة التغييرات', () => showPreview()), btn('تراجع عن آخر مزامنة', () => undoSync())]), pubBox);
         s4.lastChild.style.marginTop = '8px';
 
         box.innerHTML = '';
@@ -318,6 +320,53 @@
             show('خلص: اتقترح ' + created + ' مجموعة، و' + none + ' جهاز من غير نتيجة واضحة.' + (stopFlag ? ' (وقفت بإيدك)' : '') + (stopMsg ? ' ' + stopMsg : ''), failed);
         }
 
+        // ---------- المرحلة 4 ----------
+        const slugsNow = () => brands.map(b => b.slug);
+        async function approvedCount() {
+            const sum = (await callRpc('compat_net_summary')) || [];
+            return netCounts(sum, slugsNow(), partKey).approved;
+        }
+        async function publishApproved() {
+            let n; try { n = await approvedCount(); } catch (e) { return show(e.message, true); }
+            if (!n) return show('مفيش مجموعات معتمدة تتنشر. اعتمد اقتراحات الأول.', true);
+            if (!confirm('هتحفظ ' + n + ' مجموعة معتمدة كمجموعات حقيقية.\nمش هتظهر للزباين غير بعد خطوة المعاينة والتأكيد.\nتكمّل؟')) return;
+            const out = [];
+            try { for (const b of brands) out.push(String(await callRpc('compat_net_publish', { p_brand: b.slug, p_part: partKey }))); }
+            catch (e) { return show(e.message, true); }
+            await reload();
+            show(out.join('\n'));
+            showPreview();
+        }
+        async function showPreview() {
+            pubBox.innerHTML = '';
+            let rows;
+            try { rows = ((await callRpc('compat_sync_preview')) || []).filter(r => slugsNow().includes(r.brand) && r.part === partKey); }
+            catch (e) { return show(e.message, true); }
+            const sum = f => rows.reduce((a, r) => a + (f(r) || 0), 0);
+            const items = [['موديلات جديدة هتتضاف للموقع', sum(r => r.new_models)], ['مجموعات جديدة', sum(r => r.action === 'create' ? 1 : 0)],
+                ['مجموعات هتتربط بأسماء قديمة (الأسعار تفضل)', sum(r => r.action === 'link' ? 1 : 0)], ['أجهزة هتاخد اسم مجموعتها', sum(r => r.to_write)],
+                ['أجهزة هتتشال منها المجموعة القديمة', sum(r => r.to_clear)]];
+            const changed = [...new Set(rows.filter(r => r.action !== 'ok' || r.new_models || r.to_write || r.to_clear).map(r => r.brand))];
+            const panel = cadmEl('div', { className: 'cbp-card' });
+            panel.append(cadmEl('b', { textContent: 'معاينة: ده اللي هيتغيّر على الموقع' }));
+            items.forEach(i => { if (i[1]) panel.append(cadmEl('div', { className: 'cadm-msg', textContent: i[0] + ': ' + i[1] })); });
+            if (!changed.length) panel.append(cadmEl('div', { className: 'cadm-msg', textContent: 'مفيش تغييرات معلّقة.' }));
+            const go = btn('تأكيد النشر على الموقع', async () => {
+                if (!confirm('هتنشر تغييرات ' + changed.map(cadmBrandName).join(' و') + ' على الموقع والزباين هيشوفوها.\nأخدت نسخة احتياطية؟ تقدر تتراجع بعدها.\nتكمّل؟')) return;
+                go.disabled = true; const out = [];
+                try { for (const b of changed) out.push(String(await callRpc('compat_sync_run', { p_brand: b, p_part: partKey }))); }
+                catch (e) { go.disabled = false; show('فشلت المزامنة: ' + e.message + (out.length ? '\nاتنفّذ قبلها:\n' + out.join('\n') : ''), true); return; }
+                pubBox.innerHTML = ''; await reload(); show(out.join('\n') + '\nلو عايز تتراجع: دوس "تراجع عن آخر مزامنة".');
+            }, 'ok');
+            go.disabled = !changed.length;
+            const r2 = cadmEl('div', { className: 'cadm-row' }, [go, btn('لاحقًا', () => { pubBox.innerHTML = ''; })]); r2.style.marginTop = '10px';
+            panel.append(r2); pubBox.append(panel);
+        }
+        async function undoSync() {
+            if (!confirm('هتتراجع عن آخر مزامنة اتعملت (لأي ماركة أو قطعة، مش الصفحة دي بس).\nتكمّل؟')) return;
+            try { const m = await callRpc('compat_sync_undo'); await reload(); show(String(m)); } catch (e) { show(e.message, true); }
+        }
+
         async function commit(plan) {
             if (!plan.ok) return show(plan.error, true);
             const names = plan.members.length;
@@ -348,6 +397,7 @@
             loadSug();
             readRpc('compat_net_summary').then(sum => {
                 const c = netCounts(sum, slugs, partKey);
+                apprBtn.textContent = 'انشر المعتمد (' + c.approved + ')';
                 sugLine.textContent = 'مقترح ' + c.suggested + ' · معتمد ولسه ماتنشرش ' + c.approved + ' · منشور ' + c.published;
             }).catch(() => { sugLine.textContent = 'مش قادر أجيب الأرقام'; });
             readRpc('compat_sync_preview').then(rows => {
