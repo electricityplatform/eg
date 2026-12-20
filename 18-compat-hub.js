@@ -1,0 +1,644 @@
+// إدارة التوافقات: التدفق الجديد (18) - بتتحمّل بعد 17-brand-page.js
+// الشاشات (حسب ملف التصور): ماركة ← قطعة ← لوحة القطعة ← (بحث | معاينة | منشورة | بحثنا ولم نجد) + مجموعة يدوية.
+// مفيش أي دالة قديمة اتعدّلت أو اتمسحت: بنلفّ renderCompatAdminScreen ونرسم فوقها، وكل الأدوات والشاشات
+// القديمة (مفاتيح التشغيل، إضافة ماركة/قطعة، لصق Excel، التغطية، المزامنة، المراجعة، اقتراحات النت، صفحة الماركة،
+// الجدول اليدوي) لسه موجودة تحت "أدوات متقدمة".
+// كل القراءة والكتابة بنفس دوال قاعدة البيانات الحالية (RPC) ونفس دالة البحث compat-net-suggest، من غير أي تعديل في الداتابيز.
+// للتراجع عن الملف كله: امسح سطر <script> بتاعه من index.html.
+(function () {
+    'use strict';
+    if (typeof renderCompatAdminScreen !== 'function' || typeof cadmEl !== 'function' || typeof cadmShell !== 'function'
+        || typeof cadmRpc !== 'function' || typeof cadm === 'undefined') return;
+
+    const GROUPABLE = ['screen', 'battery', 'internal_speaker', 'external_speaker', 'socket'];
+    const NET_PARTS = ['screen', 'battery'];          // البحث عبر الإنترنت متاح للشاشة والبطارية بس. الباقي يدوي.
+    const LBL = { screen: 'الشاشة', battery: 'البطارية', internal_speaker: 'سماعة داخلية', external_speaker: 'سماعة خارجية', socket: 'سوكت' };
+    const ORDER = ['apple', 'samsung', 'xiaomi', 'redmi', 'oppo', 'realme', 'huawei', 'honor', 'infinix', 'techno', 'tecno', 'itel', 'vivo', 'nokia'];
+    const LIST_MAX = 100, MAX_BATCH = 50, CARD_MAX = 40;
+    const CONF_AR = { high: 'ثقة عالية', medium: 'ثقة متوسطة', low: 'ثقة منخفضة' };
+    const NOSRC = /^\[بدون نتيجة\]\s*(.+)$/;           // نفس علامة "بدون نتيجة" اللي بتكتبها دالة البحث
+
+    // ---------- منطق نقي ----------
+    const kn = s => String(s || '').toLowerCase().replace(/[\s\-_]+/g, '');
+    const mkey = (b, m) => b + '|' + kn(m);
+    function arName(name) {
+        const parts = String(name == null ? '' : name).split(/\s+[-–—]\s+/);
+        if (parts.length < 2) return String(name == null ? '' : name);
+        const ar = parts.filter(p => /[\u0600-\u06FF]/.test(p));
+        return (ar.length ? ar : parts).join(' - ');
+    }
+    const pctOf = (total, missing) => (total ? Math.round(((total - missing) / total) * 100) : 100);
+    const level = p => (p >= 90 ? 'ok' : p >= 60 ? 'mid' : 'bad');
+    function partStats(cov, slugs, key) {
+        let total = 0, covered = 0;
+        (cov || []).filter(r => slugs.includes(r.brand)).forEach(r => { total += r.total || 0; covered += ((r.covered || {})[key]) || 0; });
+        const missing = Math.max(total - covered, 0);
+        return { total, covered, missing, pct: pctOf(total, missing) };
+    }
+    const pendingCount = r => (r.action !== 'ok' ? 1 : 0) + (r.new_models || 0) + (r.to_write || 0) + (r.battery_writes || 0) + (r.to_clear || 0);
+    function cnt(n, one, two, few, many) { if (n === 1) return one; if (n === 2) return two; return n + ' ' + (n >= 3 && n <= 10 ? few : many); }
+    // "ما الذي سيتغير على الموقع؟" من المجموعات المعتمدة
+    function summarize(appr) {
+        const g = appr.length;
+        const ms = [].concat(...appr.map(r => r.members || []));
+        const newN = ms.filter(m => m.new).length, oldN = ms.length - newN;
+        const out = [];
+        if (g) out.push(cnt(g, 'مجموعة جديدة', 'مجموعتان جديدتان', 'مجموعات جديدة', 'مجموعة جديدة'));
+        if (oldN) out.push(cnt(oldN, 'جهاز واحد سيأخذ اسم مجموعته', 'جهازان سيأخذان اسم مجموعتهما', 'أجهزة ستأخذ اسم مجموعتها', 'جهازًا سيأخذ اسم مجموعته'));
+        if (newN) out.push(cnt(newN, 'جهاز جديد واحد سيضاف للموقع', 'جهازان جديدان سيضافان للموقع', 'أجهزة جديدة ستضاف للموقع', 'جهازًا جديدًا سيضاف للموقع'));
+        return out.join(' · ');
+    }
+    const famAr = F => F.brands.map(b => arName(b.name)).join(' + ');
+
+    // ---------- أدوات واجهة ----------
+    const el = (tag, cls, text, props) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (props) Object.assign(e, props); return e; };
+    const add = (p, ...c) => { c.forEach(x => { if (x) p.append(x); }); return p; };
+    const btn = (label, fn, cls) => el('button', 'hub-btn' + (cls ? ' ' + cls : ''), label, { type: 'button', onclick: fn });
+    const ltr = (t, cls) => el('span', cls || '', t, { dir: 'ltr' });
+    const chip = (t, cls) => { const c = el('span', 'hub-chip' + (cls ? ' ' + cls : ''), t, { dir: 'ltr' }); return c; };
+    const msgBox = () => { const m = el('div', 'hub-msg'); m.style.display = 'none'; m.say = (t, err) => { m.textContent = t || ''; m.className = 'hub-msg' + (err ? ' err' : ''); m.style.display = t ? '' : 'none'; }; return m; };
+    async function rpcS(fn, args) {
+        const { data, error } = await supabaseClient.rpc(fn, Object.assign({ p_user_id: currentUserId }, args || {}));
+        if (error) throw new Error(error.message);
+        if (typeof data === 'string' && /^\s*[\[{]/.test(data)) { try { return JSON.parse(data); } catch (e) { /* نص عادي */ } }
+        return data;
+    }
+    function injectStyle() {
+        if (document.getElementById('hub-style')) return;
+        const s = document.createElement('style');
+        s.id = 'hub-style';
+        s.textContent = [
+            '.hub-sub{display:block;font-size:.74rem;font-weight:600;color:var(--s3-sub);margin-top:2px}',
+            '.hub-q{width:100%;padding:12px 14px;border-radius:16px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);font:inherit;font-size:.86rem;margin-bottom:10px}',
+            '.hub-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}',
+            '.hub-fam{min-height:64px;padding:10px 6px;border-radius:18px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);font:inherit;font-weight:800;font-size:.84rem;line-height:1.5;cursor:pointer}',
+            '.hub-fam.on{border-color:var(--s3-g);box-shadow:0 0 0 1px var(--s3-g) inset}',
+            '.hub-h{font-weight:800;font-size:.92rem;color:var(--s3-ink);margin:16px 2px 8px}',
+            '.hub-prow{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:14px;margin-top:8px;border-radius:18px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);font:inherit;font-weight:800;font-size:.88rem;cursor:pointer}',
+            '.hub-prow small{font-size:.74rem;font-weight:700;color:var(--s3-sub)}',
+            '.hub-adv{width:100%;margin-top:14px;padding:12px;border-radius:16px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);font:inherit;font-weight:700;font-size:.82rem;line-height:1.7;cursor:pointer}',
+            '.hub-card{border:1px solid var(--s3-line);border-radius:20px;background:var(--s3-card);padding:14px;margin-top:10px}',
+            '.hub-pct{font-size:2rem;font-weight:900}',
+            '.hub-pct.ok{color:#4ADE80}.hub-pct.mid{color:#EAB308}.hub-pct.bad{color:#F87171}',
+            '.hub-bar{height:10px;border-radius:99px;background:var(--s3-soft);overflow:hidden;margin:8px 0 12px}',
+            '.hub-bar i{display:block;height:100%;background:var(--s3-g);border-radius:99px}',
+            '.hub-pills{display:flex;gap:8px;flex-wrap:wrap}',
+            '.hub-pill{padding:7px 12px;border-radius:99px;font-size:.76rem;font-weight:800}',
+            '.hub-pill.g{background:rgba(74,222,128,.14);color:#4ADE80}.hub-pill.r{background:rgba(248,113,113,.14);color:#F87171}.hub-pill.y{background:rgba(234,179,8,.16);color:#EAB308}',
+            '.hub-step{display:flex;align-items:center;gap:12px;padding:14px;margin-top:10px;border-radius:20px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);cursor:pointer}',
+            '.hub-step.off{opacity:.55;cursor:default}',
+            '.hub-num{flex:none;width:34px;height:34px;border-radius:12px;background:var(--s3-soft);color:var(--s3-t);font-weight:900;display:flex;align-items:center;justify-content:center}',
+            '.hub-step b{display:block;font-size:.9rem}.hub-step small{display:block;color:var(--s3-sub);font-size:.76rem;margin-top:2px}',
+            '.hub-btn{padding:10px 14px;border-radius:14px;border:1px solid var(--s3-line);background:transparent;color:var(--s3-ink);font:inherit;font-weight:800;font-size:.82rem;cursor:pointer}',
+            '.hub-btn.pri{background:var(--s3-g);color:#0E1317;border-color:transparent}',
+            '.hub-btn.big{width:100%;padding:14px;font-size:.9rem;border-radius:18px}',
+            '.hub-btn[disabled]{opacity:.5;cursor:not-allowed}',
+            '.hub-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}',
+            '.hub-note{font-size:.76rem;color:var(--s3-sub);line-height:1.8;margin-top:12px}',
+            '.hub-msg{margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--s3-soft);color:var(--s3-ink);font-size:.8rem;line-height:1.8;white-space:pre-line}',
+            '.hub-msg.err{background:rgba(248,113,113,.14);color:#F87171}',
+            '.hub-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}',
+            '.hub-tab{padding:10px 14px;border-radius:16px;border:1px solid var(--s3-line);background:var(--s3-card);color:var(--s3-ink);font:inherit;font-weight:800;font-size:.82rem;cursor:pointer}',
+            '.hub-tab.on{background:var(--s3-g);color:#0E1317;border-color:transparent}',
+            '.hub-top{display:flex;align-items:center;justify-content:space-between;gap:8px}',
+            '.hub-name{font-weight:800;font-size:.92rem;color:var(--s3-ink);unicode-bidi:isolate}',
+            '.hub-tag{padding:5px 12px;border-radius:99px;font-size:.72rem;font-weight:800;white-space:nowrap}',
+            '.hub-tag.y{background:rgba(234,179,8,.16);color:#EAB308}.hub-tag.b{background:rgba(96,165,250,.16);color:#60A5FA}.hub-tag.g{background:rgba(74,222,128,.14);color:#4ADE80}.hub-tag.r{background:rgba(248,113,113,.14);color:#F87171}.hub-tag.n{background:var(--s3-soft);color:var(--s3-sub)}',
+            '.hub-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}',
+            '.hub-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:99px;background:var(--s3-soft);color:var(--s3-ink);font-size:.76rem;font-weight:700;unicode-bidi:isolate}',
+            '.hub-chip.more{background:transparent;color:var(--s3-sub)}',
+            '.hub-chip button{border:0;background:transparent;color:#F87171;font-weight:900;cursor:pointer;padding:0 2px}',
+            '.hub-meta{font-size:.76rem;color:var(--s3-sub);margin-top:10px}',
+            '.hub-dev{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:8px;border-radius:16px;border:1px solid var(--s3-line);background:var(--s3-card)}',
+            '.hub-dev .hub-name{flex:1;min-width:0}',
+            '.hub-dev input[type=checkbox]{width:18px;height:18px;accent-color:var(--s3-g)}',
+            '.hub-list{padding-bottom:84px}',
+            '.hub-sticky{position:sticky;bottom:6px;margin-top:14px;z-index:4;background:var(--s3-card);border:1px solid var(--s3-line);border-radius:18px;padding:8px;box-shadow:0 -6px 18px -10px rgba(0,0,0,.45)}',
+            '.hub-panel{border:1px solid var(--s3-g);border-radius:20px;background:var(--s3-card);padding:14px;margin-top:14px}',
+            '.hub-panel h4{font-weight:800;font-size:.95rem;margin-bottom:6px}',
+            '.hub-in{width:100%;padding:10px 12px;border-radius:14px;border:1px solid var(--s3-line);background:var(--s3-soft);color:var(--s3-ink);font:inherit;font-size:.84rem;margin-top:8px}',
+            '.hub-pick{display:flex;gap:8px;margin-top:8px}.hub-pick select{flex:none;max-width:40%}.hub-pick input{flex:1;min-width:0}'
+        ].join('\n');
+        (document.head || document.documentElement).appendChild(s);
+    }
+    function shell(back, title, sub) {
+        injectStyle();
+        const box = cadmShell(back, title);
+        const t = document.querySelector('#appContainer .s3-title');
+        if (t) { t.textContent = title; if (sub) t.append(el('small', 'hub-sub', sub)); }
+        return box;
+    }
+
+    // ---------- الحالة ----------
+    const H = { fi: null, key: null };
+    const fam = () => cadm.fams[H.fi];
+    const lsKey = () => 'hub-mk-' + fam().slugs.join('+') + '-' + H.key;
+    const lsGet = () => { try { return JSON.parse(localStorage.getItem(lsKey()) || '{}') || {}; } catch (e) { return {}; } };
+    const lsSet = m => { try { localStorage.setItem(lsKey(), JSON.stringify(m)); } catch (e) { /* مش مهم */ } };
+
+    // تحميل كل بيانات القطعة مرة واحدة (كل جزء لو فشل بيتسجل ومبيوقفش الباقي)
+    async function loadData(key) {
+        const F = fam(), slugs = F.slugs, net = NET_PARTS.includes(key);
+        const D = { key, slugs, net, cov: [], groups: [], gaps: [], sug: [], appr: [], rej: [], noRes: new Set(), mark: lsGet(), pending: 0, errs: [] };
+        const safe = async (p, d) => { try { return await p; } catch (e) { D.errs.push(e.message); return d; } };
+        const [cov, groups, gaps, nets, prev] = await Promise.all([
+            safe(rpcS('compat_admin_coverage'), []),
+            safe(rpcS('compat_admin_list', { p_part: key }), []),
+            Promise.all(slugs.map(b => safe(rpcS('compat_admin_gaps', { p_brand: b, p_kind: key }), []).then(rows => (rows || []).map(r => ({ brand: b, model: r.model }))))),
+            net ? Promise.all(slugs.map(b => safe(rpcS('compat_net_list', { p_brand: b, p_part: key }), []))) : Promise.resolve([]),
+            safe(rpcS('compat_sync_preview'), [])
+        ]);
+        D.cov = cov || [];
+        D.groups = (groups || []).filter(g => (g.members || []).some(m => slugs.includes(m.brand)));
+        cadm.groupsAll = groups || [];        // المزامنة التلقائية في الشاشات القديمة بتقرا منها
+        D.gaps = [].concat(...gaps);
+        const all = [].concat(...nets.map(x => x || [])).sort((a, b) => (b.id || 0) - (a.id || 0));
+        D.sug = all.filter(r => r.status === 'suggested');
+        D.appr = all.filter(r => r.status === 'approved');
+        all.filter(r => r.status === 'rejected').forEach(r => {
+            const m = NOSRC.exec(r.group || '');
+            if (m) D.noRes.add(mkey(r.brand, m[1].trim())); else D.rej.push(r);
+        });
+        D.pending = (prev || []).filter(r => slugs.includes(r.brand) && r.part === key).reduce((n, r) => n + pendingCount(r), 0);
+        D.inReview = new Set();
+        [].concat(D.sug, D.appr).forEach(r => (r.members || []).forEach(m => D.inReview.add(mkey(m.brand || r.brand, m.model))));
+        D.pickable = D.gaps.filter(g => !D.inReview.has(mkey(g.brand, g.model)));
+        D.markOf = g => { const k = mkey(g.brand, g.model); return D.noRes.has(k) ? 'none' : (D.mark[k] || ''); };
+        D.none = D.pickable.filter(g => D.markOf(g) === 'none');
+        return D;
+    }
+    async function load(box, key) {
+        box.innerHTML = '<div class="s3-empty">جاري التحميل...</div>';
+        try {
+            const D = await loadData(key);
+            if (!document.body.contains(box)) return null;
+            box.innerHTML = '';
+            return D;
+        } catch (e) { box.innerHTML = ''; box.append(el('div', 'hub-msg err', e.message || 'حدث خطأ')); return null; }
+    }
+    function warnErrs(box, D) { if (D.errs.length) box.prepend(el('div', 'hub-msg err', 'تعذر تحميل جزء من البيانات: ' + D.errs[0])); }
+
+    // دالة البحث نفسها اللي بتستخدمها صفحة الماركة (compat-net-suggest)
+    async function findOne(item, key) {
+        const { data, error } = await Promise.race([
+            supabaseClient.functions.invoke('compat-net-suggest', { body: { user_id: currentUserId, brand: item.brand, brands: fam().slugs, part: key, model: item.model, retry: true } }),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('البحث عن ' + item.model + ' اتأخر أكتر من دقيقتين. بص على Logs في Supabase.')), 130000))]);
+        if (error) {
+            let m = error.message; try { const j = await error.context.json(); if (j && j.message) m = j.message; } catch (e) { /* خليه */ }
+            throw new Error(/not found|404/i.test(m) ? 'الدالة compat-net-suggest مش منشورة على Supabase.' : m);
+        }
+        if (!data || data.ok === false) throw new Error((data && data.message) || 'رد غير متوقع من الدالة');
+        return data;
+    }
+    function setMark(D, item, data) {
+        if (!data || data.rate_limited) return;
+        const v = data.created ? 'found' : (data.stats ? 'none' : '');
+        if (!v) return;
+        D.mark[mkey(item.brand, item.model)] = v; lsSet(D.mark);
+    }
+    function openLegacy() {
+        cadm.fam = fam(); cadm.partObj = cadm.parts.find(p => p.key === H.key) || { name: LBL[H.key], key: H.key };
+        cadmTableScreen();
+    }
+
+    // ================= 1+2) الماركة ← القطعة =================
+    function decorate(box) {
+        injectStyle();
+        const legacy = Array.from(box.children);
+        const adv = el('div'); adv.id = 'hubAdv'; adv.style.display = 'none';
+        legacy.forEach(n => adv.append(n));
+        const t = document.querySelector('#appContainer .s3-title');
+        if (t) { t.textContent = 'إدارة التوافقات'; t.append(el('small', 'hub-sub', 'اختر الماركة ثم القطعة')); }
+        const root = el('div'); root.id = 'hubRoot';
+        const q = el('input', 'hub-q', null, { type: 'search', placeholder: 'ابحث عن ماركة' });
+        const grid = el('div', 'hub-grid');
+        const partsHost = el('div');
+        const order = cadm.fams.map((f, i) => ({ f, i, r: (() => { const x = ORDER.indexOf(f.slugs[0]); return x < 0 ? 99 : x; })() }))
+            .sort((a, b) => a.r - b.r || a.i - b.i);
+        const paintGrid = () => {
+            grid.innerHTML = '';
+            const s = q.value.trim().toLowerCase();
+            order.forEach(({ f, i }) => {
+                if (s && !(famAr(f) + ' ' + f.name).toLowerCase().includes(s)) return;
+                const b = el('button', 'hub-fam' + (H.fi === i ? ' on' : ''), famAr(f), { type: 'button' });
+                b.onclick = () => { H.fi = i; paintGrid(); paintParts(); };
+                grid.append(b);
+            });
+        };
+        async function paintParts() {
+            partsHost.innerHTML = '';
+            if (H.fi == null) return;
+            const F = fam();
+            add(partsHost, el('div', 'hub-h', famAr(F) + ': اختر القطعة'));
+            const rows = {};
+            GROUPABLE.forEach(k => {
+                const b = el('button', 'hub-prow', null, { type: 'button' });
+                const sm = el('small', '', '...');
+                add(b, el('span', '', LBL[k]), sm);
+                b.onclick = () => { H.key = k; partScreen(); };
+                rows[k] = sm; partsHost.append(b);
+            });
+            try {
+                const cov = (await rpcS('compat_admin_coverage')) || [];
+                if (!document.body.contains(partsHost) || fam() !== F) return;
+                GROUPABLE.forEach(k => { rows[k].textContent = partStats(cov, F.slugs, k).pct + '% مكتمل'; });
+            } catch (e) { GROUPABLE.forEach(k => { rows[k].textContent = ''; }); }
+        }
+        q.oninput = paintGrid;
+        const advBtn = el('button', 'hub-adv', 'أدوات متقدمة (مفاتيح التشغيل، إضافة ماركة أو قطعة، لصق Excel، التغطية)', { type: 'button' });
+        advBtn.onclick = () => { adv.style.display = adv.style.display === 'none' ? '' : 'none'; };
+        add(root, q, grid, partsHost, advBtn, adv);
+        box.append(root);
+        paintGrid(); paintParts();
+    }
+    const origScreen = renderCompatAdminScreen;
+    renderCompatAdminScreen = async function () {
+        await origScreen.apply(this, arguments);
+        const box = document.getElementById('cadmBox');
+        if (!box || document.getElementById('hubRoot') || !cadm.fams.length) return;
+        try { decorate(box); } catch (e) { console.error('compat hub', e); }
+    };
+
+    // ================= 3) لوحة القطعة =================
+    async function partScreen() {
+        const key = H.key, F = fam();
+        const box = shell('renderCompatAdminScreen()', famAr(F) + ': ' + LBL[key], 'لوحة إدارة توافقات القطعة');
+        const D = await load(box, key); if (!D) return;
+        warnErrs(box, D);
+        const S = partStats(D.cov, F.slugs, key), lv = level(S.pct);
+        const top = el('div', 'hub-card');
+        add(top, el('div', '', 'اكتمال التوافقات'), el('div', 'hub-pct ' + lv, S.pct + '%'));
+        const bar = el('div', 'hub-bar'); const fill = el('i'); fill.style.width = S.pct + '%'; bar.append(fill);
+        add(top, bar, add(el('div', 'hub-pills'),
+            el('span', 'hub-pill g', 'لها مجموعات ' + S.covered),
+            el('span', 'hub-pill r', 'بدون مجموعة ' + S.missing),
+            D.net ? el('span', 'hub-pill y', 'مقترحة ' + D.sug.length) : null));
+        box.append(top);
+        const step = (n, title, sub, fn) => {
+            const s = el('div', 'hub-step' + (fn ? '' : ' off'), null, { role: 'button', tabIndex: 0 });
+            add(s, el('div', 'hub-num', String(n)), add(el('div'), el('b', '', title), el('small', '', sub)));
+            if (fn) s.onclick = () => fn();
+            box.append(s);
+        };
+        if (D.net) {
+            step(1, 'البحث عن توافقات عبر الإنترنت', 'اختر أجهزة وابدأ البحث', searchScreen);
+            step(2, 'معاينة المجموعات قبل النشر', D.sug.length + ' مقترحة · ' + D.appr.length + ' معتمدة', previewScreen);
+        }
+        step(D.net ? 3 : 1, 'المجموعات المنشورة', D.groups.length + ' مجموعة', publishedScreen);
+        if (D.net) step(4, 'بحثنا عنها ولم نجد توافقًا', D.none.length + ' جهازًا', noneScreen);
+        box.append(btn('+ مجموعة يدوية', () => manualScreen(null), 'pri big'));
+        box.lastChild.style.marginTop = '14px';
+        box.append(el('div', 'hub-note', 'لكل قطعة أزرارها حسب ما تدعمه فعلًا: السماعات والسوكت يدوية فقط حاليًا.'));
+    }
+    window.cch = { part: () => partScreen(), home: () => renderCompatAdminScreen() };
+
+    // ================= 4) البحث عن توافقات =================
+    async function searchScreen() {
+        const key = H.key, F = fam();
+        const box = shell('cch.part()', 'البحث عن توافقات', famAr(F) + ' · ' + LBL[key]);
+        let D = await load(box, key); if (!D) return;
+        const sel = new Set(); let busy = '', B = null;
+        const q = el('input', 'hub-q', null, { type: 'search', placeholder: 'ابحث باسم الجهاز' });
+        const msg = msgBox(), prog = el('div'), list = el('div', 'hub-list'), sticky = el('div', 'hub-sticky');
+        add(box, q, msg, prog, list, sticky);
+        warnErrs(box, D);
+        const statusOf = g => busy === g.model || (B && B.cur === g.model) ? ['جاري البحث', 'b'] : D.markOf(g) === 'found' ? ['تم البحث: اقترحنا مجموعة', 'y'] : D.markOf(g) === 'none' ? ['تم البحث: لا توافقات', 'r'] : ['لم يُبحث بعد', 'n'];
+        function paint() {
+            const s = kn(q.value);
+            const items = D.pickable.filter(g => !s || kn(g.model).includes(s))
+                .sort((a, b) => (D.markOf(a) ? 1 : 0) - (D.markOf(b) ? 1 : 0));
+            list.innerHTML = '';
+            items.slice(0, LIST_MAX).forEach(g => {
+                const k = mkey(g.brand, g.model), st = statusOf(g), row = el('div', 'hub-dev');
+                const cb = el('input', '', null, { type: 'checkbox', checked: sel.has(k), disabled: !!busy });
+                cb.onchange = () => { cb.checked ? sel.add(k) : sel.delete(k); paintBar(); };
+                const go = btn(D.markOf(g) ? 'أعد البحث' : 'ابحث', () => runOne(g), D.markOf(g) ? '' : 'pri');
+                go.disabled = !!busy;
+                add(row, cb, ltr(g.model, 'hub-name'), el('span', 'hub-tag ' + st[1], st[0]), go);
+                list.append(row);
+            });
+            if (!items.length) list.append(el('div', 'hub-note', D.pickable.length ? 'مفيش جهاز بالاسم ده.' : 'مفيش أجهزة من غير مجموعة للقطعة دي.'));
+            if (items.length > LIST_MAX) list.append(el('div', 'hub-note', 'ظاهر أول ' + LIST_MAX + ' من ' + items.length + '. استخدم البحث للباقي.'));
+            paintProg(); paintBar();
+        }
+        function paintProg() {
+            prog.innerHTML = '';
+            if (!B) return;
+            const c = el('div', 'hub-card');
+            add(c, el('b', '', 'جاري البحث: ' + Math.min(B.i + 1, B.total) + ' من ' + B.total),
+                el('div', 'hub-meta', B.cur + ' · اقترحنا ' + B.created + ' مجموعة'));
+            const bar = el('div', 'hub-bar'); const f = el('i'); f.style.width = Math.round(B.i / B.total * 100) + '%'; bar.append(f);
+            const stop = btn(B.stop ? 'هيوقف بعد الجهاز الحالي...' : 'أوقف بعد الجهاز الحالي', () => { B.stop = true; stop.disabled = true; }, 'big');
+            stop.disabled = B.stop;
+            add(c, bar, stop); prog.append(c);
+        }
+        function paintBar() {
+            sticky.innerHTML = '';
+            const n = D.pickable.filter(g => sel.has(mkey(g.brand, g.model))).length;
+            const b = btn('ابحث في المحدد (' + n + ')', runBatch, 'pri big');
+            b.disabled = !n || !!busy;
+            sticky.append(b);
+        }
+        async function refresh() { D = await loadData(key); }
+        async function runOne(item) {
+            if (busy) return;
+            busy = item.model; msg.say(''); paint();
+            try {
+                const d = await findOne(item, key); setMark(D, item, d);
+                if (d.rate_limited) msg.say(d.message, true);
+                else if (d.created) msg.say('اقترحنا مجموعة لـ ' + item.model + '. راجعها من "معاينة المجموعات".');
+                else msg.say('مفيش توافقات واضحة لـ ' + item.model + ' (ممكن فعلًا ملهوش).', true);
+            } catch (e) { msg.say(e.message, true); }
+            busy = ''; await refresh(); paint();
+        }
+        async function runBatch() {
+            if (busy) return;
+            const items = D.pickable.filter(g => sel.has(mkey(g.brand, g.model))).slice(0, MAX_BATCH);
+            if (!items.length) return;
+            if (!confirm('هبحث على ' + items.length + ' جهاز واحد ورا التاني (حوالي ' + Math.ceil(items.length * 0.7) + ' دقيقة تقريبًا).\nسيب الصفحة مفتوحة. تقدر توقف في أي وقت.\nتكمّل؟')) return;
+            B = { total: items.length, i: 0, cur: '', stop: false, created: 0, none: 0, skip: 0, fail: 0, err: '' };
+            busy = 'batch'; msg.say(''); box.scrollTop = 0; paint();
+            for (const it of items) {
+                if (B.stop) break;
+                if (D.inReview.has(mkey(it.brand, it.model))) { B.skip++; B.i++; continue; }
+                B.cur = it.model; paint();
+                try {
+                    const d = await findOne(it, key);
+                    if (d.rate_limited) { B.err = d.message; break; }
+                    setMark(D, it, d); if (d.created) B.created++; else B.none++;
+                } catch (e) { B.fail++; B.err = e.message; if (B.fail >= 3) break; }
+                B.i++; await refresh();
+            }
+            const r = B; B = null; busy = ''; sel.clear(); await refresh();
+            const parts = ['خلصت ' + r.i + ' من ' + r.total, r.created + ' اتقترح لهم مجموعات', r.none + ' مفيش توافقات'];
+            if (r.skip) parts.push(r.skip + ' اتخطوا');
+            msg.say(parts.join(' · ') + (r.stop ? '\nوقفت بناءً على طلبك.' : '') + (r.err ? '\n⚠ ' + r.err : ''), !!r.err);
+            paint();
+        }
+        q.oninput = paint; paint();
+    }
+
+    // ================= 5) معاينة المجموعات =================
+    async function previewScreen(tab0) {
+        const key = H.key, F = fam();
+        const box = shell('cch.part()', 'معاينة المجموعات', 'قبل أي نشر على الموقع');
+        let D = await load(box, key); if (!D) return;
+        let tab = tab0 || 'suggested', editId = null, busy = false;
+        const host = el('div'), msg = msgBox();
+        add(box, host);
+        const listOf = t => t === 'suggested' ? D.sug : t === 'approved' ? D.appr : D.rej;
+        async function reload() { D = await loadData(key); }
+        async function setStatus(ids, status) {
+            try { await rpcS('compat_net_set_status', { p_ids: ids, p_status: status }); await reload(); msg.say(status === 'approved' ? 'اتعتمد.' : status === 'rejected' ? 'اترفض.' : 'رجع مقترح.'); }
+            catch (e) { msg.say(e.message, true); }
+            paint();
+        }
+        function editor(r) {
+            const wrap = el('div');
+            const members = (r.members || []).map(m => ({ brand: m.brand || r.brand, model: m.model }));
+            const nameIn = el('input', 'hub-in', null, { value: r.group, dir: 'auto' });
+            if (!r.target_group) wrap.append(nameIn);
+            const chips = el('div');
+            const repaint = () => {
+                chips.innerHTML = ''; const c = el('div', 'hub-chips');
+                members.forEach((m, i) => c.append(add(chip(m.model), el('button', '', '✕', { type: 'button', onclick: () => { members.splice(i, 1); repaint(); } }))));
+                chips.append(c);
+            };
+            repaint(); wrap.append(chips);
+            const save = btn('حفظ', async () => {
+                if (!members.length) return msg.say('لازم جهاز واحد على الأقل.', true);
+                try { await rpcS('compat_net_edit', { p_id: r.id, p_group_name: r.target_group ? r.group : nameIn.value, p_members: members }); editId = null; await reload(); msg.say('اتعدّل.'); }
+                catch (e) { msg.say(e.message, true); }
+                paint();
+            }, 'pri');
+            add(wrap, add(el('div', 'hub-row'), save, btn('إلغاء', () => { editId = null; paint(); })));
+            return wrap;
+        }
+        function card(r) {
+            const c = el('div', 'hub-card');
+            const tagCls = r.status === 'approved' ? 'b' : r.status === 'rejected' ? 'r' : 'y';
+            add(c, add(el('div', 'hub-top'), ltr(r.group, 'hub-name'), el('span', 'hub-tag ' + tagCls, r.status === 'approved' ? 'معتمدة' : r.status === 'rejected' ? 'مرفوضة' : 'مقترحة')));
+            if (r.target_group) c.append(el('div', 'hub-meta', 'إضافة لمجموعة موجودة: ' + r.target_group));
+            if (editId === r.id) { c.append(editor(r)); return c; }
+            const chips = el('div', 'hub-chips'); (r.members || []).forEach(m => chips.append(chip(m.model))); c.append(chips);
+            const srcs = (r.sources || []).filter(s => s && /^https?:\/\//i.test(s.url || ''));
+            const hosts = [...new Set(srcs.map(s => { try { return new URL(s.url).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }).filter(Boolean))];
+            const conf = CONF_AR[r.confidence] || '';
+            const meta = [];
+            if (hosts.length) meta.push('المصدر: ' + hosts[0] + (srcs.length > 1 ? ' · ' + srcs.length + ' إعلانات' : ''));
+            if (r.status === 'approved') meta.push('جاهزة للنشر');
+            if (conf) meta.push(conf);
+            if (meta.length) c.append(el('div', 'hub-meta', meta.join(' · '), { dir: 'auto' }));
+            if (r.note) c.append(el('div', 'hub-meta', r.note));
+            if (r.error) c.append(el('div', 'hub-msg err', 'فشل النشر: ' + r.error));
+            const acts = el('div', 'hub-row');
+            if (r.status === 'suggested') add(acts, btn('اعتمد', () => setStatus([r.id], 'approved'), 'pri'), btn('ارفض', () => setStatus([r.id], 'rejected')));
+            if (r.status === 'approved') add(acts, btn('رجّعه مقترح', () => setStatus([r.id], 'suggested')), btn('ارفض', () => setStatus([r.id], 'rejected')));
+            if (r.status === 'rejected') acts.append(btn('رجّعه مقترح', () => setStatus([r.id], 'suggested')));
+            acts.append(btn('تعديل الأجهزة', () => { editId = r.id; paint(); }));
+            c.append(acts);
+            return c;
+        }
+        async function publish() {
+            if (busy || !D.appr.length) return;
+            const txt = summarize(D.appr);
+            if (!confirm('هتنشر على الموقع والزباين هيشوفوه.\n' + txt + '\nتقدر تتراجع بعدها.\nتكمّل؟')) return;
+            busy = true; paint(); const out = [];
+            try {
+                for (const b of F.slugs) out.push(String(await rpcS('compat_net_publish', { p_brand: b, p_part: key })));
+                const rows = ((await rpcS('compat_sync_preview')) || []).filter(r => F.slugs.includes(r.brand) && r.part === key);
+                const changed = [...new Set(rows.filter(r => pendingCount(r) > 0).map(r => r.brand))];
+                for (const b of changed) out.push(String(await rpcS('compat_sync_run', { p_brand: b, p_part: key })));
+                msg.say(out.join('\n') + '\nلو عايز تتراجع: دوس "تراجع عن آخر مزامنة".');
+            } catch (e) { msg.say('فشل النشر: ' + e.message + (out.length ? '\nاتنفّذ قبلها:\n' + out.join('\n') : ''), true); }
+            busy = false; await reload(); paint();
+        }
+        async function undo() {
+            if (!confirm('هتتراجع عن آخر مزامنة اتعملت (لأي ماركة أو قطعة، مش الصفحة دي بس).\nتكمّل؟')) return;
+            try { msg.say(String(await rpcS('compat_sync_undo'))); await reload(); } catch (e) { msg.say(e.message, true); }
+            paint();
+        }
+        function paint() {
+            host.innerHTML = '';
+            const tabs = el('div', 'hub-tabs');
+            [['suggested', 'مقترحة', D.sug.length], ['approved', 'معتمدة', D.appr.length], ['rejected', 'مرفوضة', D.rej.length]].forEach(t =>
+                tabs.append(el('button', 'hub-tab' + (tab === t[0] ? ' on' : ''), t[1] + ' ' + t[2], { type: 'button', onclick: () => { tab = t[0]; editId = null; paint(); } })));
+            host.append(tabs);
+            const rows = listOf(tab);
+            if (!rows.length) host.append(el('div', 'hub-note', 'مفيش حاجة هنا.'));
+            rows.slice(0, CARD_MAX).forEach(r => host.append(card(r)));
+            if (rows.length > CARD_MAX) host.append(el('div', 'hub-note', 'ظاهر أول ' + CARD_MAX + ' من ' + rows.length + '. اعتمد أو ارفض وهيظهر الباقي.'));
+            host.append(msg);
+            const panel = el('div', 'hub-panel');
+            panel.append(el('h4', '', 'ما الذي سيتغير على الموقع؟'));
+            const txt = summarize(D.appr);
+            panel.append(el('div', 'hub-meta', txt || (D.pending ? 'فيه ' + D.pending + ' تغيير معلّق لسه ما اتزامنش.' : 'اعتمد مجموعات الأول عشان تتنشر.')));
+            const go = btn('أكّد النشر على الموقع', publish, 'pri big'); go.disabled = busy || !D.appr.length; go.style.marginTop = '10px';
+            const un = btn('تراجع عن آخر مزامنة', undo, 'big'); un.style.marginTop = '8px';
+            add(panel, go, un); host.append(panel);
+        }
+        paint();
+    }
+
+    // ================= 6) محرر الأجهزة (مشترك بين التعديل واليدوي) =================
+    async function memberEditor(host, members, onChange) {
+        const F = fam();
+        let lists;
+        try { lists = await Promise.all(F.slugs.map(b => cadmModels(b))); } catch (e) { lists = F.slugs.map(() => []); }
+        const chipsHost = el('div'), msg = msgBox();
+        const multi = F.slugs.length > 1;
+        const sel = el('select', 'hub-in'); sel.style.marginTop = '0';
+        F.brands.forEach(b => sel.append(el('option', '', arName(b.name), { value: b.slug })));
+        const dl = el('datalist'); dl.id = 'hubDl' + Math.random().toString(36).slice(2, 7);
+        const inp = el('input', 'hub-in', null, { type: 'text', placeholder: 'ابحث باسم الجهاز', dir: 'ltr' }); inp.style.marginTop = '0'; inp.setAttribute('list', dl.id);
+        const fillDl = () => { dl.innerHTML = ''; (lists[F.slugs.indexOf(sel.value)] || []).slice(0, 400).forEach(m => dl.append(el('option', '', null, { value: m }))); };
+        sel.onchange = () => { fillDl(); inp.value = ''; };
+        const repaint = () => {
+            chipsHost.innerHTML = ''; const c = el('div', 'hub-chips');
+            members.forEach((m, i) => c.append(add(chip(m.model), el('button', '', '✕', { type: 'button', onclick: () => { members.splice(i, 1); repaint(); onChange && onChange(); } }))));
+            chipsHost.append(c);
+        };
+        const addBtn = btn('إضافة', () => {
+            const slug = sel.value, v = inp.value.trim(); if (!v) return;
+            const real = (lists[F.slugs.indexOf(slug)] || []).find(m => kn(m) === kn(v));
+            if (!real) return msg.say('"' + v + '" مش موجود في موديلات الموقع للماركة دي.', true);
+            if (members.some(m => mkey(m.brand, m.model) === mkey(slug, real))) return msg.say('الجهاز ده مضاف بالفعل.', true);
+            members.push({ brand: slug, model: real }); inp.value = ''; msg.say(''); repaint(); onChange && onChange();
+        });
+        const pick = el('div', 'hub-pick'); if (multi) pick.append(sel);
+        add(pick, inp, addBtn);
+        add(host, chipsHost, pick, dl, msg);
+        fillDl(); repaint();
+    }
+
+    // ================= 7) المجموعات المنشورة =================
+    async function publishedScreen() {
+        const key = H.key, F = fam();
+        const box = shell('cch.part()', 'المجموعات المنشورة', famAr(F) + ' · ...');
+        const tabs = el('div', 'hub-tabs'), q = el('input', 'hub-q', null, { type: 'search', placeholder: 'ابحث باسم المجموعة أو الجهاز' });
+        const msg = msgBox(), list = el('div');
+        let groups = [], open = new Set(), editing = null;
+        const sub = () => { const s = document.querySelector('#appContainer .hub-sub'); if (s) s.textContent = famAr(F) + ' · ' + groups.length + ' مجموعة'; };
+        async function reload() {
+            try { const g = (await rpcS('compat_admin_list', { p_part: H.key })) || []; cadm.groupsAll = g; groups = g.filter(x => (x.members || []).some(m => F.slugs.includes(m.brand))); }
+            catch (e) { msg.say(e.message, true); }
+            sub(); paint();
+        }
+        const taken = excl => { const t = {}; (cadm.groupsAll || []).forEach(g => { if (g.group !== excl) (g.members || []).forEach(m => { t[mkey(m.brand, m.model)] = g.group; }); }); return t; };
+        function editor(g) {
+            const wrap = el('div'), members = (g.members || []).map(m => ({ brand: m.brand, model: m.model }));
+            const nameIn = el('input', 'hub-in', null, { value: g.group, dir: 'auto' });
+            wrap.append(nameIn); memberEditor(wrap, members);
+            const save = btn('حفظ', async () => {
+                const name = nameIn.value.trim();
+                if (!name || !members.length) return msg.say('لازم اسم وجهاز واحد على الأقل.', true);
+                const tk = taken(g.group), dup = members.find(m => tk[mkey(m.brand, m.model)]);
+                if (dup) return msg.say(dup.model + ' موجود في مجموعة "' + tk[mkey(dup.brand, dup.model)] + '". شيله منها الأول.', true);
+                if (H.key === 'battery') {
+                    try { const cf = await cadmBatteryCheck(members.map(m => ({ group: name, brand: m.brand, model: m.model }))); if (cf.length) { if (confirm('فيه ' + cf.length + ' تعارض في كود البطارية. هنفتح الجدول القديم عشان تحسمهم.\nتكمّل؟')) openLegacy(); return; } }
+                    catch (e) { return msg.say(e.message, true); }
+                }
+                try { msg.say(String(await rpcS('compat_admin_save_group', { p_part: H.key, p_group: name, p_members: members, p_old_group: g.group }) || 'تم الحفظ')); editing = null; await reload(); }
+                catch (e) { msg.say(e.message, true); }
+            }, 'pri');
+            const del = btn('مسح المجموعة', async () => {
+                if (!confirm('هتمسح مجموعة "' + g.group + '".\nتكمّل؟')) return;
+                try { await rpcS('compat_admin_delete_group', { p_part: H.key, p_group: g.group }); msg.say('تم مسح: ' + g.group); editing = null; await reload(); }
+                catch (e) { msg.say(e.message, true); }
+            });
+            add(wrap, add(el('div', 'hub-row'), save, btn('إلغاء', () => { editing = null; paint(); }), del));
+            return wrap;
+        }
+        function paint() {
+            const s = kn(q.value);
+            list.innerHTML = '';
+            const rows = groups.filter(g => !s || kn(g.group).includes(s) || (g.members || []).some(m => kn(m.model).includes(s)));
+            rows.slice(0, CARD_MAX).forEach(g => {
+                const c = el('div', 'hub-card'), ms = g.members || [], isOpen = open.has(g.group);
+                add(c, add(el('div', 'hub-top'), ltr(g.group, 'hub-name'), el('span', 'hub-tag g', 'منشورة')));
+                if (editing === g.group) { c.append(editor(g)); list.append(c); return; }
+                const chips = el('div', 'hub-chips');
+                (isOpen ? ms : ms.slice(0, 3)).forEach(m => chips.append(chip(m.model)));
+                if (!isOpen && ms.length > 3) chips.append(chip('+' + (ms.length - 3), 'more'));
+                c.append(chips);
+                add(c, add(el('div', 'hub-row'), btn(isOpen ? 'اقفل' : 'افتح', () => { isOpen ? open.delete(g.group) : open.add(g.group); paint(); }), btn('تعديل', () => { editing = g.group; paint(); })));
+                list.append(c);
+            });
+            if (!rows.length) list.append(el('div', 'hub-note', 'مفيش مجموعات.'));
+            if (rows.length > CARD_MAX) list.append(el('div', 'hub-note', 'ظاهر أول ' + CARD_MAX + ' من ' + rows.length + '. استخدم البحث للباقي.'));
+        }
+        function paintTabs() {
+            tabs.innerHTML = '';
+            GROUPABLE.forEach(k => tabs.append(el('button', 'hub-tab' + (k === H.key ? ' on' : ''), LBL[k], { type: 'button', onclick: () => { H.key = k; editing = null; open.clear(); paintTabs(); reload(); } })));
+        }
+        q.oninput = paint;
+        add(box, q, tabs, msg, list, btn('+ مجموعة يدوية', () => manualScreen(null, 'published'), 'pri big'));
+        box.lastChild.style.marginTop = '14px';
+        paintTabs(); await reload();
+    }
+
+    // ================= 8) بحثنا ولم نجد توافقًا =================
+    async function noneScreen() {
+        const key = H.key, F = fam();
+        const box = shell('cch.part()', 'بحثنا ولم نجد توافقًا', famAr(F) + ' · ' + LBL[key] + ' · ...');
+        let D = await load(box, key); if (!D) return;
+        const q = el('input', 'hub-q', null, { type: 'search', placeholder: 'ابحث باسم الجهاز' }), msg = msgBox(), list = el('div');
+        let busy = '';
+        const sub = () => { const s = document.querySelector('#appContainer .hub-sub'); if (s) s.textContent = famAr(F) + ' · ' + LBL[key] + ' · ' + D.none.length + ' جهازًا'; };
+        add(box, el('div', 'hub-note', 'قد يكون الجهاز فعلًا بلا توافقات، فلا نعيد البحث دون داعٍ.'), q, msg, list);
+        warnErrs(box, D);
+        async function again(g) {
+            if (busy) return; busy = g.model; msg.say(''); paint();
+            try {
+                const d = await findOne(g, key); setMark(D, g, d);
+                msg.say(d.rate_limited ? d.message : d.created ? 'اقترحنا مجموعة لـ ' + g.model + '. راجعها من "معاينة المجموعات".' : 'لسه مفيش توافقات واضحة لـ ' + g.model + '.', !!d.rate_limited);
+            } catch (e) { msg.say(e.message, true); }
+            busy = ''; D = await loadData(key); paint();
+        }
+        function paint() {
+            const s = kn(q.value); list.innerHTML = ''; sub();
+            const rows = D.none.filter(g => !s || kn(g.model).includes(s));
+            rows.slice(0, LIST_MAX).forEach(g => {
+                const c = el('div', 'hub-card');
+                add(c, add(el('div', 'hub-top'), ltr(g.model, 'hub-name'), el('span', 'hub-tag r', busy === g.model ? 'جاري البحث' : 'لا توافقات واضحة')));
+                const a = btn('أعد البحث', () => again(g)); a.disabled = !!busy;
+                add(c, add(el('div', 'hub-row'), btn('أنشئ مجموعة يدويًا', () => manualScreen([{ brand: g.brand, model: g.model }], 'none'), 'pri'), a));
+                list.append(c);
+            });
+            if (!rows.length) list.append(el('div', 'hub-note', 'مفيش أجهزة هنا.'));
+        }
+        q.oninput = paint; paint();
+    }
+
+    // ================= 9) مجموعة يدوية =================
+    async function manualScreen(preset, from) {
+        const key = H.key, F = fam();
+        if (key === 'battery') {     // البطارية ليها كود لازم يتفحص، فبنستخدم الجدول القديم بتاعها
+            if (confirm('مجموعات البطارية بتتحفظ من الجدول المتقدم عشان فحص كود البطارية.\nنفتحه؟')) openLegacy();
+            return;
+        }
+        const back = from === 'none' ? 'cch.part()' : 'cch.part()';
+        const box = shell(back, 'مجموعة يدوية', famAr(F) + ' · ' + LBL[key]);
+        const members = (preset || []).map(m => ({ brand: m.brand, model: m.model }));
+        const nameIn = el('input', 'hub-in', null, { placeholder: 'اسم المجموعة (اختياري)', dir: 'auto' }), msg = msgBox();
+        add(box, el('div', 'hub-note', 'اختار الأجهزة اللي بتتوافق مع بعض. لو سبت الاسم فاضي هيتسمّى تلقائيًا.'), nameIn);
+        await memberEditor(box, members);
+        const save = btn('حفظ المجموعة', async () => {
+            if (!members.length) return msg.say('ضيف جهاز واحد على الأقل.', true);
+            let groups = [];
+            try { groups = (await rpcS('compat_admin_list', { p_part: key })) || []; } catch (e) { return msg.say(e.message, true); }
+            const tk = {}, names = new Set();
+            groups.forEach(g => { names.add(g.group); (g.members || []).forEach(m => { tk[mkey(m.brand, m.model)] = g.group; }); });
+            const dup = members.find(m => tk[mkey(m.brand, m.model)]);
+            if (dup) return msg.say(dup.model + ' موجود في مجموعة "' + tk[mkey(dup.brand, dup.model)] + '". عدّل المجموعة دي من "المجموعات المنشورة".', true);
+            const name = nameIn.value.trim() || cadmAutoName(members, names);
+            if (names.has(name)) return msg.say('اسم المجموعة "' + name + '" مستخدم. غيّره.', true);
+            save.disabled = true;
+            try { const r = await rpcS('compat_admin_save_group', { p_part: key, p_group: name, p_members: members, p_old_group: null }); members.length = 0; nameIn.value = ''; msg.say(String(r || 'اتحفظت مجموعة: ' + name)); box.querySelector('.hub-chips') && (box.querySelector('.hub-chips').innerHTML = ''); }
+            catch (e) { msg.say(e.message, true); }
+            save.disabled = false;
+        }, 'pri big');
+        save.style.marginTop = '14px';
+        add(box, save, msg);
+    }
+})();
