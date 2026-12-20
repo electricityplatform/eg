@@ -275,7 +275,7 @@
             const editSug = async (r, members, name) => {
                 if (!members.length) { if (confirm('ده آخر جهاز في الاقتراح. أرفض الاقتراح كله؟')) await act([r.id], 'rejected'); return; }
                 try {
-                    await callRpc('compat_net_edit', { p_id: r.id, p_group_name: name || r.group, p_members: members.map(m => ({ brand: m.brand, model: m.model })) });
+                    await callRpc('compat_net_edit', { p_id: r.id, p_group_name: name || r.group, p_members: members.map(m => (m.new ? { brand: m.brand, model: m.model, new: true } : { brand: m.brand, model: m.model })) });
                     await loadSug(); show('اتعدّل. لو كان معتمد رجع "مقترح" عشان تعتمده تاني.');
                 } catch (e) { show(e.message, true); }
             };
@@ -288,8 +288,10 @@
                 const ms = r.members || [];
                 c.append(cadmEl('div', { className: 'cadm-hint', textContent: ms.length + ' جهاز (دوس ✕ عشان تشيل جهاز):' }));
                 const chips = cadmEl('div', { className: 'cadm-row' }); chips.style.flexWrap = 'wrap'; chips.style.gap = '6px';
-                ms.forEach(m => { const b = btn(m.model + '  ✕', () => editSug(r, ms.filter(x => x !== m))); b.style.padding = '4px 10px'; b.style.fontSize = '12px'; chips.append(b); });
+                ms.forEach(m => { const b = btn(m.model + (m.new ? ' 🆕' : '') + '  ✕', () => editSug(r, ms.filter(x => x !== m))); b.style.padding = '4px 10px'; b.style.fontSize = '12px'; chips.append(b); });
                 c.append(chips);
+                const nn = ms.filter(m => m.new);
+                if (nn.length) c.append(cadmEl('div', { className: 'cadm-hint', textContent: '🆕 مش موجود في الموقع، هيتضاف كجهاز جديد عند النشر: ' + nn.map(m => m.model + ' (' + m.brand + ')').join('، ') + '. راجع الاسم والماركة، وشيله بـ ✕ لو مش مظبوط.', dir: 'auto' }));
                 if (r.note && r.note.charAt(0) === '⚠') c.append(cadmEl('div', { className: 'cadm-hint', textContent: r.note.split(' — ')[0], dir: 'auto' }));
                 const src = (r.sources || []).filter(x => x && /^https?:\/\//i.test(x.url || '')).slice(0, 3);
                 if (src.length) { const d = cadmEl('div', { className: 'cadm-hint' }); src.forEach(x => { let h = x.url; try { h = new URL(x.url).hostname.replace(/^www\./, ''); } catch (e) { /* خليه */ } d.append(cadmEl('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer', textContent: h + '  ' })); }); c.append(d); }
@@ -347,7 +349,7 @@
             running = false; stopB.style.display = 'none';
             prog.textContent = '';
             await reload();
-            show('خلص: اتقترح ' + created + ' مجموعة، و' + none + ' جهاز من غير نتيجة واضحة.' + (stopFlag ? ' (وقفت بإيدك)' : '') + (stopMsg ? ' ' + stopMsg : '') + (traces.length ? '\nليه ماجبش نتيجة:\n' + traces.join('\n') : '') + '\n(نسخة الدالة: ' + (ver || (failed ? 'غير معروفة (حصل خطأ)' : 'قديمة، النشر ماوصلش')) + ' · نسخة الصفحة: v16)', failed);
+            show('خلص: اتقترح ' + created + ' مجموعة، و' + none + ' جهاز من غير نتيجة واضحة.' + (stopFlag ? ' (وقفت بإيدك)' : '') + (stopMsg ? ' ' + stopMsg : '') + (traces.length ? '\nليه ماجبش نتيجة:\n' + traces.join('\n') : '') + '\n(نسخة الدالة: ' + (ver || (failed ? 'غير معروفة (حصل خطأ)' : 'قديمة، النشر ماوصلش')) + ' · نسخة الصفحة: v17)', failed);
         }
 
         // ---------- المرحلة 4 ----------
@@ -359,7 +361,11 @@
         async function publishApproved() {
             let n; try { n = await approvedCount(); } catch (e) { return show(e.message, true); }
             if (!n) return show('مفيش مجموعات معتمدة تتنشر. اعتمد اقتراحات الأول.', true);
-            if (!confirm('هتحفظ ' + n + ' مجموعة معتمدة كمجموعات حقيقية.\nمش هتظهر للزباين غير بعد خطوة المعاينة والتأكيد.\nتكمّل؟')) return;
+            let newTxt = '';
+            try { const ls = await Promise.all(brands.map(b => callRpc('compat_net_list', { p_brand: b.slug, p_part: partKey, p_status: 'approved' })));
+                const nm = [].concat(...ls.map(x => x || [])).reduce((a, r) => a.concat((r.members || []).filter(m => m.new).map(m => m.model + ' (' + m.brand + ')')), []);
+                if (nm.length) newTxt = '\nوفيها ' + nm.length + ' جهاز جديد هيتضاف للموقع: ' + nm.join('، '); } catch (e) { /* مش مهم */ }
+            if (!confirm('هتحفظ ' + n + ' مجموعة معتمدة كمجموعات حقيقية.' + newTxt + '\nمش هتظهر للزباين غير بعد خطوة المعاينة والتأكيد.\nتكمّل؟')) return;
             if (partKey === 'battery' && await checkConflicts()) return;
             const out = [];
             try { for (const b of brands) out.push(String(await callRpc('compat_net_publish', { p_brand: b.slug, p_part: partKey }))); }
