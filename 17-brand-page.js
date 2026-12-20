@@ -189,11 +189,14 @@
         const pbar = cadmEl('div', { className: 'cbp-bar cbp-ok' }, [cadmEl('i')]); pbar.style.display = 'none'; pbar.firstChild.style.width = '0%';
         const sugBox = cadmEl('div');
         let running = false, stopFlag = false;
+        const followChk = document.createElement('input'); followChk.type = 'checkbox'; followChk.checked = true;
+        const followLbl = document.createElement('label'); followLbl.className = 'cadm-hint'; followLbl.style.display = 'block';
+        followLbl.append(followChk, ' كمّل البحث على الأجهزة اللي لقيتها (أدق وأبطأ)');
         const runSel = btn('اقترح للمحدد', () => runFind([...picked.values()]), 'pri');
         const runShown = btn('اقترح للظاهر (أول 20)', () => runFind(shown().slice(0, 20), false));
         const stopB = btn('وقّف', () => { stopFlag = true; stopB.disabled = true; }); stopB.style.display = 'none';
         const s2 = sec(2, 'اقتراحات النت');
-        s2.append(sugLine, cadmEl('div', { className: 'cadm-row' }, [runSel, runShown, stopB]), pbar, prog, sugBox,
+        s2.append(sugLine, cadmEl('div', { className: 'cadm-hint', textContent: 'كل اقتراح بيكبر بالبحث أو بإيدك: شيل جهاز بـ ✕ أو ضيف من خطوة 1 (حدد وبعدين "ضيف المحدد"). اعتمد وانشر لما يكتمل.' }), cadmEl('div', { className: 'cadm-row' }, [runSel, runShown, stopB]), followLbl, pbar, prog, sugBox,
             cadmEl('div', { className: 'cadm-row' }, partKey === 'screen' ? [btn('افتح شاشة اقتراحات النت (تفاصيل أكتر)', () => { if (window.cadmNetScreen) window.cadmNetScreen(); })] : []));
         s2.lastChild.style.marginTop = '8px';
 
@@ -269,18 +272,34 @@
             } catch (e) { sugBox.append(cadmEl('div', { className: 'cadm-hint', textContent: 'مش قادر أجيب الاقتراحات: ' + e.message })); return; }
             if (!rows.length) { sugBox.append(cadmEl('div', { className: 'cadm-hint', textContent: 'مفيش اقتراحات مستنية مراجعة.' })); return; }
             const act = async (ids, status) => { try { await callRpc('compat_net_set_status', { p_ids: ids, p_status: status }); await loadSug(); show(status === 'approved' ? 'اتعتمد.' : 'اترفض.'); } catch (e) { show(e.message, true); } };
+            const editSug = async (r, members, name) => {
+                if (!members.length) { if (confirm('ده آخر جهاز في الاقتراح. أرفض الاقتراح كله؟')) await act([r.id], 'rejected'); return; }
+                try {
+                    await callRpc('compat_net_edit', { p_id: r.id, p_group_name: name || r.group, p_members: members.map(m => ({ brand: m.brand, model: m.model })) });
+                    await loadSug(); show('اتعدّل. لو كان معتمد رجع "مقترح" عشان تعتمده تاني.');
+                } catch (e) { show(e.message, true); }
+            };
             const high = rows.filter(r => r.confidence === 'high');
             if (high.length) { const hb = btn('اعتمد كل العالي (' + high.length + ')', () => act(high.map(r => r.id), 'approved')); hb.style.marginTop = '8px'; sugBox.append(hb); }
             rows.slice(0, 30).forEach(r => {
                 const c = cadmEl('div', { className: 'cbp-card' });
                 c.append(cadmEl('div', { className: 'cbp-top' }, [cadmEl('b', { textContent: (partKey === 'battery' ? 'كود ' : '') + (r.target_group ? 'إضافة لـ ' + r.target_group : r.group), dir: 'auto' }),
                     cadmEl('span', { className: 'cbp-chip', textContent: CONF[r.confidence] || '' })]));
-                c.append(cadmEl('div', { className: 'cadm-hint', textContent: (r.members || []).map(m => m.model).join(' / '), dir: 'auto' }));
+                const ms = r.members || [];
+                c.append(cadmEl('div', { className: 'cadm-hint', textContent: ms.length + ' جهاز (دوس ✕ عشان تشيل جهاز):' }));
+                const chips = cadmEl('div', { className: 'cadm-row' }); chips.style.flexWrap = 'wrap'; chips.style.gap = '6px';
+                ms.forEach(m => { const b = btn(m.model + '  ✕', () => editSug(r, ms.filter(x => x !== m))); b.style.padding = '4px 10px'; b.style.fontSize = '12px'; chips.append(b); });
+                c.append(chips);
                 if (r.note && r.note.charAt(0) === '⚠') c.append(cadmEl('div', { className: 'cadm-hint', textContent: r.note.split(' — ')[0], dir: 'auto' }));
                 const src = (r.sources || []).filter(x => x && /^https?:\/\//i.test(x.url || '')).slice(0, 3);
                 if (src.length) { const d = cadmEl('div', { className: 'cadm-hint' }); src.forEach(x => { let h = x.url; try { h = new URL(x.url).hostname.replace(/^www\./, ''); } catch (e) { /* خليه */ } d.append(cadmEl('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer', textContent: h + '  ' })); }); c.append(d); }
-                const row = cadmEl('div', { className: 'cadm-row' }, [btn('✓ اعتمد', () => act([r.id], 'approved'), 'pri'), btn('✗ ارفض', () => act([r.id], 'rejected')),
-                    ...(partKey === 'screen' ? [btn('تعديل', () => { if (window.cadmNetScreen) window.cadmNetScreen(); })] : [])]);
+                const addSel = btn('ضيف المحدد (' + picked.size + ')', () => {
+                    const add = [...picked.values()].filter(x => !ms.some(m => mkey(m.brand, m.model) === mkey(x.brand, x.model)));
+                    if (!add.length) return show('حدد أجهزة من خطوة 1 الأول (وماتكونش موجودة في الاقتراح).', true);
+                    editSug(r, ms.concat(add.map(x => ({ brand: x.brand, model: x.model }))));
+                });
+                const ren = btn('غيّر الاسم', () => { const n = prompt('اسم المجموعة:', r.group); if (n && n.trim() && n.trim() !== r.group) editSug(r, ms, n.trim()); });
+                const row = cadmEl('div', { className: 'cadm-row' }, [btn('✓ اعتمد', () => act([r.id], 'approved'), 'pri'), btn('✗ ارفض', () => act([r.id], 'rejected')), addSel, ren]);
                 row.style.marginTop = '8px'; c.append(row); sugBox.append(c);
             });
             if (rows.length > 30) sugBox.append(cadmEl('div', { className: 'cadm-hint', textContent: '... و' + (rows.length - 30) + ' كمان. اعتمد/ارفض وهتظهر الباقي.' }));
@@ -288,14 +307,16 @@
         // بحث جهاز جهاز: كل جهاز طلب لوحده، والأجهزة اللي اتحلت معاه بتتشال من الطابور
         async function runFind(items, manual = true) {
             if (running || !items.length) return;
+            const autoFollow = !followChk || followChk.checked;
             running = true; stopFlag = false; show('');   // نمسح رسالة المرة اللي فاتت stopB.style.display = ''; stopB.disabled = false; pbar.style.display = '';
-            const queue = items.slice(), total = items.length, doneSet = new Set();
-            let created = 0, none = 0, handled = 0, stopMsg = '', failed = false; const traces = [];
+            const queue = items.slice(), total = items.length, doneSet = new Set(), searched = new Set(); let followLeft = 0, noGain = 0;
+            let created = 0, none = 0, handled = 0, stopMsg = '', failed = false, ver = ''; const traces = [];
             const paintP = () => { pbar.firstChild.style.width = Math.round(100 * Math.min(handled, total) / total) + '%'; };
             while (queue.length && !stopFlag) {
                 const it = queue.shift();
-                if (doneSet.has(mkey(it.brand, it.model))) { handled++; paintP(); continue; }
-                prog.textContent = 'بدوّر على: ' + it.model + ' (' + Math.min(handled + 1, total) + ' من ' + total + ') · اتقترح ' + created + ' مجموعة';
+                if (!it.follow && doneSet.has(mkey(it.brand, it.model))) { handled++; paintP(); continue; }
+                searched.add(mkey(it.brand, it.model));
+                prog.textContent = (it.follow ? 'بكمّل المجموعة، بدوّر على: ' : 'بدوّر على: ') + it.model + ' (' + Math.min(handled + 1, total) + ' من ' + total + ') · اتقترح ' + created + ' مجموعة';
                 try {
                     const { data, error } = await Promise.race([
                         supabaseClient.functions.invoke('compat-net-suggest',
@@ -306,17 +327,27 @@
                         throw new Error(/not found|404/i.test(m) ? 'الدالة compat-net-suggest مش منشورة على Supabase.' : m);
                     }
                     if (!data || data.ok === false) throw new Error((data && data.message) || 'رد غير متوقع من الدالة');
-                    created += data.created || 0; if (data.unresolved) none++;
+                    created += data.created || 0; ver = data.v || ver; if (data.unresolved) none++;
                     if (!data.created && traces.length < 3) traces.push(it.model + ' ← ' + (data.trace ? data.trace.join(' | ') : data.message));
                     (data.resolved || []).forEach(x => doneSet.add(mkey(x.brand, x.model)));
                     if (data.rate_limited) { stopMsg = data.message; break; }
+                    // تكميل المجموعة من أول مرة: نبحث كمان على الأجهزة اللي لقيناها (الشاشة بس، لحد 4 بحثات زيادة)
+                    if (partKey === 'screen' && autoFollow) {
+                        if (it.follow) { noGain = data.created ? 0 : noGain + 1; if (noGain >= 2) { followLeft = 0; for (let i = queue.length - 1; i >= 0; i--) if (queue[i].follow) queue.splice(i, 1); } }
+                        else { followLeft = 4; noGain = 0; }
+                        if (data.created && followLeft > 0) {
+                            const nx = (data.resolved || []).filter(x => !searched.has(mkey(x.brand, x.model))).slice(0, followLeft);
+                            followLeft -= nx.length; nx.forEach(x => searched.add(mkey(x.brand, x.model)));
+                            queue.unshift(...nx.map(x => ({ brand: x.brand, model: x.model, follow: true })));
+                        }
+                    }
                 } catch (e) { stopMsg = e.message; failed = true; break; }
                 handled++; paintP();
             }
             running = false; stopB.style.display = 'none';
             prog.textContent = '';
             await reload();
-            show('خلص: اتقترح ' + created + ' مجموعة، و' + none + ' جهاز من غير نتيجة واضحة.' + (stopFlag ? ' (وقفت بإيدك)' : '') + (stopMsg ? ' ' + stopMsg : '') + (traces.length ? '\nليه ماجبش نتيجة:\n' + traces.join('\n') : ''), failed);
+            show('خلص: اتقترح ' + created + ' مجموعة، و' + none + ' جهاز من غير نتيجة واضحة.' + (stopFlag ? ' (وقفت بإيدك)' : '') + (stopMsg ? ' ' + stopMsg : '') + (traces.length ? '\nليه ماجبش نتيجة:\n' + traces.join('\n') : '') + '\n(نسخة الدالة: ' + (ver || (failed ? 'غير معروفة (حصل خطأ)' : 'قديمة، النشر ماوصلش')) + ' · نسخة الصفحة: v16)', failed);
         }
 
         // ---------- المرحلة 4 ----------
