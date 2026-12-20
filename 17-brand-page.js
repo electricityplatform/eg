@@ -503,6 +503,9 @@
         };
         const say = (t, err) => { S.msg = t || ''; S.err = !!err; };
         const mOut = ms => ms.map(m => Object.assign({ brand: m.brand, model: m.model }, m.n ? { n: m.n } : {}, m.new ? { new: true } : {}));
+        // الأجهزة اللي دخلت مجموعة مقترحة أو معتمدة بتختفي من منطقة البحث
+        const inReview = () => { const k = new Set(); [].concat(S.sug, S.appr).forEach(r => (r.members || []).forEach(m => k.add(mkey(m.brand || r.brand, m.model)))); return k; };
+        const pickable = () => { const k = inReview(); return S.gaps.filter(g => !k.has(mkey(g.brand, g.model))); };
         const countCls = n => (n >= 4 ? 'hi' : 'mid');
 
         async function loadAll() {
@@ -602,7 +605,7 @@
 
         function tabsBar() {
             const mk = (key, label, sub) => { const b = cadmEl('button', { type: 'button', className: 'cbp-tab' + (S.tab === key ? ' on' : ''), onclick: () => { S.tab = key; draw(); } }, [document.createTextNode(label), cadmEl('small', { textContent: sub })]); return b; };
-            return div('cbp-tabs', [mk('pick', '١ اختار جهاز', S.gaps.length + ' ناقص'), mk('review', '٢ راجع', S.sug.length + ' مقترح'), mk('publish', '٣ انشر', S.appr.length + ' معتمد')]);
+            return div('cbp-tabs', [mk('pick', '١ اختار جهاز', pickable().length + ' ناقص'), mk('review', '٢ راجع', S.sug.length + ' مقترح'), mk('publish', '٣ انشر', S.appr.length + ' معتمد')]);
         }
 
         function pickTab(body) {
@@ -616,12 +619,13 @@
             const paintList = () => {
                 list.innerHTML = '';
                 const q = kn(S.q);
-                const vis = S.gaps.filter(g => (!S.brandSel || g.brand === S.brandSel) && (!q || kn(g.model).includes(q)));
+                const all = pickable();
+                const vis = all.filter(g => (!S.brandSel || g.brand === S.brandSel) && (!q || kn(g.model).includes(q)));
                 vis.slice(0, LIST_MAX).forEach(g => {
                     const f = btn('ابحث', () => runFind(g), 'pri'); f.disabled = !!S.busy;
                     list.append(div('cbp-dev', [cadmEl('b', { textContent: g.model + (multi ? ' · ' + cadmBrandName(g.brand) : ''), dir: 'auto' }), f]));
                 });
-                if (!S.gaps.length) list.append(div('s3-note', null, 'كل الأجهزة ليها مجموعة 🎉'));
+                if (!all.length) list.append(div('s3-note', null, S.gaps.length ? 'باقي الأجهزة في المراجعة (تاب ٢) أو المعتمد (تاب ٣)' : 'كل الأجهزة ليها مجموعة 🎉'));
                 else if (!vis.length) list.append(div('s3-note', null, 'مفيش نتيجة للبحث'));
                 if (vis.length > LIST_MAX) list.append(hint('... و' + (vis.length - LIST_MAX) + ' كمان. اكتب جزء من الاسم تلاقيهم.'));
             };
@@ -716,7 +720,7 @@
 
         box.innerHTML = '<div class="cadm-hint">جاري التحميل...</div>';
         await loadAll();
-        if (S.sug.length && !S.gaps.length) S.tab = 'review';
+        if (S.sug.length && !pickable().length) S.tab = 'review';
         draw();
     }
     function partPage(partKey, filter) { return partKey === 'screen' ? screenPage(filter) : partPageClassic(partKey, filter); }
