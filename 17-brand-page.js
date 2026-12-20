@@ -495,7 +495,10 @@
         const brands = filter ? fam.brands.filter(b => b.slug === filter) : fam.brands;
         const slugs = brands.map(b => b.slug), multi = fam.brands.length > 1;
         const box = cadmShell('cbpOpen()', 'مجموعات الشاشة <span style="color:var(--s3-t)">(' + escapeHtmlValue(fam.name) + ')</span>');
-        const S = { tab: 'pick', gaps: [], sug: [], appr: [], q: '', brandSel: '', busy: '', open: null, prev: null, pending: null, msg: '', err: false };
+        const LSK = 'cbp-srch-screen-' + fam.name;
+        const lsGet = () => { try { return JSON.parse(localStorage.getItem(LSK) || '{}') || {}; } catch (e) { return {}; } };
+        const S = { tab: 'pick', gaps: [], sug: [], appr: [], q: '', brandSel: '', busy: '', open: null, prev: null, pending: null, msg: '', err: false, mark: lsGet(), noRes: new Set(), sel: new Set(), batch: null };
+        const MAX_BATCH = 50;
         const rpcS = async (fn, args) => {
             const { data, error } = await supabaseClient.rpc(fn, Object.assign({ p_user_id: currentUserId }, args || {}));
             if (error) throw new Error(error.message);
@@ -506,6 +509,15 @@
         // الأجهزة اللي دخلت مجموعة مقترحة أو معتمدة بتختفي من منطقة البحث
         const inReview = () => { const k = new Set(); [].concat(S.sug, S.appr).forEach(r => (r.members || []).forEach(m => k.add(mkey(m.brand || r.brand, m.model)))); return k; };
         const pickable = () => { const k = inReview(); return S.gaps.filter(g => !k.has(mkey(g.brand, g.model))); };
+        // علامة "تم البحث": من السيرفر (بدون نتيجة) + من الجهاز ده (كل بحث اتعمل)
+        const markOf = g => { const k = mkey(g.brand, g.model); return S.noRes.has(k) ? 'none' : (S.mark[k] || ''); };
+        const setMark = (item, data) => {
+            if (!data || data.rate_limited) return;
+            const v = data.created ? 'found' : (data.stats ? 'none' : '');
+            if (!v) return;
+            S.mark[mkey(item.brand, item.model)] = v;
+            try { localStorage.setItem(LSK, JSON.stringify(S.mark)); } catch (e) { /* مش مهم */ }
+        };
         const countCls = n => (n >= 4 ? 'hi' : 'mid');
 
         async function loadAll() {
@@ -520,6 +532,11 @@
                 const flat = a => [].concat(...a.map(x => x || [])).sort((x, y) => (y.id || 0) - (x.id || 0));
                 S.sug = flat(ls[0]); S.appr = flat(ls[1]);
             } catch (e) { S.sug = []; S.appr = []; say('مش قادر أجيب الاقتراحات: ' + e.message, true); }
+            try {
+                const rj = await Promise.all(brands.map(b => rpcS('compat_net_list', { p_brand: b.slug, p_part: 'screen', p_status: 'rejected' }).catch(() => [])));
+                S.noRes = new Set();
+                [].concat(...rj.map(x => x || [])).forEach(r => { const m = /^\[بدون نتيجة\]\s*(.+)$/.exec(r.group || ''); if (m) S.noRes.add(mkey(r.brand, m[1].trim())); });
+            } catch (e) { /* العلامة المحلية كفاية */ }
             try {
                 const rows = ((await rpcS('compat_sync_preview')) || []).filter(r => slugs.includes(r.brand) && r.part === 'screen');
                 S.pending = rows.reduce((a, r) => a + (r.action !== 'ok' ? 1 : 0) + (r.new_models || 0) + (r.to_write || 0) + (r.to_clear || 0), 0);
@@ -538,29 +555,56 @@
             catch (e) { say(e.message, true); }
             draw();
         }
+        async function findOne(item) {
+            const { data, error } = await Promise.race([
+                supabaseClient.functions.invoke('compat-net-suggest', { body: { user_id: currentUserId, brand: item.brand, brands: fam.slugs, part: 'screen', model: item.model, retry: true } }),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('البحث عن ' + item.model + ' اتأخر أكتر من دقيقتين. بص على Logs في Supabase.')), 130000))]);
+            if (error) {
+                let m = error.message; try { const j = await error.context.json(); if (j && j.message) m = j.message; } catch (e) { /* خليه */ }
+                throw new Error(/not found|404/i.test(m) ? 'الدالة compat-net-suggest مش منشورة على Supabase.' : m);
+            }
+            if (!data || data.ok === false) throw new Error((data && data.message) || 'رد غير متوقع من الدالة');
+            return data;
+        }
+        const staleTxt = d => d.stats ? '' : '\n⚠ الدالة المنشورة نسخة قديمة (' + (d.v || '؟') + '). انشر index.ts الجديد (v18) عشان البحث الجديد يشتغل.';
         async function runFind(item) {
             if (S.busy) return;
             S.busy = item.model; say(''); draw();
             let ok = false;
             try {
-                const { data, error } = await Promise.race([
-                    supabaseClient.functions.invoke('compat-net-suggest', { body: { user_id: currentUserId, brand: item.brand, brands: fam.slugs, part: 'screen', model: item.model, retry: true } }),
-                    new Promise((_, rej) => setTimeout(() => rej(new Error('البحث عن ' + item.model + ' اتأخر أكتر من دقيقتين. بص على Logs في Supabase.')), 130000))]);
-                if (error) {
-                    let m = error.message; try { const j = await error.context.json(); if (j && j.message) m = j.message; } catch (e) { /* خليه */ }
-                    throw new Error(/not found|404/i.test(m) ? 'الدالة compat-net-suggest مش منشورة على Supabase.' : m);
-                }
-                if (!data || data.ok === false) throw new Error((data && data.message) || 'رد غير متوقع من الدالة');
-                const st = data.stats;
-                const stale = !st ? '\n⚠ الدالة المنشورة نسخة قديمة (' + (data.v || '؟') + '). انشر index.ts الجديد (v18) عشان البحث الجديد يشتغل.' : '';
-                if (data.rate_limited) say(data.message + stale, true);
-                else if (data.created) {
-                    S.tab = 'review'; ok = true;
-                    say('اتفحص ' + (st ? st.examined : '؟') + ' إعلان من ' + (st ? st.results : '؟') + ' نتيجة. راجع المجموعة تحت.' + stale);
-                } else say('مفيش نتيجة واضحة لـ ' + item.model + '.\n' + (data.trace || []).join('\n') + stale, true);
+                const data = await findOne(item); const st = data.stats;
+                setMark(item, data);
+                if (data.rate_limited) say(data.message + staleTxt(data), true);
+                else if (data.created) { S.tab = 'review'; ok = true; say('اتفحص ' + (st ? st.examined : '؟') + ' إعلان من ' + (st ? st.results : '؟') + ' نتيجة. راجع المجموعة تحت.' + staleTxt(data)); }
+                else say('مفيش توافقات واضحة لـ ' + item.model + ' (ممكن فعلًا ملهوش). اتعلّم "تم البحث" ونزل آخر القايمة.\n' + (data.trace || []).join('\n') + staleTxt(data), true);
             } catch (e) { say(e.message, true); }
             S.busy = ''; await loadAll(); draw();
             if (ok) { const f = box.querySelector('.cbp-card'); if (f && f.scrollIntoView) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        }
+        // بحث جماعي اختياري: واحد ورا التاني (عشان مفيش مجموعات متكررة ولا ضغط على حدود الذكاء الاصطناعي)
+        async function runBatch() {
+            if (S.busy) return;
+            const items = pickable().filter(g => S.sel.has(mkey(g.brand, g.model))).slice(0, MAX_BATCH);
+            if (!items.length) return;
+            if (!confirm('هبحث على ' + items.length + ' جهاز واحد ورا التاني (حوالي ' + Math.ceil(items.length * 0.7) + ' دقيقة تقريبًا، وكل جهاز بيستهلك بحثين You.com).\nسيب الصفحة مفتوحة. تقدر توقف في أي وقت.\nتكمّل؟')) return;
+            const B = S.batch = { total: items.length, i: 0, cur: '', stop: false, created: 0, none: 0, skip: 0, fail: 0, err: '' };
+            S.busy = 'batch'; say(''); draw();
+            for (const it of items) {
+                if (B.stop) break;
+                if (inReview().has(mkey(it.brand, it.model))) { B.skip++; B.i++; continue; }   // دخل مجموعة من بحث سابق في الدفعة
+                B.cur = it.model; draw();
+                try {
+                    const d = await findOne(it);
+                    if (d.rate_limited) { B.err = d.message; break; }
+                    setMark(it, d); if (d.created) B.created++; else B.none++;
+                } catch (e) { B.fail++; B.err = e.message; if (B.fail >= 3) break; }
+                B.i++; await loadAll();
+            }
+            S.batch = null; S.busy = ''; S.sel = new Set();
+            const parts = ['خلصت ' + B.i + ' من ' + B.total, B.created + ' اتقترح لهم مجموعات', B.none + ' مفيش توافقات (اتعلّموا "تم البحث")'];
+            if (B.skip) parts.push(B.skip + ' اتخطوا (دخلوا مجموعات)');
+            say(parts.join(' · ') + (B.stop ? '\nوقفت بناءً على طلبك.' : '') + (B.err ? '\n⚠ ' + B.err : ''), !!B.err);
+            await loadAll(); if (B.created) S.tab = 'review'; draw();
         }
         async function publishApproved() {
             const n = S.appr.length; if (!n) return say('مفيش مجموعات معتمدة تتنشر.', true), draw();
@@ -605,38 +649,52 @@
 
         function tabsBar() {
             const mk = (key, label, sub) => { const b = cadmEl('button', { type: 'button', className: 'cbp-tab' + (S.tab === key ? ' on' : ''), onclick: () => { S.tab = key; draw(); } }, [document.createTextNode(label), cadmEl('small', { textContent: sub })]); return b; };
-            return div('cbp-tabs', [mk('pick', '١ اختار جهاز', pickable().length + ' ناقص'), mk('review', '٢ راجع', S.sug.length + ' مقترح'), mk('publish', '٣ انشر', S.appr.length + ' معتمد')]);
+            return div('cbp-tabs', [mk('pick', '١ اختار جهاز', pickable().filter(g => !markOf(g)).length + ' لسه'), mk('review', '٢ راجع', S.sug.length + ' مقترح'), mk('publish', '٣ انشر', S.appr.length + ' معتمد')]);
         }
 
         function pickTab(body) {
-            body.append(hint('دوس "ابحث" جنب الجهاز. هندوّر في عشرات الإعلانات ونعدّ كل جهاز ظهر معاه، وبعدها تراجع النتيجة بنفسك.'));
-            if (S.busy) {
-                const b = div('cbp-card', [cadmEl('b', { textContent: 'بدوّر على ' + S.busy + ' وبعدّ الإعلانات...' }), hint('ممكن ياخد من 20 لـ 60 ثانية. سيب الصفحة مفتوحة.'), div('cbp-ld', [cadmEl('i')])]);
-                body.append(b);
-            }
+            body.append(hint('اختار جهاز وادوس "ابحث"، أو علّم كذا جهاز وابحث فيهم مرة واحدة (اختياري). الأجهزة اللي اتبحث عنها بتنزل آخر القايمة وعليها علامة "تم البحث"، لأن فيه أجهزة فعلًا ملهاش توافقات.'));
             const search = cadmEl('input', { className: 'cadm-in', placeholder: 'ابحث باسم الجهاز', value: S.q }); search.style.cssText = 'width:100%;margin-top:10px';
+            const bar = div('cadm-row'); bar.style.marginTop = '10px';
             const list = div('');
+            const visible = () => { const q = kn(S.q); return pickable().filter(g => (!S.brandSel || g.brand === S.brandSel) && (!q || kn(g.model).includes(q))); };
+            const row = g => {
+                const k = mkey(g.brand, g.model), mk = markOf(g);
+                const f = btn(mk ? 'أعد البحث' : 'ابحث', () => runFind(g), mk ? '' : 'pri'); f.disabled = !!S.busy;
+                const cb = cadmEl('input', { type: 'checkbox', checked: S.sel.has(k), disabled: !!S.busy, title: 'حدّده للبحث الجماعي' });
+                cb.addEventListener('change', () => { if (cb.checked) S.sel.add(k); else S.sel.delete(k); paintBar(); });
+                cb.style.cssText = 'width:20px;height:20px;flex:none';
+                const name = div('', [cadmEl('b', { textContent: g.model + (multi ? ' · ' + cadmBrandName(g.brand) : ''), dir: 'auto' })]);
+                name.style.cssText = 'flex:1;min-width:0';
+                if (mk) name.append(cadmEl('div', { className: 'cadm-hint', textContent: '✔ تم البحث · ' + (mk === 'none' ? 'مفيش توافقات' : 'اتقترح قبل كده') }));
+                const r = div('cbp-dev', [cb, name, f]); if (mk) r.style.opacity = '.7';
+                return r;
+            };
+            const paintBar = () => {
+                bar.innerHTML = '';
+                const fresh = visible().filter(g => !markOf(g)).slice(0, MAX_BATCH);
+                const nSel = pickable().filter(g => S.sel.has(mkey(g.brand, g.model))).length;
+                if (fresh.length) bar.append(btn('حدد الظاهر اللي لسه (' + fresh.length + ')', () => { fresh.forEach(g => S.sel.add(mkey(g.brand, g.model))); paintBar(); paintList(); }));
+                if (nSel) { bar.append(btn('مسح التحديد', () => { S.sel = new Set(); paintBar(); paintList(); })); const go = btn('ابحث في المحدد (' + Math.min(nSel, MAX_BATCH) + ')', runBatch, 'pri'); go.disabled = !!S.busy; bar.append(go); }
+            };
             const paintList = () => {
                 list.innerHTML = '';
-                const q = kn(S.q);
-                const all = pickable();
-                const vis = all.filter(g => (!S.brandSel || g.brand === S.brandSel) && (!q || kn(g.model).includes(q)));
-                vis.slice(0, LIST_MAX).forEach(g => {
-                    const f = btn('ابحث', () => runFind(g), 'pri'); f.disabled = !!S.busy;
-                    list.append(div('cbp-dev', [cadmEl('b', { textContent: g.model + (multi ? ' · ' + cadmBrandName(g.brand) : ''), dir: 'auto' }), f]));
-                });
-                if (!all.length) list.append(div('s3-note', null, S.gaps.length ? 'باقي الأجهزة في المراجعة (تاب ٢) أو المعتمد (تاب ٣)' : 'كل الأجهزة ليها مجموعة 🎉'));
+                const vis = visible(); const fresh = vis.filter(g => !markOf(g)), seen = vis.filter(g => markOf(g));
+                fresh.slice(0, LIST_MAX).forEach(g => list.append(row(g)));
+                if (!pickable().length) list.append(div('s3-note', null, S.gaps.length ? 'باقي الأجهزة في المراجعة (تاب ٢) أو المعتمد (تاب ٣)' : 'كل الأجهزة ليها مجموعة 🎉'));
                 else if (!vis.length) list.append(div('s3-note', null, 'مفيش نتيجة للبحث'));
-                if (vis.length > LIST_MAX) list.append(hint('... و' + (vis.length - LIST_MAX) + ' كمان. اكتب جزء من الاسم تلاقيهم.'));
+                else if (!fresh.length) list.append(div('s3-note', null, 'كل الأجهزة الظاهرة اتبحث عنها. مفيش جديد 👌'));
+                if (fresh.length > LIST_MAX) list.append(hint('... و' + (fresh.length - LIST_MAX) + ' كمان. اكتب جزء من الاسم تلاقيهم.'));
+                if (seen.length) { list.append(hint('اتبحث عنهم قبل كده (' + seen.length + '): جايز فعلًا ملهومش توافقات.')); seen.slice(0, LIST_MAX).forEach(g => list.append(row(g))); }
             };
-            search.addEventListener('input', () => { S.q = search.value; paintList(); });
+            search.addEventListener('input', () => { S.q = search.value; paintBar(); paintList(); });
             body.append(search);
             if (multi) {
                 const chips = div('s3-chips'); chips.style.marginTop = '8px';
                 [['', 'الكل']].concat(brands.map(b => [b.slug, b.name])).forEach(([slug, label]) => chips.append(btn(label, () => { S.brandSel = slug; draw(); }, S.brandSel === slug ? 'pri' : '')));
                 body.append(chips);
             }
-            body.append(list); paintList();
+            body.append(bar, list); paintBar(); paintList();
         }
 
         function reviewCard(r) {
@@ -713,6 +771,12 @@
             const msg = div('cadm-msg' + (S.err ? ' err' : ''), null, S.msg); msg.style.cssText = 'margin-top:10px;white-space:pre-line;cursor:pointer;display:' + (S.msg ? '' : 'none');
             msg.title = 'دوس عشان تخفي الرسالة'; msg.onclick = () => { S.msg = ''; msg.style.display = 'none'; };
             box.append(msg);
+            if (S.busy) {
+                const B = S.batch;
+                const c = div('cbp-card', [cadmEl('b', { textContent: B ? 'بحث جماعي: ' + Math.min(B.i + 1, B.total) + ' من ' + B.total + (B.cur ? ' · ' + B.cur : '') : 'بدوّر على ' + S.busy + ' وبعدّ الإعلانات...' }), hint('كل جهاز ياخد من 20 لـ 60 ثانية. سيب الصفحة مفتوحة.'), div('cbp-ld', [cadmEl('i')])]);
+                if (B) { const st = btn(B.stop ? 'هيوقف بعد الجهاز الحالي...' : 'وقّف بعد الجهاز ده', () => { B.stop = true; draw(); }); st.disabled = B.stop; st.style.marginTop = '10px'; c.append(st); }
+                c.style.marginTop = '10px'; box.append(c);
+            }
             const body = div(''); body.style.marginTop = '10px'; box.append(body);
             if (S.tab === 'pick') pickTab(body); else if (S.tab === 'review') reviewTab(body); else publishTab(body);
             const foot = div('cadm-row', [btn('الشكل القديم للصفحة', () => partPageClassic('screen', filter))]); foot.style.marginTop = '18px'; box.append(foot);
