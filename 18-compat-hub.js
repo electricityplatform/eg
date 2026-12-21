@@ -695,7 +695,7 @@
             L.sites = new Set(L.sources.map(s => siteKey(s.url))).size;
             L.models = [...m.values()].sort((a, b) => b.sites.size - a.sites.size);
         });
-        return lists.sort((a, b) => b.sites - a.sites || b.models.length - a.models.length);
+        return lists.sort((a, b) => b.models.length - a.models.length || b.sites - a.sites);
     }
     async function srcCall(body) {
         const { data, error } = await supabaseClient.functions.invoke('compat-net-suggest', { body: Object.assign({ user_id: currentUserId }, body) });
@@ -732,7 +732,7 @@
     async function resultScreen(brand, model) {
         const box = shell('cch.sources()', model, 'توافقات الشاشة حسب المصادر');
         const msg = msgBox(), host = el('div'); add(box, msg, host);
-        let D = null, tab = 'sum', filter = 'all', busy = false, only = null, site = [];
+        let D = null, tab = 'sum', filter = 'all', busy = false, only = null, site = [], sumDone = false;
         const alive = () => document.body.contains(host);
         try { site = [].concat(...await Promise.all(fam().slugs.map(async b => (await cadmModels(b)).map(n => mkey(b, n.replace(/^galaxy\s+/i, '')))))); } catch (e) { /* مش مهم */ }
         const act = async body => { try { D = await srcCall(body); msg.say(''); } catch (e) { msg.say(e.message, true); } paint(); };
@@ -799,8 +799,12 @@
                 tabs.append(el('button', 'hub-tab' + (tab === t[0] ? ' on' : ''), t[1], { type: 'button', onclick: () => { tab = t[0]; only = null; paint(); } })));
             host.append(tabs);
             if (tab === 'sum') {
-                const lists = mergeLists(D.sources);
-                host.append(el('div', 'hub-note', lists.length ? 'المصادر المتشابهة اتضمت: ' + lists.length + ' قايمة. اعتمد القايمة كلها مرة واحدة، أو شيل منها اللي مش مقتنع بيه.' : 'مفيش موديلات في المصادر (أو كلها مرفوضة).'));
+                const all = mergeLists(D.sources), isDone = L => L.sources.every(s => s.status === 'approved');
+                const sw = el('div', 'hub-tabs');
+                [[false, 'محتاجة مراجعة'], [true, 'المعتمدة']].forEach(([v, t]) => sw.append(el('button', 'hub-tab' + (sumDone === v ? ' on' : ''), t + ' ' + all.filter(L => isDone(L) === v).length, { type: 'button', onclick: () => { sumDone = v; paint(); } })));
+                host.append(sw);
+                const lists = all.filter(L => isDone(L) === sumDone);
+                host.append(el('div', 'hub-note', sumDone ? 'المعتمد متحفوظ هنا. لسه ما بيظهرش للزباين.' : lists.length ? 'اعتمد القايمة أو ارفضها، وهتخرج من هنا.' : 'مفيش حاجة مستنية مراجعة.'));
                 lists.forEach(L => {
                     const c = el('div', 'hub-card'), ids = L.sources.map(s => s.id), done = L.sources.every(s => s.status === 'approved');
                     add(c, add(el('div', 'hub-top'), el('b', '', cnt(L.sites, 'موقع واحد', 'موقعين', 'مواقع', 'موقع')), el('span', 'hub-tag ' + (done ? 'g' : 'y'), done ? 'معتمدة' : 'محتاجة مراجعة')));
@@ -811,7 +815,7 @@
                         chips.append(ch);
                     });
                     const set = status => () => act({ action: 'review', source_ids: ids, status });
-                    add(c, chips, add(el('div', 'hub-row'), btn('اعتمد القايمة', set('approved'), 'pri'), btn('ارفضها', set('rejected')),
+                    add(c, chips, add(el('div', 'hub-row'), sumDone ? btn('رجّعها للمراجعة', set('pending')) : btn('اعتمد القايمة', set('approved'), 'pri'), sumDone ? null : btn('ارفضها', set('rejected')),
                         btn('شوف المصادر (' + ids.length + ')', () => { tab = 'sources'; only = ids; paint(); })));
                     host.append(c);
                 });
@@ -829,9 +833,9 @@
                     c.append(chips); host.append(c);
                 });
             } else if (tab === 'sources') {
-                const order = { pending: 0, approved: 1, rejected: 2 };
+                const count = s => (s.screen_source_models || []).filter(l => !l.excluded).length;
                 D.sources.filter(s => only ? only.includes(s.id) : (s.screen_source_models || []).length || !s.extracted_at)
-                    .sort((a, b) => order[a.status] - order[b.status] || (b.screen_source_models || []).length - (a.screen_source_models || []).length)
+                    .sort((a, b) => count(b) - count(a))
                     .forEach(s => host.append(sourceCard(s, A)));
                 host.append(el('div', 'hub-note', 'الإطار الأصفر = موديل ظهر في مصدر مستقل واحد. المشطوب = مستبعد.'));
             } else {
