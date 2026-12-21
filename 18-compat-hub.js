@@ -151,7 +151,8 @@
             safe(rpcS('compat_admin_list', { p_part: key }), []),
             Promise.all(slugs.map(b => safe(rpcS('compat_admin_gaps', { p_brand: b, p_kind: key }), []).then(rows => (rows || []).map(r => ({ brand: b, model: r.model }))))),
             net ? Promise.all(slugs.map(b => safe(rpcS('compat_net_list', { p_brand: b, p_part: key }), []))) : Promise.resolve([]),
-            safe(rpcS('compat_sync_preview'), [])
+            // للعدّاد بس: لو اتأخرت مانوقفش الشاشة عليها
+            Promise.race([rpcS('compat_sync_preview').catch(() => []), new Promise(r => setTimeout(() => r([]), 2500))])
         ]);
         D.cov = cov || [];
         D.groups = (groups || []).filter(g => (g.members || []).some(m => slugs.includes(m.brand)));
@@ -205,6 +206,9 @@
         cadm.fam = fam(); cadm.partObj = cadm.parts.find(p => p.key === H.key) || { name: LBL[H.key], key: H.key };
         cadmTableScreen();
     }
+
+    // معاينة المزامنة بتاخد timeout من قاعدة البيانات: من غير رسالة منبثقة، والشاشة نفسها بتتصرف مع الخطأ
+    if (typeof cadmSyncRows === 'function') cadmSyncRows = async () => (await rpcS('compat_sync_preview')) || [];
 
     // ================= 1+2) الماركة ← القطعة =================
     function decorate(box) {
@@ -697,6 +701,53 @@
         });
         return lists.sort((a, b) => b.models.length - a.models.length || b.sites - a.sites);
     }
+    // رقم الطراز ← اسم الجهاز من موديلات الموقع (سامسونج: SM-M127F و SM-M127G = M127)
+    const codeKey = c => { const k = String(c).toUpperCase().trim().replace(/\/.*$/, '').replace(/^SM[-\s]?/, '').replace(/\s+/g, ''); const s = /^([A-Z]\d{3})[A-Z]{0,2}\d?$/.exec(k); return s ? s[1] : k; };
+    async function codeIndex() {
+        const map = new Map();
+        for (const b of fam().slugs) {
+            await cadmModels(b);
+            ((cadm.rowsCache || {})[b] || []).forEach(r => String(r.model_code || '').split(/[\/\\,،;|()\[\]+&\s]+/).forEach(c => {
+                const k = codeKey(c);
+                if (k.length < 3 || !/\d/.test(k) || !r.model_name) return;
+                const list = map.get(k) || [];
+                if (!list.some(x => x.model === r.model_name)) list.push({ brand: b, model: r.model_name });
+                map.set(k, list);
+            }));
+        }
+        return map;
+    }
+    // نشر المعتمد كمجموعة جديدة. مبيعدلش أي مجموعة موجودة ولا بينقل جهاز منها.
+    async function publishApproved(brand, model, approved, say) {
+        const codes = await codeIndex();
+        const F = fam(), norm = (b, n) => b + '|' + kn(b === 'samsung' ? n.replace(/^galaxy\s+/i, '') : n).replace(/[^a-z0-9]/g, '');
+        const site = new Map();
+        for (const b of F.slugs) (await cadmModels(b)).forEach(n => site.set(norm(b, n.replace(new RegExp('^' + b + '\\s+', 'i'), '')), { brand: b, model: n }));
+        const groups = (await rpcS('compat_admin_list', { p_part: 'screen' })) || [];
+        const taken = new Map(), names = new Set();
+        groups.forEach(g => { names.add(g.group); (g.members || []).forEach(m => taken.set(mkey(m.brand, m.model), g.group)); });
+        const own = taken.get(mkey(brand, model));
+        if (own) return say(model + ' موجود بالفعل في مجموعة "' + own + '". ضيف الأجهزة ليها من "المجموعات المنشورة".', true);
+        const members = [{ brand, model }], missing = [], grouped = [];
+        approved.forEach(a => {
+            const byName = site.get(norm(a.brand, a.model)), hits = byName ? [byName] : (codes.get(codeKey(a.model)) || []);
+            if (!hits.length) return missing.push(a.model);
+            hits.forEach(hit => {
+            const g = taken.get(mkey(hit.brand, hit.model));
+            if (g) return grouped.push(hit.model + ' (' + g + ')');
+            if (!members.some(m => mkey(m.brand, m.model) === mkey(hit.brand, hit.model))) members.push(hit);
+            });
+        });
+        const skipped = (missing.length ? '\nمش موجودين في موديلات الموقع: ' + missing.join('، ') : '') + (grouped.length ? '\nفي مجموعات تانية: ' + grouped.join('، ') : '');
+        if (members.length < 2) return say('مفيش أجهزة تتنشر مع ' + model + '.' + skipped, true);
+        if (!confirm('هتنشر مجموعة شاشة جديدة فيها:\n' + members.map(m => m.model).join('، ') + skipped + '\nوهتتعمل مزامنة للماركة على الموقع.\nتكمّل؟')) return;
+        const name = cadmAutoName(members, names);
+        await rpcS('compat_admin_save_group', { p_part: 'screen', p_group: name, p_members: members, p_old_group: null });
+        try {
+            for (const b of [...new Set(members.map(m => m.brand))]) await rpcS('compat_sync_run', { p_brand: b, p_part: 'screen' });
+        } catch (e) { return say('المجموعة "' + name + '" اتحفظت، لكن المزامنة فشلت: ' + e.message + skipped, true); }
+        say('اتنشرت مجموعة "' + name + '".' + skipped);
+    }
     async function srcCall(body) {
         const { data, error } = await supabaseClient.functions.invoke('compat-net-suggest', { body: Object.assign({ user_id: currentUserId }, body) });
         if (error) { let m = error.message; try { m = (await error.context.json()).message || m; } catch (e) { /* خليه */ } throw new Error(m); }
@@ -710,31 +761,49 @@
     async function sourcesScreen() {
         const F = fam(), box = shell('cch.part()', 'بحث الشاشة بالمصادر', famAr(F));
         const brand = el('select', 'hub-in'); F.brands.forEach(b => brand.append(el('option', '', arName(b.name), { value: b.slug })));
-        const inp = el('input', 'hub-in', null, { placeholder: 'اسم الجهاز', dir: 'ltr' }); const dl = el('datalist', '', null, { id: 'hubSrcDl' }); inp.setAttribute('list', dl.id);
+        const inp = el('input', 'hub-in', null, { placeholder: 'اسم الجهاز أو رقم الطراز', dir: 'ltr' }); const dl = el('datalist', '', null, { id: 'hubSrcDl' }); inp.setAttribute('list', dl.id);
         const msg = msgBox(), recent = el('div'); let names = [];
-        const fill = async () => { try { names = await cadmModels(brand.value); } catch (e) { names = []; } dl.innerHTML = ''; names.forEach(n => dl.append(el('option', '', null, { value: n }))); };
+        const fill = async () => { try { names = await cadmModels(brand.value); } catch (e) { names = []; } dl.innerHTML = '';
+            const code = new Map(((cadm.rowsCache || {})[brand.value] || []).map(r => [r.model_name, r.model_code || '']));
+            names.forEach(n => dl.append(el('option', '', null, { value: n, label: code.get(n) || '' }))); hint();
+        };
+        const found = el('div', 'hub-meta'); found.dir = 'ltr';
+        // الاسم أو رقم الطراز
+        const match = () => {
+            const byName = names.find(n => kn(n) === kn(inp.value)); if (byName) return [byName];
+            const k = codeKey(inp.value);
+            return k.length < 3 ? [] : ((cadm.rowsCache || {})[brand.value] || []).filter(r => String(r.model_code || '').split(/[\/\\,،;|()\[\]+&\s]+/).some(c => codeKey(c) === k)).map(r => r.model_name);
+        };
+        const hint = () => {
+            const rows = (cadm.rowsCache || {})[brand.value] || [];
+            found.textContent = match().map(n => n + ' — ' + ((rows.find(r => r.model_name === n) || {}).model_code || 'بدون رقم طراز')).join(' | ');
+        };
+        inp.oninput = hint;
         brand.onchange = () => { inp.value = ''; fill(); };
         const go = btn('اعرض المحفوظ أو ابحث', () => {
-            const real = names.find(n => kn(n) === kn(inp.value));
+            const hits = match(), real = hits[0];
+            if (hits.length > 1) return msg.say('الكود ده لأكتر من جهاز، اكتب اسم الجهاز: ' + hits.join('، '), true);
             if (!real) return msg.say('اختار جهاز من قايمة موديلات الموقع.', true);
             resultScreen(brand.value, real);
         }, 'pri big');
         go.style.marginTop = '10px';
-        add(box, brand, inp, dl, go, msg, el('div', 'hub-h', 'اتبحث قبل كده'), recent);
+        add(box, brand, inp, dl, found, go, msg, el('div', 'hub-h', 'اتبحث قبل كده'), recent);
         fill();
         try {
             (await srcCall({ action: 'recent' })).searches.filter(r => F.slugs.includes(r.brand)).forEach(r =>
                 recent.append(add(el('button', 'hub-prow', null, { type: 'button', onclick: () => resultScreen(r.brand, r.model) }),
-                    ltr(r.model), el('small', '', r.searched_at ? new Date(r.searched_at).toLocaleDateString('ar-EG') : ''))));
+                    add(el('span'), ltr(r.model), el('small', 'hub-sub', r.model_codes || '', { dir: 'ltr' })), el('small', '', r.searched_at ? new Date(r.searched_at).toLocaleDateString('ar-EG') : ''))));
         } catch (e) { msg.say(e.message, true); }
     }
 
     async function resultScreen(brand, model) {
         const box = shell('cch.sources()', model, 'توافقات الشاشة حسب المصادر');
         const msg = msgBox(), host = el('div'); add(box, msg, host);
-        let D = null, tab = 'sum', filter = 'all', busy = false, only = null, site = [], sumDone = false;
+        let D = null, tab = 'sum', filter = 'all', busy = false, only = null, site = [], sumDone = false, codes = new Map();
+        const label = n => { const h = codes.get(codeKey(n)); return h ? n + ' = ' + h.map(x => x.model).join(' / ') : n; };
         const alive = () => document.body.contains(host);
         try { site = [].concat(...await Promise.all(fam().slugs.map(async b => (await cadmModels(b)).map(n => mkey(b, n.replace(/^galaxy\s+/i, '')))))); } catch (e) { /* مش مهم */ }
+        try { codes = await codeIndex(); } catch (e) { /* من غير أكواد */ }
         const act = async body => { try { D = await srcCall(body); msg.say(''); } catch (e) { msg.say(e.message, true); } paint(); };
         async function run(refresh) {
             if (busy) return;
@@ -766,7 +835,7 @@
             const chips = el('div', 'hub-chips');
             links.forEach(l => {
                 const m = A.models.find(x => x.id === l.screen_models.id), ref = m.refs.find(r => r.s.id === s.id);
-                const ch = chip((ref.isNew ? '🆕 ' : '') + m.model, l.excluded ? 'off' : m.groups.size === 1 ? 'solo' : '');
+                const ch = chip((ref.isNew ? '🆕 ' : '') + label(m.model), l.excluded ? 'off' : m.groups.size === 1 ? 'solo' : '');
                 ch.append(el('button', '', l.excluded ? '↩' : '✕', { type: 'button', title: l.excluded ? 'رجّع' : 'استبعد من المصدر ده', onclick: () => act({ action: 'exclude', source_id: s.id, model_id: m.id, excluded: !l.excluded }) }));
                 chips.append(ch);
             });
@@ -786,13 +855,22 @@
             if (!D || !D.search) return;
             const A = analyzeSources(D.sources);
             const orig = el('div', 'hub-card');
-            add(orig, el('b', '', 'الشاشة الأصلية'), D.search.ref_image ? pic(D.search.ref_image) : el('div', 'hub-meta', 'اختارها من تبويب الصور، أو الصق رابط صورتها.'));
+            add(orig, el('b', '', 'الشاشة الأصلية'), el('div', 'hub-meta', D.search.model + (D.search.model_codes ? ' — ' + D.search.model_codes : ''), { dir: 'ltr' }), D.search.ref_image ? pic(D.search.ref_image) : el('div', 'hub-meta', 'اختارها من تبويب الصور، أو الصق رابط صورتها.'));
             const u = el('input', 'hub-in', null, { placeholder: 'رابط صورة الشاشة الأصلية', dir: 'ltr' });
             u.onchange = () => act({ action: 'set_image', search_id: D.search.id, url: u.value });
             const again = btn('تحديث البحث', () => { if (confirm('هنبحث ونحلل من جديد (بيستهلك من رصيد الخدمات). تكمّل؟')) run(true); }, 'big');
             const cont = D.remaining ? btn('كمّل التحليل (' + D.remaining + ')', () => { D.rate_limited = false; run(null); }, 'pri big') : null;
             again.disabled = busy; if (cont) cont.disabled = busy;
             add(orig, u, add(el('div', 'hub-row'), cont, again)); host.append(orig);
+            const approved = A.models.filter(m => m.approved);
+            if (approved.length) {
+                const pub = btn('انشر المعتمد على الموقع (' + approved.length + ' جهاز)', async () => {
+                    pub.disabled = true;
+                    try { await publishApproved(brand, model, approved, msg.say); } catch (e) { msg.say(e.message, true); }
+                    pub.disabled = false; msg.scrollIntoView({ block: 'nearest' });
+                }, 'pri big');
+                pub.style.marginTop = '10px'; pub.disabled = busy; host.append(pub);
+            }
             const tabs = el('div', 'hub-tabs'); tabs.style.marginTop = '10px';
             const withModels = D.sources.filter(s => (s.screen_source_models || []).length);
             [['sum', 'الملخص'], ['models', 'التوافقات ' + A.models.length], ['sources', 'المصادر ' + withModels.length], ['images', 'الصور']].forEach(t =>
@@ -804,13 +882,13 @@
                 [[false, 'محتاجة مراجعة'], [true, 'المعتمدة']].forEach(([v, t]) => sw.append(el('button', 'hub-tab' + (sumDone === v ? ' on' : ''), t + ' ' + all.filter(L => isDone(L) === v).length, { type: 'button', onclick: () => { sumDone = v; paint(); } })));
                 host.append(sw);
                 const lists = all.filter(L => isDone(L) === sumDone);
-                host.append(el('div', 'hub-note', sumDone ? 'المعتمد متحفوظ هنا. لسه ما بيظهرش للزباين.' : lists.length ? 'اعتمد القايمة أو ارفضها، وهتخرج من هنا.' : 'مفيش حاجة مستنية مراجعة.'));
+                host.append(el('div', 'hub-note', sumDone ? 'المعتمد متحفوظ هنا. للنشر دوس «انشر المعتمد على الموقع».' : lists.length ? 'اعتمد القايمة أو ارفضها، وهتخرج من هنا.' : 'مفيش حاجة مستنية مراجعة.'));
                 lists.forEach(L => {
                     const c = el('div', 'hub-card'), ids = L.sources.map(s => s.id), done = L.sources.every(s => s.status === 'approved');
                     add(c, add(el('div', 'hub-top'), el('b', '', cnt(L.sites, 'موقع واحد', 'موقعين', 'مواقع', 'موقع')), el('span', 'hub-tag ' + (done ? 'g' : 'y'), done ? 'معتمدة' : 'محتاجة مراجعة')));
                     const chips = el('div', 'hub-chips');
                     L.models.forEach(m => {
-                        const ch = chip(m.name + ' (' + m.sites.size + ')', m.sites.size === 1 ? 'solo' : '');
+                        const ch = chip(label(m.name) + ' (' + m.sites.size + ')', m.sites.size === 1 ? 'solo' : '');
                         ch.append(el('button', '', '✕', { type: 'button', title: 'استبعد من القايمة دي', onclick: () => act({ action: 'exclude', source_ids: m.ids, model_id: m.id, excluded: true }) }));
                         chips.append(ch);
                     });
@@ -826,7 +904,7 @@
                 host.append(fr, el('div', 'hub-note', 'تكرار الموديل مش دليل قاطع: المواقع ممكن تنقل من بعض.'));
                 A.models.filter(F[filter][1]).forEach(m => {
                     const c = el('div', 'hub-card');
-                    add(c, add(el('div', 'hub-top'), ltr(m.brand + ' ' + m.model, 'hub-name'), el('span', 'hub-tag ' + (m.approved ? 'g' : m.groups.size ? 'y' : 'r'), m.approved ? 'معتمد' : m.groups.size ? 'غير معتمد' : 'ملغي')),
+                    add(c, add(el('div', 'hub-top'), ltr(m.brand + ' ' + label(m.model), 'hub-name'), el('span', 'hub-tag ' + (m.approved ? 'g' : m.groups.size ? 'y' : 'r'), m.approved ? 'معتمد' : m.groups.size ? 'غير معتمد' : 'ملغي')),
                         el('div', 'hub-meta', 'مصادر مستقلة: ' + m.groups.size + (site.includes(mkey(m.brand, m.model)) ? '' : ' · مش موجود بالاسم ده في موديلات الموقع') + (m.fresh ? ' · 🆕 محتاج مراجعة' : '')));
                     const chips = el('div', 'hub-chips');
                     m.refs.forEach(r => chips.append(el('button', 'hub-chip' + (r.excluded || r.s.status === 'rejected' ? ' off' : ''), r.s.site_name + (r.s.status === 'approved' && !r.excluded && !r.isNew ? ' ✓' : ''), { type: 'button', onclick: () => { tab = 'sources'; only = m.refs.map(x => x.s.id); paint(); } })));
