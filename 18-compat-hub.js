@@ -117,7 +117,12 @@
             '.hub-panel{border:1px solid var(--s3-g);border-radius:20px;background:var(--s3-card);padding:14px;margin-top:14px}',
             '.hub-panel h4{font-weight:800;font-size:.95rem;margin-bottom:6px}',
             '.hub-in{width:100%;padding:10px 12px;border-radius:14px;border:1px solid var(--s3-line);background:var(--s3-soft);color:var(--s3-ink);font:inherit;font-size:.84rem;margin-top:8px}',
-            '.hub-pick{display:flex;gap:8px;margin-top:8px}.hub-pick select{flex:none;max-width:40%}.hub-pick input{flex:1;min-width:0}'
+            '.hub-pick{display:flex;gap:8px;margin-top:8px}.hub-pick select{flex:none;max-width:40%}.hub-pick input{flex:1;min-width:0}',
+            '.hub-link{display:block;font-size:.76rem;color:#60A5FA;margin-top:6px;overflow-wrap:anywhere}',
+            '.hub-imgs{display:flex;gap:8px;overflow-x:auto;margin-top:8px}',
+            '.hub-img{flex:none;width:110px;height:110px;object-fit:contain;border-radius:12px;background:#fff;margin-top:6px;cursor:pointer}',
+            '.hub-chip.off{opacity:.5;text-decoration:line-through}.hub-chip.solo{box-shadow:0 0 0 1px #EAB308 inset}',
+            'button.hub-chip{border:0;font-family:inherit;cursor:pointer}'
         ].join('\n');
         (document.head || document.documentElement).appendChild(s);
     }
@@ -280,6 +285,7 @@
             if (fn) s.onclick = () => fn();
             box.append(s);
         };
+        if (key === 'screen') step('★', 'بحث بالمصادر ومراجعتها', 'اجمع المصادر واعتمدها أو ارفضها', sourcesScreen);
         if (D.net) {
             step(1, 'البحث عن توافقات عبر الإنترنت', 'اختر أجهزة وابدأ البحث', searchScreen);
             step(2, 'معاينة المجموعات قبل النشر', D.sug.length + ' مقترحة · ' + D.appr.length + ' معتمدة', previewScreen);
@@ -641,4 +647,168 @@
         save.style.marginTop = '14px';
         add(box, save, msg);
     }
+    // ================= 10) بحث الشاشة بالمصادر ومراجعتها =================
+    const ST = { pending: ['لم تتم مراجعته', 'y'], approved: ['معتمد', 'g'], rejected: ['مرفوض', 'r'] };
+    const siteKey = u => { try { const p = new URL(u).hostname.replace(/^www\./, '').split('.'); return (p.length >= 3 && ['co', 'com', 'org', 'net'].includes(p[p.length - 2]) ? p[p.length - 3] : p[p.length - 2]) || p.join('.'); } catch (e) { return u; } };
+    // منطق نقي: الموديلات من غير تكرار + المصادر المستقلة (نفس الموقع أو قايمة شبه متطابقة = مصدر واحد)
+    function analyzeSources(sources) {
+        const rows = sources.map(s => ({ s, links: (s.screen_source_models || []).filter(l => l.screen_models) }));
+        const parent = new Map(rows.map(r => [r.s.id, r.s.id]));
+        const root = i => (parent.get(i) === i ? i : root(parent.get(i)));
+        const copies = new Map();
+        rows.forEach((a, i) => rows.slice(i + 1).forEach(b => {
+            const x = new Set(a.links.map(l => l.screen_models.id)), y = b.links.map(l => l.screen_models.id);
+            const both = y.filter(id => x.has(id)).length;
+            const same = x.size >= 4 && both / (x.size + y.length - both) >= 0.9;
+            if (same) [[a, b], [b, a]].forEach(([p, q]) => copies.set(p.s.id, (copies.get(p.s.id) || new Set()).add(q.s.site_name)));
+            if (same || siteKey(a.s.url) === siteKey(b.s.url)) parent.set(root(b.s.id), root(a.s.id));
+        }));
+        const models = new Map();
+        rows.forEach(({ s, links }) => links.forEach(l => {
+            const d = l.screen_models;
+            let m = models.get(d.id);
+            if (!m) { m = { id: d.id, brand: d.brand, model: d.model, refs: [], groups: new Set(), approved: false, fresh: false }; models.set(d.id, m); }
+            const isNew = !!s.reviewed_at && Date.parse(l.added_at) > Date.parse(s.reviewed_at);
+            m.refs.push({ s, excluded: l.excluded, isNew });
+            if (l.excluded || s.status === 'rejected') return;
+            m.groups.add(root(s.id));
+            if (isNew) m.fresh = true; else if (s.status === 'approved') m.approved = true;
+        }));
+        return { models: [...models.values()].sort((a, b) => b.groups.size - a.groups.size || a.model.localeCompare(b.model)), copies };
+    }
+    async function srcCall(body) {
+        const { data, error } = await supabaseClient.functions.invoke('compat-net-suggest', { body: Object.assign({ user_id: currentUserId }, body) });
+        if (error) { let m = error.message; try { m = (await error.context.json()).message || m; } catch (e) { /* خليه */ } throw new Error(m); }
+        if (!data || data.ok === false) throw new Error((data && data.message) || 'رد غير متوقع');
+        if (!String(data.v).startsWith('v2')) throw new Error('انشر النسخة الجديدة من دالة compat-net-suggest الأول.');
+        return data;
+    }
+    const link = (url, text) => el('a', 'hub-link', text, { href: /^https?:\/\//i.test(url) ? url : '#', target: '_blank', rel: 'noopener noreferrer' });
+    const pic = url => { const i = el('img', 'hub-img', null, { src: url, loading: 'lazy', referrerPolicy: 'no-referrer', alt: '' }); i.onclick = () => window.open(url, '_blank', 'noopener'); return i; };
+
+    async function sourcesScreen() {
+        const F = fam(), box = shell('cch.part()', 'بحث الشاشة بالمصادر', famAr(F));
+        const brand = el('select', 'hub-in'); F.brands.forEach(b => brand.append(el('option', '', arName(b.name), { value: b.slug })));
+        const inp = el('input', 'hub-in', null, { placeholder: 'اسم الجهاز', dir: 'ltr' }); const dl = el('datalist', '', null, { id: 'hubSrcDl' }); inp.setAttribute('list', dl.id);
+        const msg = msgBox(), recent = el('div'); let names = [];
+        const fill = async () => { try { names = await cadmModels(brand.value); } catch (e) { names = []; } dl.innerHTML = ''; names.forEach(n => dl.append(el('option', '', null, { value: n }))); };
+        brand.onchange = () => { inp.value = ''; fill(); };
+        const go = btn('اعرض المحفوظ أو ابحث', () => {
+            const real = names.find(n => kn(n) === kn(inp.value));
+            if (!real) return msg.say('اختار جهاز من قايمة موديلات الموقع.', true);
+            resultScreen(brand.value, real);
+        }, 'pri big');
+        go.style.marginTop = '10px';
+        add(box, brand, inp, dl, go, msg, el('div', 'hub-h', 'اتبحث قبل كده'), recent);
+        fill();
+        try {
+            (await srcCall({ action: 'recent' })).searches.filter(r => F.slugs.includes(r.brand)).forEach(r =>
+                recent.append(add(el('button', 'hub-prow', null, { type: 'button', onclick: () => resultScreen(r.brand, r.model) }),
+                    ltr(r.model), el('small', '', r.searched_at ? new Date(r.searched_at).toLocaleDateString('ar-EG') : ''))));
+        } catch (e) { msg.say(e.message, true); }
+    }
+
+    async function resultScreen(brand, model) {
+        const box = shell('cch.sources()', model, 'توافقات الشاشة حسب المصادر');
+        const msg = msgBox(), host = el('div'); add(box, msg, host);
+        let D = null, tab = 'models', filter = 'all', busy = false, only = null, site = [];
+        const alive = () => document.body.contains(host);
+        try { site = [].concat(...await Promise.all(fam().slugs.map(async b => (await cadmModels(b)).map(n => mkey(b, n.replace(/^galaxy\s+/i, '')))))); } catch (e) { /* مش مهم */ }
+        const act = async body => { try { D = await srcCall(body); msg.say(''); } catch (e) { msg.say(e.message, true); } paint(); };
+        async function run(refresh) {
+            if (busy) return;
+            busy = true; msg.say('جاري البحث...'); paint();
+            try {
+                if (refresh !== null) D = await srcCall({ action: 'search', brand, model, refresh });
+                let stuck = 0, last = Infinity;
+                while (alive() && D.remaining && !D.rate_limited && stuck < 3) {
+                    msg.say('بيقرا ويحلل المصادر... فاضل ' + D.remaining + ' من ' + D.sources.length); paint();
+                    D = await srcCall({ action: 'extract', search_id: D.search.id });
+                    stuck = D.remaining < last ? 0 : stuck + 1; last = D.remaining;
+                }
+                msg.say(D.rate_limited ? D.message : '', D.rate_limited);
+            } catch (e) { msg.say(e.message, true); }
+            busy = false; paint();
+        }
+        function sourceCard(s, A) {
+            const c = el('div', 'hub-card'), links = (s.screen_source_models || []).filter(l => l.screen_models);
+            add(c, add(el('div', 'hub-top'), ltr(s.site_name, 'hub-name'), el('span', 'hub-tag ' + ST[s.status][1], ST[s.status][0])), link(s.url, s.title || s.url));
+            const notes = ['تاريخ البحث ' + new Date(s.searched_at).toLocaleDateString('ar-EG')];
+            if (A.copies.has(s.id)) notes.push('⚠ قايمة شبه متطابقة مع: ' + [...A.copies.get(s.id)].join('، ') + ' (غالبًا نقل)');
+            if (s.read_mode === 'snippet') notes.push('الصفحة ما اتقرتش، التحليل من المقتطف');
+            if (s.truncated) notes.push('الصفحة طويلة وجزء منها ما اتحللش');
+            if ((s.part_numbers || []).length) notes.push('أرقام قطع: ' + s.part_numbers.join(' '));
+            if (s.error) notes.push(s.error);
+            notes.forEach(n => c.append(el('div', 'hub-meta', n, { dir: 'auto' })));
+            if (s.evidence) c.append(el('div', 'hub-meta', s.evidence, { dir: 'auto' }));
+            const imgs = el('div', 'hub-imgs'); (s.images || []).forEach(u => imgs.append(pic(u))); c.append(imgs);
+            const chips = el('div', 'hub-chips');
+            links.forEach(l => {
+                const m = A.models.find(x => x.id === l.screen_models.id), ref = m.refs.find(r => r.s.id === s.id);
+                const ch = chip((ref.isNew ? '🆕 ' : '') + m.model, l.excluded ? 'off' : m.groups.size === 1 ? 'solo' : '');
+                ch.append(el('button', '', l.excluded ? '↩' : '✕', { type: 'button', title: l.excluded ? 'رجّع' : 'استبعد من المصدر ده', onclick: () => act({ action: 'exclude', source_id: s.id, model_id: m.id, excluded: !l.excluded }) }));
+                chips.append(ch);
+            });
+            if (!links.length) chips.append(el('span', 'hub-meta', s.extracted_at ? 'مفيش موديلات متوافقة مذكورة.' : 'لسه ما اتحللش.'));
+            c.append(chips);
+            const acts = el('div', 'hub-row'), set = status => () => act({ action: 'review', source_id: s.id, status });
+            const hasNew = links.some(l => s.reviewed_at && Date.parse(l.added_at) > Date.parse(s.reviewed_at));
+            if (s.status !== 'approved' || hasNew) acts.append(btn(hasNew && s.status === 'approved' ? 'اعتمد الجديد' : 'اعتمد', set('approved'), 'pri'));
+            if (s.status !== 'rejected') acts.append(btn('ارفض', set('rejected')));
+            if (s.status !== 'pending') acts.append(btn('رجّعه للمراجعة', set('pending')));
+            c.append(acts);
+            return c;
+        }
+        function paint() {
+            if (!alive()) return;
+            host.innerHTML = '';
+            if (!D || !D.search) return;
+            const A = analyzeSources(D.sources);
+            const orig = el('div', 'hub-card');
+            add(orig, el('b', '', 'الشاشة الأصلية'), D.search.ref_image ? pic(D.search.ref_image) : el('div', 'hub-meta', 'اختارها من تبويب الصور، أو الصق رابط صورتها.'));
+            const u = el('input', 'hub-in', null, { placeholder: 'رابط صورة الشاشة الأصلية', dir: 'ltr' });
+            u.onchange = () => act({ action: 'set_image', search_id: D.search.id, url: u.value });
+            const again = btn('تحديث البحث', () => { if (confirm('هنبحث ونحلل من جديد (بيستهلك من رصيد الخدمات). تكمّل؟')) run(true); }, 'big');
+            const cont = D.remaining ? btn('كمّل التحليل (' + D.remaining + ')', () => { D.rate_limited = false; run(null); }, 'pri big') : null;
+            again.disabled = busy; if (cont) cont.disabled = busy;
+            add(orig, u, add(el('div', 'hub-row'), cont, again)); host.append(orig);
+            const tabs = el('div', 'hub-tabs'); tabs.style.marginTop = '10px';
+            const withModels = D.sources.filter(s => (s.screen_source_models || []).length);
+            [['models', 'التوافقات ' + A.models.length], ['sources', 'المصادر ' + withModels.length], ['images', 'الصور']].forEach(t =>
+                tabs.append(el('button', 'hub-tab' + (tab === t[0] ? ' on' : ''), t[1], { type: 'button', onclick: () => { tab = t[0]; only = null; paint(); } })));
+            host.append(tabs);
+            if (tab === 'models') {
+                const F = { all: ['الكل', () => true], fresh: ['جديد بعد الاعتماد', m => m.fresh], solo: ['مصدر واحد', m => m.groups.size === 1], multi: ['أكتر من مصدر', m => m.groups.size > 1], ok: ['المعتمد', m => m.approved], none: ['مستبعد/مرفوض', m => !m.groups.size] };
+                const fr = el('div', 'hub-tabs');
+                Object.keys(F).forEach(k => fr.append(el('button', 'hub-tab' + (filter === k ? ' on' : ''), F[k][0] + ' ' + A.models.filter(F[k][1]).length, { type: 'button', onclick: () => { filter = k; paint(); } })));
+                host.append(fr, el('div', 'hub-note', 'تكرار الموديل مش دليل قاطع: المواقع ممكن تنقل من بعض.'));
+                A.models.filter(F[filter][1]).forEach(m => {
+                    const c = el('div', 'hub-card');
+                    add(c, add(el('div', 'hub-top'), ltr(m.brand + ' ' + m.model, 'hub-name'), el('span', 'hub-tag ' + (m.approved ? 'g' : m.groups.size ? 'y' : 'r'), m.approved ? 'معتمد' : m.groups.size ? 'غير معتمد' : 'ملغي')),
+                        el('div', 'hub-meta', 'مصادر مستقلة: ' + m.groups.size + (site.includes(mkey(m.brand, m.model)) ? '' : ' · مش موجود بالاسم ده في موديلات الموقع') + (m.fresh ? ' · 🆕 محتاج مراجعة' : '')));
+                    const chips = el('div', 'hub-chips');
+                    m.refs.forEach(r => chips.append(el('button', 'hub-chip' + (r.excluded || r.s.status === 'rejected' ? ' off' : ''), r.s.site_name + (r.s.status === 'approved' && !r.excluded && !r.isNew ? ' ✓' : ''), { type: 'button', onclick: () => { tab = 'sources'; only = m.refs.map(x => x.s.id); paint(); } })));
+                    c.append(chips); host.append(c);
+                });
+            } else if (tab === 'sources') {
+                const order = { pending: 0, approved: 1, rejected: 2 };
+                D.sources.filter(s => only ? only.includes(s.id) : true)
+                    .sort((a, b) => order[a.status] - order[b.status] || (b.screen_source_models || []).length - (a.screen_source_models || []).length)
+                    .forEach(s => host.append(sourceCard(s, A)));
+                host.append(el('div', 'hub-note', 'الإطار الأصفر = موديل ظهر في مصدر مستقل واحد. المشطوب = مستبعد.'));
+            } else {
+                D.sources.filter(s => s.status !== 'rejected').forEach(s => (s.images || []).forEach(u => {
+                    const c = el('div', 'hub-card');
+                    const names = (s.screen_source_models || []).filter(l => !l.excluded && l.screen_models).map(l => l.screen_models.model);
+                    add(c, pic(u), link(s.url, s.site_name), el('div', 'hub-meta', names.join(' · ') || 'مفيش موديلات', { dir: 'ltr' }),
+                        btn('دي الشاشة الأصلية', () => act({ action: 'set_image', search_id: D.search.id, url: u })));
+                    host.append(c);
+                }));
+            }
+        }
+        try { D = await srcCall({ action: 'get', brand, model }); } catch (e) { return msg.say(e.message, true); }
+        if (!D.search || !D.search.searched_at) run(false); else paint();
+    }
+    window.cch.sources = sourcesScreen;
+
 })();
