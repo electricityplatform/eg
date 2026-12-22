@@ -565,7 +565,7 @@
             return c;
         }
         async function publish() {
-            if (busy || !D.appr.length) return;
+            if (busy || (!D.appr.length && !D.pending)) return;
             const txt = summarize(D.appr);
             if (!confirm('هتنشر على الموقع والزباين هيشوفوه.\n' + txt + '\nتقدر تتراجع بعدها.\nتكمّل؟')) return;
             busy = true; paint(); const out = [];
@@ -598,7 +598,7 @@
             panel.append(el('h4', '', 'ما الذي سيتغير على الموقع؟'));
             const txt = summarize(D.appr);
             panel.append(el('div', 'hub-meta', txt || (D.pending ? 'فيه ' + D.pending + ' تغيير معلّق لسه ما اتزامنش.' : 'اعتمد مجموعات الأول عشان تتنشر.')));
-            const go = btn('أكّد النشر على الموقع', publish, 'pri big'); go.disabled = busy || !D.appr.length; go.style.marginTop = '10px';
+            const go = btn('أكّد النشر على الموقع', publish, 'pri big'); go.disabled = busy || (!D.appr.length && !D.pending);   // تغيير معلّق = ينفع تكمّل النشر go.style.marginTop = '10px';
             const un = btn('تراجع عن آخر مزامنة', undo, 'big'); un.style.marginTop = '8px';
             add(panel, go, un); host.append(panel);
         }
