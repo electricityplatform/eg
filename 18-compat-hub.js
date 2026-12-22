@@ -676,10 +676,10 @@
         F.brands.forEach(b => sel.append(el('option', '', arName(b.name), { value: b.slug })));
         const dl = el('datalist'); dl.id = 'hubDl' + Math.random().toString(36).slice(2, 7);
         const inp = el('input', 'hub-in', null, { type: 'text', placeholder: 'اسم الجهاز أو رقم الطراز', dir: 'ltr' }); inp.style.marginTop = '0'; inp.setAttribute('list', dl.id);
-        const fillDl = () => { dl.innerHTML = ''; (lists[F.slugs.indexOf(sel.value)] || []).slice(0, 400).forEach(m => dl.append(el('option', '', C.of(sel.value, m), { value: m }))); };
+        const fillDl = () => { dl.innerHTML = ''; (lists[F.slugs.indexOf(sel.value)] || []).filter(m => !(opt && opt.hide && opt.hide({ brand: sel.value, model: m }))).slice(0, 400).forEach(m => dl.append(el('option', '', C.of(sel.value, m), { value: m }))); };
         sel.onchange = () => { fillDl(); inp.value = ''; };
         const repaint = () => {
-            chipsHost.innerHTML = '';
+            fillDl(); chipsHost.innerHTML = '';
             const main = opt && opt.main ? opt.main() : '';
             const chipOf = m => {
                 const found = main && kn(m.model) === kn(main);
@@ -992,9 +992,10 @@
             // المطابق بالظبط الأول، وبعده اللي بيبدأ بالمكتوب (في كل الماركات)
             const rank = d => (kn(d.model) === v ? 0 : kn(d.model).startsWith(v) ? 1 : 2);
             found.sort((a, b) => rank(a) - rank(b));
-            found.slice(0, 12).forEach(d => {
-                const g = groupOf(d);
-                sug.append(el('button', 'hub-chip', (rank(d) === 0 ? '★ ' : '') + C.text(d.brand, d.model) + (g ? ' · في ' + g.group : ' · مش في مجموعة'), { type: 'button', dir: 'ltr', onclick: () => {
+            const free = found.filter(d => !groupOf(d));
+            if (found.length && !free.length && !mainDev()) sug.append(el('div', 'hub-note', 'كل الأجهزة المطابقة ليها مجموعة. علشان تضيف عليها اكتب اسم الجهاز كامل.'));
+            free.slice(0, 12).forEach(d => {
+                sug.append(el('button', 'hub-chip', (rank(d) === 0 ? '★ ' : '') + C.text(d.brand, d.model), { type: 'button', dir: 'ltr', onclick: () => {
                     nameIn.value = d.model; picked = kn(d.model);
                     nameIn.dispatchEvent(new Event('input')); refresh();
                 } }));
@@ -1014,7 +1015,7 @@
         pasteBtn.style.marginTop = '8px';
         const note = msgBox();
         add(box, note, paste, pasteBtn, report);
-        editorApi = await memberEditor(box, members, () => refresh(), { grouped: true, main: () => nameIn.value, note: m => { const g = groupOf(m); return g ? g.group : ''; } });
+        editorApi = await memberEditor(box, members, () => refresh(), { grouped: true, main: () => nameIn.value, hide: m => !!groupOf(m), note: m => { const g = groupOf(m); return g ? g.group : ''; } });
         save.style.marginTop = addTo.style.marginTop = '14px';
         add(box, addTo, save, msg);
         refresh();
