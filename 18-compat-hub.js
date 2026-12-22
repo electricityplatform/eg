@@ -571,7 +571,7 @@
                 d.proofs.forEach(p => add(wrap, el('div', 'hub-meta', siteOf(p.url)), marked(p.line, d.model),
                     el('a', 'hub-adv', 'افتح المصدر', { href: p.url, target: '_blank', rel: 'noopener' })));
                 if (i) wrap.append(el('a', 'hub-adv', 'دوّر في جوجل', { target: '_blank', rel: 'noopener',
-                    href: 'https://www.google.com/search?q=' + encodeURIComponent(devs[0].model + ' ' + d.model + ' same screen') }));
+                    href: 'https://www.google.com/search?q=' + encodeURIComponent('هل شاشة ' + devs[0].model + ' متوافقة مع ' + d.model) + '&hl=ar&gl=eg' }));
             });
             return wrap;
         }
