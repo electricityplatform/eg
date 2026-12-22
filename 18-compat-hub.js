@@ -557,6 +557,16 @@
             line.split(new RegExp('(' + t + ')', 'i')).forEach((part, i) => out.append(i % 2 ? el('mark', '', part) : document.createTextNode(part)));
             return out;
         }
+        // سؤال جوجل: إيه اللي يتوافق مع الجهاز (بالاسم ورقم الطراز) داخل عيلة ماركته
+        // المبحوث: بيتوافق مع إيه؟  ·  الباقي: هل المبحوث يتوافق مع ده؟
+        const gQuestion = (d, main) => {
+            const fams = [['infinix', 'techno', 'itel'], ['xiaomi', 'redmi'], ['oppo', 'realme'], ['huawei', 'honor']];
+            const code = C.of(d.brand, d.model).split(/[\/,،|]/)[0].trim();
+            const fam = fams.find(x => x.includes(d.brand === 'tecno' ? 'techno' : d.brand));
+            const name = x => { const c = C.of(x.brand, x.model).split(/[\/,،|]/)[0].trim(); return x.model + (c ? ' ' + c : ''); };
+            if (main) return 'هل تتوافق شاشة ' + name(main) + ' مع ' + name(d);
+            return 'مع ماذا تتوافق شاشة ' + d.model + (code ? ' ' + code : '') + (fam ? ' من ماركات ' + fam.map(b => BRAND_EN[b]).join(' و ') : '');
+        };
         function proofList(r, devs) {
             const sel = picks[r.id] || (picks[r.id] = new Set(devs.filter(d => d.member).map(d => d.k)));
             const wrap = el('div');
@@ -565,13 +575,14 @@
                 cb.onchange = () => { cb.checked ? sel.add(d.k) : sel.delete(d.k); };
                 const id = r.id + '|' + d.k;
                 const tag = i === 0 ? 'الجهاز المبحوث' : d.sites > 1 ? d.sites + ' مصادر' : d.sites ? 'مصدر واحد ⚠' : 'من غير دليل محفوظ';
-                add(wrap, add(el('div', 'hub-dev'), cb, ltr(C.text(d.brand, d.model), 'hub-name'),
-                    btn(tag + (shown.has(id) ? ' ▴' : ' ▾'), () => { shown.has(id) ? shown.delete(id) : shown.add(id); paint(); })));
+                const ask = el('a', 'hub-adv', 'اسأل جوجل', { target: '_blank', rel: 'noopener',
+                    href: 'https://www.google.com/search?q=' + encodeURIComponent(gQuestion(d, i ? devs[0] : null)) + '&hl=ar&gl=eg' });
+                const row = add(el('div', 'hub-dev'), cb, ask, ltr(C.text(d.brand, d.model), 'hub-name'));
+                if (d.proofs.length) row.append(btn(tag + (shown.has(id) ? ' ▴' : ' ▾'), () => { shown.has(id) ? shown.delete(id) : shown.add(id); paint(); }));
+                wrap.append(row);
                 if (!shown.has(id)) return;
                 d.proofs.forEach(p => add(wrap, el('div', 'hub-meta', siteOf(p.url)), marked(p.line, d.model),
                     el('a', 'hub-adv', 'افتح المصدر', { href: p.url, target: '_blank', rel: 'noopener' })));
-                if (i) wrap.append(el('a', 'hub-adv', 'دوّر في جوجل', { target: '_blank', rel: 'noopener',
-                    href: 'https://www.google.com/search?q=' + encodeURIComponent('هل شاشة ' + devs[0].model + ' متوافقة مع ' + d.model) + '&hl=ar&gl=eg' }));
             });
             return wrap;
         }
@@ -593,7 +604,7 @@
             add(c, add(el('div', 'hub-top'), ltr(r.group, 'hub-name'), el('span', 'hub-tag ' + tagCls, r.status === 'approved' ? 'معتمدة' : r.status === 'rejected' ? 'مرفوضة' : 'مقترحة')));
             if (r.target_group) c.append(el('div', 'hub-meta', 'إضافة لمجموعة موجودة: ' + r.target_group));
             if (editId === r.id) { c.append(editor(r)); return c; }
-            const devs = (r.sources || []).some(s => s && s.hits) ? devsOf(r) : null;
+            const devs = devsOf(r);
             if (devs) c.append(proofList(r, devs));
             else { const chips = el('div', 'hub-chips'); (r.members || []).forEach(m => chips.append(chip(C.text(m.brand || r.brand, m.model)))); c.append(chips); }
             const srcs = (r.sources || []).filter(s => s && /^https?:\/\//i.test(s.url || ''));
