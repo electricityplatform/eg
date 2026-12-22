@@ -33,11 +33,19 @@
             }
             return;
         }
-        var key = u + '|' + token;
+        var staffId = null;
+        try { staffId = (window.currentStaff && window.currentStaff.id) || null; } catch (e) {}
+        var key = u + '|' + (staffId || 0) + '|' + token;
         if (key === savedKey) return;
         try {
             var r = await supabaseClient.rpc('register_device_token', { p_user_id: u, p_token: token, p_platform: 'android' });
-            if (!r.error) { savedKey = key; savedUser = u; }
+            if (r.error) return;
+            savedUser = u;
+            // نسخة التطبيق الجديدة بتعرّف السيرفر إنها بتدعم الرنة
+            var f = await supabaseClient.rpc('set_device_features', {
+                p_token: token, p_ring: /S3Ring/.test(navigator.userAgent), p_staff_id: staffId
+            });
+            if (!f.error) savedKey = key;
         } catch (e) {}
     }
 
