@@ -758,6 +758,11 @@
                 if (!isOpen && ms.length > 3) chips.append(chip('+' + (ms.length - 3), 'more'));
                 c.append(chips);
                 add(c, add(el('div', 'hub-row'), btn(isOpen ? 'اقفل' : 'افتح', () => { isOpen ? open.delete(g.group) : open.add(g.group); paint(); }), btn('تعديل', () => { editing = g.group; paint(); })));
+                // اسأل جوجل عن صحة المجموعة: متوافقة؟ وناقصة؟ (udm=50 = وضع الذكاء الاصطناعي، بيقبل السؤال الطويل)
+                const partAr = { screen: 'الشاشة', battery: 'البطارية', internal_speaker: 'السماعة الداخلية', external_speaker: 'السماعة الخارجية', socket: 'السوكت' }[key] || LBL[key];
+                const names = ms.map(m => { const code = C.of(m.brand, m.model).split(/[\/,،|]/)[0].trim(); return m.model + (code ? ' (' + code + ')' : ''); }).join('، ');
+                c.append(el('a', 'hub-adv', 'اسأل جوجل عن صحة المجموعة', { target: '_blank', rel: 'noopener',
+                    href: 'https://www.google.com/search?q=' + encodeURIComponent('هل هذه الأجهزة متوافقة في ' + partAr + ': ' + names + '؟ وهل المجموعة ناقصة أجهزة أخرى؟') + '&hl=ar&gl=eg&udm=50' }));
                 list.append(c);
             });
             if (!rows.length) list.append(el('div', 'hub-note', 'مفيش مجموعات.'));
