@@ -569,7 +569,7 @@
                 const cb = el('input', '', null, { type: 'checkbox', checked: sel.has(d.k), disabled: r.status !== 'suggested' });
                 cb.onchange = () => { cb.checked ? sel.add(d.k) : sel.delete(d.k); };
                 const id = r.id + '|' + d.k;
-                const ask = askButton(F.slugs, key, () => d);
+                const ask = askButton(F.slugs, key, () => d, null, { main: i ? devs[0] : null });
                 const words = String(d.model).trim().split(/\s+/), head = words.length > 1 && kn(words[0]) === kn(askName(d.brand)) ? words.shift() : askName(d.brand);
                 const info = add(el('div', 'hub-info', null, { dir: 'ltr' }), el('b', '', head), el('b', '', words.join(' ')));
                 const codes = el('div', 'hub-codes');
@@ -665,7 +665,7 @@
     }
 
     // ================= 6) محرر الأجهزة (مشترك بين التعديل واليدوي) =================
-    async function memberEditor(host, members, onChange) {
+    async function memberEditor(host, members, onChange, opt) {
         const F = fam();
         let lists;
         try { lists = await Promise.all(F.slugs.map(b => cadmModels(b))); } catch (e) { lists = F.slugs.map(() => []); }
@@ -679,9 +679,18 @@
         const fillDl = () => { dl.innerHTML = ''; (lists[F.slugs.indexOf(sel.value)] || []).slice(0, 400).forEach(m => dl.append(el('option', '', C.of(sel.value, m), { value: m }))); };
         sel.onchange = () => { fillDl(); inp.value = ''; };
         const repaint = () => {
-            chipsHost.innerHTML = ''; const c = el('div', 'hub-chips');
-            members.forEach((m, i) => c.append(add(chip(C.text(m.brand, m.model)), el('button', '', '✕', { type: 'button', onclick: () => { members.splice(i, 1); repaint(); onChange && onChange(); } }))));
-            chipsHost.append(c);
+            chipsHost.innerHTML = '';
+            const main = opt && opt.main ? opt.main() : '';
+            const chipOf = m => {
+                const found = main && kn(m.model) === kn(main);
+                return add(chip(C.text(m.brand, m.model) + (found ? ' ★ المبحوث' : '')), el('button', '', '✕', { type: 'button', onclick: () => { members.splice(members.indexOf(m), 1); repaint(); onChange && onChange(); } }));
+            };
+            (opt && opt.grouped ? F.brands : [null]).forEach(b => {
+                const list = members.filter(m => !b || m.brand === b.slug);
+                if (b && !list.length) return;
+                if (b) chipsHost.append(el('div', 'hub-h', arName(b.name) + ' (' + list.length + ')'));
+                const c = el('div', 'hub-chips'); list.forEach(m => c.append(chipOf(m))); chipsHost.append(c);
+            });
         };
         const addBtn = btn('إضافة', () => {
             const slug = sel.value, v = inp.value.trim(); if (!v) return;
@@ -700,18 +709,49 @@
         add(pick, inp, addBtn);
         add(host, chipsHost, pick, dl, msg);
         fillDl(); repaint();
+        return { repaint };
+    }
+    // لصق رد جوجل: يطابق الأسماء بأجهزة الموقع، والباقي يتعرض
+    async function matchPasted(slugs, text) {
+        const lists = await Promise.all(slugs.map(b => cadmModels(b)));
+        const brandRe = /^\s*(infinix|tecno|techno|itel|xiaomi|redmi|oppo|realme|huawei|honor|samsung)\b\s*/i;
+        const slugOf = w => w.toLowerCase() === 'tecno' && slugs.includes('techno') ? 'techno' : w.toLowerCase();
+        const found = [], missing = [];
+        String(text).replace(/`+/g, '').split(/[\/\\,،;؛|\r\n]+/).forEach(raw => {
+            const t = raw.replace(/^[^:：]*[:：]/, '').replace(/^[\s*•\-]+|[\s.*]+$/g, '');
+            if (!t) return;
+            const br = t.match(brandRe), bare = kn(t.replace(brandRe, ''));
+            if (!bare) return;
+            let hit = null;
+            slugs.forEach((b, i) => {
+                if (hit || (br && slugOf(br[1]) !== b)) return;
+                const m = lists[i].find(n => kn(n) === kn(t)) || lists[i].find(n => kn(n.replace(brandRe, '')) === bare);
+                if (m) hit = { brand: b, model: m };
+            });
+            if (hit) found.push(hit); else missing.push(t);
+        });
+        return { found, missing };
     }
 
     // ---------- زرار «اسأل جوجل» المشترك (مستخدم هنا وفي dashboard.js) ----------
     const PART_AR = { screen: 'شاشة', battery: 'بطارية', internal_speaker: 'السماعة الداخلية', external_speaker: 'السماعة الخارجية', socket: 'سوكت' };
     const G_ICON = '<svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45 24.5c0-1.6-.1-2.700-.4-4H24v7.500h12c-.5 3-2 5.200-4.500 6.800l7 5.400C42.600 36.400 45 31 45 24.500z"/><path fill="#34A853" d="M24 46c6 0 11-2 14.500-5.800l-7-5.400c-2 1.300-4.400 2.100-7.500 2.100-5.700 0-10.600-3.800-12.300-9.100l-7.300 5.600C8 40.700 15.400 46 24 46z"/><path fill="#FBBC05" d="M11.700 27.800a13 13 0 010-7.600l-7.300-5.600a22 22 0 000 18.8z"/><path fill="#EA4335" d="M24 11.100c3.300 0 5.500 1.400 6.800 2.600l6.100-6C33 4.200 29 2 24 2 15.400 2 8 7.300 4.400 14.600l7.300 5.600c1.700-5.300 6.6-9.100 12.300-9.100z"/></svg>';
     const askName = s => BRAND_EN[s] || s;
+    // السؤال الأصلي (كل الأماكن ما عدا المجموعة اليدوية)
+    function gQuestion(C, d, main) {
+        const fams = [['infinix', 'techno', 'itel'], ['xiaomi', 'redmi'], ['oppo', 'realme'], ['huawei', 'honor']];
+        const codeOf = x => C ? String(C.of(x.brand, x.model) || '').split(/[\/,،|]/)[0].trim() : '';
+        const fam = fams.find(x => x.includes(d.brand === 'tecno' ? 'techno' : d.brand));
+        const name = x => x.model + (codeOf(x) ? ' ' + codeOf(x) : '');
+        if (main) return 'هل تتوافق شاشة ' + name(main) + ' مع ' + name(d);
+        return 'مع ماذا تتوافق شاشة ' + name(d) + (fam ? ' من ماركات ' + fam.map(askName).join(' و ') : '');
+    }
     async function siteDevice(slugs, text) {
         const v = kn(String(text || '').trim()); if (!v) return null;
         for (const b of slugs) { const m = (await cadmModels(b)).find(n => kn(n) === v); if (m) return { brand: b, model: m }; }
         return null;
     }
-    function askButton(slugs, partKey, getDevice, onFail) {
+    function askButton(slugs, partKey, getDevice, onFail, opt) {
         injectStyle();
         let C = null; codeBook(slugs).then(x => { C = x; }).catch(() => {});
         const a = el('a', 'hub-ask', null, { target: '_blank', rel: 'noopener', href: '#' });
@@ -719,11 +759,13 @@
         a.onclick = e => {
             const d = getDevice();
             if (!d) { e.preventDefault(); if (onFail) onFail('اختار اسم جهاز من الموقع الأول.'); return; }
+            if (!opt || !opt.manual) { a.href = 'https://www.google.com/search?q=' + encodeURIComponent(gQuestion(C, d, opt && opt.main)) + '&hl=ar&gl=eg'; return; }
             const code = C ? String(C.of(d.brand, d.model) || '').trim() : '';
             const en = askName(d.brand), full = kn(d.model).startsWith(kn(en)) ? d.model : en + ' ' + d.model;
             const fam = slugs.map(askName).join(' و ');
             const q = 'مع ماذا تتوافق ' + (PART_AR[partKey] || LBL[partKey] || partKey) + ' ' + full + (code ? ' (رقم الطراز ' + code + ')' : '') +
-                '؟ ابحث فقط داخل عائلة ' + fam + '. رد بدون أي كلام أو شرح: سطر واحد فقط داخل مربع قابل للنسخ، أسماء الأجهزة بالإنجليزي مفصولة بـ " / "، ' +
+                '؟ ابحث فقط داخل عائلة ' + fam + '. رد بدون أي كلام أو شرح: مربع واحد فقط قابل للنسخ، وجواه سطر منفصل لكل ماركة بالشكل ده: ' +
+                slugs.map(s => askName(s) + ': جهاز / جهاز').join(' ثم سطر ') + '. أسماء الأجهزة بالإنجليزي مفصولة بـ " / "، ولو ماركة مفيهاش توافق سيب سطرها فاضي. ' +
                 'واكتب كل جهاز بطريقة تسجيله في مكتبة أجهزة جوجل (Google Play supported devices): الماركة ثم الاسم التجاري بالإنجليزي، ' +
                 'بنفس طريقة كتابة "' + full + '"، من غير رقم طراز ومن غير أقواس أو ترقيم.';
             a.href = 'https://www.google.com/search?q=' + encodeURIComponent(q) + '&hl=ar&gl=eg&udm=50';
@@ -738,12 +780,12 @@
         return dl;
     }
     // اسم المجموعة + زرار جوجل؛ السؤال باسم المجموعة المختار
-    function nameTools(input, slugs, partKey, say) {
+    function nameTools(input, slugs, partKey, say, manual) {
         let dev = null;
         const find = () => siteDevice(slugs, input.value).then(d => { dev = d; }).catch(() => {});
         input.addEventListener('input', find); input.addEventListener('change', find); find();
         const box = el('div');
-        add(box, siteNames(input, slugs), askButton(slugs, partKey, () => dev, say));
+        add(box, siteNames(input, slugs), askButton(slugs, partKey, () => dev, say, { manual }));
         return box;
     }
     window.compatHubAsk = { nameTools, siteDevice };
@@ -868,8 +910,24 @@
         const box = shell(back, 'مجموعة يدوية', famAr(F) + ' · ' + LBL[key]);
         const members = (preset || []).map(m => ({ brand: m.brand, model: m.model }));
         const nameIn = el('input', 'hub-in', null, { placeholder: 'اسم المجموعة (اختياري)', dir: 'auto' }), msg = msgBox();
-        add(box, el('div', 'hub-note', 'اختار الأجهزة اللي بتتوافق مع بعض. لو سبت الاسم فاضي هيتسمّى تلقائيًا.'), nameIn, nameTools(nameIn, F.slugs, key, msg.say));
-        await memberEditor(box, members);
+        add(box, el('div', 'hub-note', 'اختار الأجهزة اللي بتتوافق مع بعض. لو سبت الاسم فاضي هيتسمّى تلقائيًا.'), nameIn, nameTools(nameIn, F.slugs, key, msg.say, true));
+        box.querySelector('.s3-empty') && box.querySelector('.s3-empty').remove();
+        const paste = el('textarea', 'hub-in', null, { rows: 5, placeholder: 'الصق رد جوجل هنا', dir: 'ltr' });
+        const report = msgBox();
+        const pasteBtn = btn('أضف الأجهزة الملصوقة', async () => {
+            if (!paste.value.trim()) return report.say('الصق رد جوجل الأول.', true);
+            try {
+                const r = await matchPasted(F.slugs, paste.value), main = await siteDevice(F.slugs, nameIn.value);
+                let n = 0;
+                (main ? [main] : []).concat(r.found).forEach(m => { if (!members.some(x => mkey(x.brand, x.model) === mkey(m.brand, m.model))) { members.push(m); n++; } });
+                editorApi.repaint();
+                report.say('اتضاف ' + n + ' جهاز.' + (r.missing.length ? '\nمش موجود في الموقع (' + r.missing.length + '): ' + r.missing.join('، ') : ''), !!r.missing.length);
+            } catch (e) { report.say(e.message, true); }
+        });
+        pasteBtn.style.marginTop = '8px';
+        add(box, paste, pasteBtn, report);
+        const editorApi = await memberEditor(box, members, null, { grouped: true, main: () => nameIn.value });
+        nameIn.addEventListener('change', () => editorApi.repaint());
         const save = btn('حفظ المجموعة', async () => {
             if (!members.length) return msg.say('ضيف جهاز واحد على الأقل.', true);
             if (nameIn.value.trim() && !(await siteDevice(F.slugs, nameIn.value))) return msg.say('اسم المجموعة لازم يكون جهاز من الموقع. اختاره من الاقتراحات.', true);
