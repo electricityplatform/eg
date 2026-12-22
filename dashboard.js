@@ -1698,6 +1698,7 @@ async function cadmTableScreen() {
                 r.members.forEach(m => { if (taken[m.brand + '|' + cadmNorm(m.model, m.brand)]) m.move = true; });
             }
             let name = nm.value.trim();
+            if (!isBattery && name && (!g || name !== g.group) && window.compatHubAsk && !(await window.compatHubAsk.siteDevice(fam.slugs, name))) return show('اسم المجموعة لازم يكون جهاز من الموقع. اختاره من الاقتراحات.', true);
             const names = new Set(cadm.groupsAll.filter(x => !g || x.group !== g.group).map(x => x.group));
             if (!name) {
                 if (isBattery) return show('اكتب كود البطارية في اسم المجموعة', true);
@@ -1722,7 +1723,10 @@ async function cadmTableScreen() {
         });
         const cancel = cadmEl('button', { className: 'cadm-btn', textContent: 'إلغاء', onclick: () => { editing = null; adding = false; drawTable(); } });
         const left = cadmEl('div', {}, [ta, sugBox, fixBox]);
-        return cadmEl('div', { className: 'cadm-tr' }, [left, nm, cadmEl('div', { className: 'acts' }, [save, cancel])]);
+        // زرار جوجل تحت اسم المجموعة: السؤال باسم المجموعة المختار
+        const nameBox = cadmEl('div', {}, [nm]);
+        if (window.compatHubAsk) nameBox.append(window.compatHubAsk.nameTools(nm, fam.slugs, part.key, t => show(t, true)));
+        return cadmEl('div', { className: 'cadm-tr' }, [left, nameBox, cadmEl('div', { className: 'acts' }, [save, cancel])]);
     }
 
     const addBtn = cadmEl('button', { className: 'cadm-btn pri', textContent: '+ مجموعة جديدة', onclick: () => { adding = true; editing = null; drawTable(); } });
