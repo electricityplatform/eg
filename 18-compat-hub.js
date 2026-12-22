@@ -683,7 +683,8 @@
             const main = opt && opt.main ? opt.main() : '';
             const chipOf = m => {
                 const found = main && kn(m.model) === kn(main);
-                return add(chip(C.text(m.brand, m.model) + (found ? ' ★ المبحوث' : '')), el('button', '', '✕', { type: 'button', onclick: () => { members.splice(members.indexOf(m), 1); repaint(); onChange && onChange(); } }));
+                const note = opt && opt.note ? opt.note(m) : '';
+                return add(chip(C.text(m.brand, m.model) + (found ? ' ★ المبحوث' : '') + (note ? ' · في ' + note : '')), el('button', '', '✕', { type: 'button', onclick: () => { members.splice(members.indexOf(m), 1); repaint(); onChange && onChange(); } }));
             };
             (opt && opt.grouped ? F.brands : [null]).forEach(b => {
                 const list = members.filter(m => !b || m.brand === b.slug);
@@ -910,42 +911,108 @@
         const box = shell(back, 'مجموعة يدوية', famAr(F) + ' · ' + LBL[key]);
         const members = (preset || []).map(m => ({ brand: m.brand, model: m.model }));
         const nameIn = el('input', 'hub-in', null, { placeholder: 'اسم المجموعة (اختياري)', dir: 'auto' }), msg = msgBox();
-        add(box, el('div', 'hub-note', 'اختار الأجهزة اللي بتتوافق مع بعض. لو سبت الاسم فاضي هيتسمّى تلقائيًا.'), nameIn, nameTools(nameIn, F.slugs, key, msg.say, true));
+        add(box, el('div', 'hub-note', 'اختار الأجهزة اللي بتتوافق مع بعض. لو سبت الاسم فاضي هيتسمّى تلقائيًا.'), nameIn);
         box.querySelector('.s3-empty') && box.querySelector('.s3-empty').remove();
+        const sug = el('div', 'hub-chips');
+        add(box, sug, nameTools(nameIn, F.slugs, key, msg.say, true));
+        nameIn.removeAttribute('list'); nameIn.placeholder = 'اسم المجموعة أو رقم الطراز (اختياري)';
+        const C = await codeBook(F.slugs);
+        let lists = [], groups = [], loaded = false;
+        try { lists = await Promise.all(F.slugs.map(b => cadmModels(b))); } catch (e) { msg.say(e.message, true); }
+        const loadGroups = async () => {
+            try { groups = (await rpcS('compat_admin_list', { p_part: key })) || []; loaded = true; }
+            catch (e) { loaded = false; msg.say(e.message, true); }
+        };
+        await loadGroups();
+        const groupOf = m => groups.find(g => (g.members || []).some(x => mkey(x.brand, x.model) === mkey(m.brand, m.model)));
         const paste = el('textarea', 'hub-in', null, { rows: 5, placeholder: 'الصق رد جوجل هنا', dir: 'ltr' });
         const report = msgBox();
+        let editorApi = null, target = null, fresh = [], busy = false;
+        const mainDev = () => { const v = kn(nameIn.value.trim()); let d = null; F.slugs.forEach((b, i) => { const m = !d && v && (lists[i] || []).find(n => kn(n) === v); if (m) d = { brand: b, model: m }; }); return d; };
+        const addTo = btn('', async () => {
+            const g = target, list = fresh.slice();
+            if (busy || !g || !list.length) return;
+            if (!confirm('هتضيف على مجموعة "' + g.group + '":\n' + list.map(m => m.model).join('\n') + '\nتأكيد؟')) return;
+            busy = true; addTo.disabled = true;
+            try {
+                await loadGroups();   // نقرا أحدث نسخة قبل الحفظ عشان مانمسحش إضافة اتعملت من مكان تاني
+                const now = groups.find(x => x.group === g.group);
+                if (!loaded || !now) throw new Error('المجموعة اتغيرت. جرّب تاني.');
+                const extra = list.filter(m => !groupOf(m));
+                await rpcS('compat_admin_save_group', { p_part: key, p_group: now.group, p_members: (now.members || []).map(m => ({ brand: m.brand, model: m.model })).concat(extra), p_old_group: now.group });
+                await done('اتضاف ' + extra.length + ' جهاز على مجموعة: ' + now.group);
+            } catch (e) { msg.say(e.message, true); }
+            busy = false; addTo.disabled = false;
+        }, 'pri big');
+        const save = btn('حفظ المجموعة', async () => {
+            if (busy) return;
+            if (!members.length) return msg.say('ضيف جهاز واحد على الأقل.', true);
+            if (nameIn.value.trim() && !mainDev()) return msg.say('اسم المجموعة لازم يكون جهاز من الموقع. اختاره من الاقتراحات.', true);
+            busy = true; save.disabled = true;
+            try {
+                await loadGroups();
+                if (!loaded) throw new Error('مقدرناش نراجع المجموعات الموجودة. جرّب تاني.');
+                refresh();
+                if (target) throw new Error('فيه جهاز موجود بالفعل في مجموعة "' + target.group + '". استخدم زرار الإضافة.');
+                const names = new Set(groups.map(g => g.group));
+                const name = nameIn.value.trim() || cadmAutoName(members, names);
+                if (names.has(name)) throw new Error('اسم المجموعة "' + name + '" مستخدم. غيّره.');
+                const r = await rpcS('compat_admin_save_group', { p_part: key, p_group: name, p_members: members, p_old_group: null });
+                await done(String(r || 'اتحفظت مجموعة: ' + name));
+            } catch (e) { msg.say(e.message, true); }
+            busy = false; save.disabled = false;
+        }, 'pri big');
+        // الجهاز اللي في مجموعة: مفيش مجموعة جديدة، بس إضافة على الموجودة
+        function refresh() {
+            const d = mainDev(), taken = members.find(groupOf), typed = nameIn.value.trim();
+            target = (d && groupOf(d)) || groups.find(g => typed && kn(g.group) === kn(typed)) || (taken && groupOf(taken)) || null;
+            fresh = members.filter(m => !groupOf(m));
+            save.style.display = target ? 'none' : '';
+            addTo.style.display = target ? '' : 'none';
+            if (target) {
+                addTo.textContent = fresh.length ? 'أضف ' + fresh.length + ' جهاز إلى مجموعة ' + target.group : 'مفيش جديد يتضاف على مجموعة ' + target.group;
+                addTo.disabled = !fresh.length;
+                note.say('موجود بالفعل في مجموعة "' + target.group + '"، فمش هتتعمل مجموعة جديدة.');
+            } else note.say('');
+            if (editorApi) editorApi.repaint();
+        }
+        async function done(text) {
+            members.length = 0; nameIn.value = ''; paste.value = ''; report.say(''); sug.innerHTML = '';
+            nameIn.dispatchEvent(new Event('input'));
+            await loadGroups(); refresh(); msg.say(text);
+        }
+        // بحث في خانة الاسم بالاسم أو برقم الطراز
+        function suggest() {
+            sug.innerHTML = '';
+            const v = kn(nameIn.value.trim()); if (v.length < 2 || mainDev()) return;
+            const found = [];
+            F.slugs.forEach((b, i) => (lists[i] || []).forEach(m => { if (kn(m).includes(v) || C.hit(b, m, v)) found.push({ brand: b, model: m }); }));
+            found.slice(0, 8).forEach(d => {
+                const g = groupOf(d);
+                sug.append(el('button', 'hub-chip', C.text(d.brand, d.model) + (g ? ' · في ' + g.group : ''), { type: 'button', dir: 'ltr', onclick: () => {
+                    nameIn.value = d.model; sug.innerHTML = '';
+                    nameIn.dispatchEvent(new Event('input')); refresh();
+                } }));
+            });
+        }
+        nameIn.addEventListener('input', () => { suggest(); refresh(); });
         const pasteBtn = btn('أضف الأجهزة الملصوقة', async () => {
             if (!paste.value.trim()) return report.say('الصق رد جوجل الأول.', true);
             try {
-                const r = await matchPasted(F.slugs, paste.value), main = await siteDevice(F.slugs, nameIn.value);
+                const r = await matchPasted(F.slugs, paste.value), main = mainDev();
                 let n = 0;
                 (main ? [main] : []).concat(r.found).forEach(m => { if (!members.some(x => mkey(x.brand, x.model) === mkey(m.brand, m.model))) { members.push(m); n++; } });
-                editorApi.repaint();
-                report.say('اتضاف ' + n + ' جهاز.' + (r.missing.length ? '\nمش موجود في الموقع (' + r.missing.length + '): ' + r.missing.join('، ') : ''), !!r.missing.length);
+                refresh();
+                report.say('اتضاف للقايمة ' + n + ' جهاز.' + (r.missing.length ? '\nمش موجود في الموقع (' + r.missing.length + '): ' + r.missing.join('، ') : ''), !!r.missing.length);
             } catch (e) { report.say(e.message, true); }
         });
         pasteBtn.style.marginTop = '8px';
-        add(box, paste, pasteBtn, report);
-        const editorApi = await memberEditor(box, members, null, { grouped: true, main: () => nameIn.value });
-        nameIn.addEventListener('change', () => editorApi.repaint());
-        const save = btn('حفظ المجموعة', async () => {
-            if (!members.length) return msg.say('ضيف جهاز واحد على الأقل.', true);
-            if (nameIn.value.trim() && !(await siteDevice(F.slugs, nameIn.value))) return msg.say('اسم المجموعة لازم يكون جهاز من الموقع. اختاره من الاقتراحات.', true);
-            let groups = [];
-            try { groups = (await rpcS('compat_admin_list', { p_part: key })) || []; } catch (e) { return msg.say(e.message, true); }
-            const tk = {}, names = new Set();
-            groups.forEach(g => { names.add(g.group); (g.members || []).forEach(m => { tk[mkey(m.brand, m.model)] = g.group; }); });
-            const dup = members.find(m => tk[mkey(m.brand, m.model)]);
-            if (dup) return msg.say(dup.model + ' موجود في مجموعة "' + tk[mkey(dup.brand, dup.model)] + '". عدّل المجموعة دي من "المجموعات المنشورة".', true);
-            const name = nameIn.value.trim() || cadmAutoName(members, names);
-            if (names.has(name)) return msg.say('اسم المجموعة "' + name + '" مستخدم. غيّره.', true);
-            save.disabled = true;
-            try { const r = await rpcS('compat_admin_save_group', { p_part: key, p_group: name, p_members: members, p_old_group: null }); members.length = 0; nameIn.value = ''; msg.say(String(r || 'اتحفظت مجموعة: ' + name)); box.querySelector('.hub-chips') && (box.querySelector('.hub-chips').innerHTML = ''); }
-            catch (e) { msg.say(e.message, true); }
-            save.disabled = false;
-        }, 'pri big');
-        save.style.marginTop = '14px';
-        add(box, save, msg);
+        const note = msgBox();
+        add(box, note, paste, pasteBtn, report);
+        editorApi = await memberEditor(box, members, () => refresh(), { grouped: true, main: () => nameIn.value, note: m => { const g = groupOf(m); return g ? g.group : ''; } });
+        save.style.marginTop = addTo.style.marginTop = '14px';
+        add(box, addTo, save, msg);
+        refresh();
     }
     // ================= 10) بحث الشاشة بالمصادر ومراجعتها =================
     const ST = { pending: ['لم تتم مراجعته', 'y'], approved: ['معتمد', 'g'], rejected: ['مرفوض', 'r'] };
