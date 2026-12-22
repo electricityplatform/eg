@@ -539,13 +539,63 @@
             add(wrap, add(el('div', 'hub-row'), save, btn('إلغاء', () => { editId = null; paint(); })));
             return wrap;
         }
+        // الدليل لكل جهاز: السطر اللي اتاخد منه + رابط المصدر، وعلامة ✓ للي هيتعتمد
+        const picks = {}, shown = new Set();
+        const siteOf = u => { try { return new URL(u).hostname.replace(/^(www|m|ar)\./, ''); } catch (e) { return ''; } };
+        function devsOf(r) {
+            const map = new Map();
+            const at = (brand, model) => { const k = mkey(brand, model); if (!map.has(k)) map.set(k, { k, brand, model, member: false, isNew: false, proofs: [] }); return map.get(k); };
+            (r.members || []).forEach(m => { const d = at(m.brand || r.brand, m.model); d.member = true; d.isNew = !!m.new; });
+            (r.sources || []).forEach(s => { if (/^https?:\/\//i.test(s.url || '')) (s.hits || []).forEach(h => { const d = at(h.brand, h.model); if (h.new) d.isNew = true; d.proofs.push({ url: s.url, line: h.line || s.title || '' }); }); });
+            const list = [...map.values()];
+            list.forEach(d => { d.sites = new Set(d.proofs.map(p => siteOf(p.url))).size; });
+            return list;
+        }
+        function marked(line, model) {
+            const out = el('div', 'hub-meta', null, { dir: 'auto' });
+            const t = model.split(/\s+/).pop().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            line.split(new RegExp('(' + t + ')', 'i')).forEach((part, i) => out.append(i % 2 ? el('mark', '', part) : document.createTextNode(part)));
+            return out;
+        }
+        function proofList(r, devs) {
+            const sel = picks[r.id] || (picks[r.id] = new Set(devs.filter(d => d.member).map(d => d.k)));
+            const wrap = el('div');
+            devs.forEach((d, i) => {
+                const cb = el('input', '', null, { type: 'checkbox', checked: sel.has(d.k), disabled: r.status !== 'suggested' });
+                cb.onchange = () => { cb.checked ? sel.add(d.k) : sel.delete(d.k); };
+                const id = r.id + '|' + d.k;
+                const tag = i === 0 ? 'الجهاز المبحوث' : d.sites > 1 ? d.sites + ' مصادر' : d.sites ? 'مصدر واحد ⚠' : 'من غير دليل محفوظ';
+                add(wrap, add(el('div', 'hub-dev'), cb, ltr(C.text(d.brand, d.model), 'hub-name'),
+                    btn(tag + (shown.has(id) ? ' ▴' : ' ▾'), () => { shown.has(id) ? shown.delete(id) : shown.add(id); paint(); })));
+                if (!shown.has(id)) return;
+                d.proofs.forEach(p => add(wrap, el('div', 'hub-meta', siteOf(p.url)), marked(p.line, d.model),
+                    el('a', 'hub-adv', 'افتح المصدر', { href: p.url, target: '_blank', rel: 'noopener' })));
+                if (i) wrap.append(el('a', 'hub-adv', 'دوّر في جوجل', { target: '_blank', rel: 'noopener',
+                    href: 'https://www.google.com/search?q=' + encodeURIComponent(devs[0].model + ' ' + d.model + ' same screen') }));
+            });
+            return wrap;
+        }
+        async function approve(r, devs) {
+            if (!devs) return setStatus([r.id], 'approved');
+            const sel = picks[r.id], chosen = devs.filter(d => sel.has(d.k));
+            if (chosen.length < (r.target_group ? 1 : 2)) return msg.say('علّم على جهازين على الأقل.', true);
+            const changed = chosen.length !== (r.members || []).length || chosen.some(d => !d.member);
+            try {
+                if (changed) await rpcS('compat_net_edit', { p_id: r.id, p_group_name: r.target_group ? r.group : chosen.map(d => d.model).join(' / ').slice(0, 150),
+                    p_members: chosen.map(d => Object.assign({ brand: d.brand, model: d.model }, d.isNew ? { new: true } : {})) });
+                delete picks[r.id];
+            } catch (e) { return msg.say(e.message, true); }
+            await setStatus([r.id], 'approved');
+        }
         function card(r) {
             const c = el('div', 'hub-card');
             const tagCls = r.status === 'approved' ? 'b' : r.status === 'rejected' ? 'r' : 'y';
             add(c, add(el('div', 'hub-top'), ltr(r.group, 'hub-name'), el('span', 'hub-tag ' + tagCls, r.status === 'approved' ? 'معتمدة' : r.status === 'rejected' ? 'مرفوضة' : 'مقترحة')));
             if (r.target_group) c.append(el('div', 'hub-meta', 'إضافة لمجموعة موجودة: ' + r.target_group));
             if (editId === r.id) { c.append(editor(r)); return c; }
-            const chips = el('div', 'hub-chips'); (r.members || []).forEach(m => chips.append(chip(C.text(m.brand || r.brand, m.model)))); c.append(chips);
+            const devs = (r.sources || []).some(s => s && s.hits) ? devsOf(r) : null;
+            if (devs) c.append(proofList(r, devs));
+            else { const chips = el('div', 'hub-chips'); (r.members || []).forEach(m => chips.append(chip(C.text(m.brand || r.brand, m.model)))); c.append(chips); }
             const srcs = (r.sources || []).filter(s => s && /^https?:\/\//i.test(s.url || ''));
             const hosts = [...new Set(srcs.map(s => { try { return new URL(s.url).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }).filter(Boolean))];
             const conf = CONF_AR[r.confidence] || '';
@@ -557,7 +607,7 @@
             if (r.note) c.append(el('div', 'hub-meta', r.note));
             if (r.error) c.append(el('div', 'hub-msg err', 'فشل النشر: ' + r.error));
             const acts = el('div', 'hub-row');
-            if (r.status === 'suggested') add(acts, btn('اعتمد', () => setStatus([r.id], 'approved'), 'pri'), btn('ارفض', () => setStatus([r.id], 'rejected')));
+            if (r.status === 'suggested') add(acts, btn(devs ? 'اعتمد المحدد' : 'اعتمد', () => approve(r, devs), 'pri'), btn('ارفض', () => setStatus([r.id], 'rejected')));
             if (r.status === 'approved') add(acts, btn('رجّعه مقترح', () => setStatus([r.id], 'suggested')), btn('ارفض', () => setStatus([r.id], 'rejected')));
             if (r.status === 'rejected') acts.append(btn('رجّعه مقترح', () => setStatus([r.id], 'suggested')));
             acts.append(btn('تعديل الأجهزة', () => { editId = r.id; paint(); }));
