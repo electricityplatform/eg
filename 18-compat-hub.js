@@ -308,6 +308,8 @@
         }
         step(D.net ? 3 : 1, 'المجموعات المنشورة', D.groups.length + ' مجموعة', publishedScreen);
         if (D.net) step(4, 'بحثنا عنها ولم نجد توافقًا', D.none.length + ' جهازًا', noneScreen);
+        box.append(btn('الأجهزة حسب الفئة + الإحصائية', categoriesScreen, 'big'));
+        box.lastChild.style.marginTop = '14px';
         box.append(btn('+ مجموعة يدوية', () => manualScreen(null), 'pri big'));
         box.lastChild.style.marginTop = '14px';
         box.append(el('div', 'hub-note', 'لكل قطعة أزرارها حسب ما تدعمه فعلًا: السماعات والسوكت يدوية فقط حاليًا.'));
@@ -397,6 +399,87 @@
             if (r.skip) parts.push(r.skip + ' اتخطوا');
             msg.say(parts.join(' · ') + (r.stop ? '\nوقفت بناءً على طلبك.' : '') + (r.err ? '\n⚠ ' + r.err : ''), !!r.err);
             paint();
+        }
+        q.oninput = paint; paint();
+    }
+
+    // ================= الأجهزة حسب الفئة (لكل القطع) =================
+    const BRAND_EN = { samsung: 'Samsung', xiaomi: 'Xiaomi', redmi: 'Redmi', oppo: 'Oppo', realme: 'Realme', huawei: 'Huawei', honor: 'Honor', infinix: 'Infinix', techno: 'Tecno', tecno: 'Tecno', itel: 'Itel' };
+    const CATS = {
+        samsung: [['Note', /^note/], ['Z', /^z/], ['A', /^a\d/], ['M', /^m\d/], ['F', /^f\d/], ['J', /^j\d/], ['S', /^s\d/]],
+        xiaomi: [['Redmi Note', /^(redmi )?note/], ['Poco', /^poco/], ['Redmi', /^redmi/], ['Mi', /^(mi\b|\d)/]],
+        redmi: [['Note', /^(redmi )?note/], ['Redmi', /./]],
+        oppo: [['Reno', /^reno/], ['A', /^a\d/], ['F', /^f\d/]],
+        realme: [['C', /^c\d/], ['Narzo', /^narzo/], ['الأرقام', /^\d/]],
+        techno: [['Spark', /^spark/], ['Camon', /^camon/], ['Pop', /^pop/], ['Pova', /^pova/]],
+        infinix: [['Hot', /^hot/], ['Smart', /^smart/], ['Note', /^note/], ['Zero', /^zero/]],
+        itel: [['A', /^a\d/], ['P', /^p\d/], ['S', /^s\d/]],
+        huawei: [['Y', /^y\d/], ['Nova', /^nova/], ['P', /^p\d/], ['Mate', /^mate/]],
+        honor: [['X', /^x\d/]]
+    };
+    CATS.tecno = CATS.techno;
+    function catOf(brand, model) {
+        const m = String(model || '').toLowerCase().replace(/^\s*(samsung|oppo|realme|xiaomi|tecno|techno|infinix|itel|huawei|honor)\s+/, '').replace(/^\s*galaxy\s+/, '').trim();
+        const hit = (CATS[brand] || []).find(c => c[1].test(m));
+        return (BRAND_EN[brand] || brand) + ' · ' + (hit ? hit[0] : 'أخرى');
+    }
+    async function categoriesScreen() {
+        const key = H.key, F = fam();
+        const box = shell('cch.part()', 'الأجهزة حسب الفئة', famAr(F) + ' · ' + LBL[key]);
+        let D = await load(box, key); if (!D) return;
+        const C = await codeBook(F.slugs);
+        let cat = '', only = '', busy = '';
+        const tabs = el('div', 'hub-chips'), stats = el('div', 'hub-card'), msg = msgBox(), list = el('div', 'hub-list');
+        const q = el('input', 'hub-q', null, { type: 'search', placeholder: 'ابحث باسم الجهاز أو رقم الطراز' });
+        const ST_AR = { done: ['له توافق', 'g'], review: ['قيد المراجعة', 'y'], none: ['لا توافقات', 'r'], left: ['لم يُضف بعد', 'n'] };
+        add(box, tabs, stats, q, msg, list);
+        warnErrs(box, D);
+        function devices() {
+            const done = new Set();
+            D.groups.forEach(g => (g.members || []).forEach(m => done.add(mkey(m.brand, m.model))));
+            const out = [];
+            F.slugs.forEach(b => (cadm.modelsCache[b] || []).forEach(model => {
+                const g = { brand: b, model }, k = mkey(b, model);
+                out.push({ g, cat: catOf(b, model), st: done.has(k) ? 'done' : D.inReview.has(k) ? 'review' : D.markOf(g) === 'none' ? 'none' : 'left' });
+            }));
+            return out;
+        }
+        async function run(g) {
+            if (busy) return; busy = g.model; msg.say(''); paint();
+            try {
+                const d = await findOne(g, key); setMark(D, g, d);
+                msg.say(d.rate_limited ? d.message : d.created ? 'اقترحنا مجموعة لـ ' + g.model + '. راجعها من "معاينة المجموعات".' : 'مفيش توافقات واضحة لـ ' + g.model + '.', !!d.rate_limited);
+            } catch (e) { msg.say(e.message, true); }
+            busy = ''; D = await loadData(key); paint();
+        }
+        function paint() {
+            const all = devices();
+            const cats = [...new Set(all.map(x => x.cat))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+            if (!cats.includes(cat)) cat = cats[0] || '';
+            tabs.innerHTML = '';
+            cats.forEach(c => tabs.append(el('button', 'hub-tab' + (c === cat ? ' on' : ''), c + ' (' + all.filter(x => x.cat === c && x.st === 'left').length + ')', { type: 'button', onclick: () => { cat = c; only = ''; paint(); } })));
+            const mine = all.filter(x => x.cat === cat), n = st => mine.filter(x => x.st === st).length;
+            stats.innerHTML = '';
+            add(stats, el('b', '', cat), el('div', 'hub-meta', 'الإجمالي ' + mine.length + ' · اكتمل ' + pctOf(mine.length, mine.length - n('done')) + '%'));
+            const filters = el('div', 'hub-chips');
+            [['', 'الكل ' + mine.length]].concat(Object.keys(ST_AR).map(k => [k, ST_AR[k][0] + ' ' + n(k)])).forEach(f =>
+                filters.append(el('button', 'hub-tab' + (only === f[0] ? ' on' : ''), f[1], { type: 'button', onclick: () => { only = f[0]; paint(); } })));
+            stats.append(filters);
+            const s = kn(q.value);
+            const rows = mine.filter(x => (!only || x.st === only) && (!s || C.hit(x.g.brand, x.g.model, s)))
+                .sort((a, b) => a.g.model.localeCompare(b.g.model, 'en', { numeric: true }));
+            list.innerHTML = '';
+            rows.slice(0, LIST_MAX).forEach(x => {
+                const g = x.g, row = el('div', 'hub-dev');
+                add(row, add(ltr(g.model, 'hub-name'), el('small', 'hub-sub', C.of(g.brand, g.model))), el('span', 'hub-tag ' + ST_AR[x.st][1], busy === g.model ? 'جاري البحث' : ST_AR[x.st][0]));
+                if (x.st === 'left' || x.st === 'none') {
+                    const b = D.net ? btn('ابحث', () => run(g), 'pri') : btn('أضف توافق', () => manualScreen([g]), 'pri');
+                    b.disabled = !!busy; row.append(b);
+                }
+                list.append(row);
+            });
+            if (!rows.length) list.append(el('div', 'hub-note', 'مفيش أجهزة هنا.'));
+            if (rows.length > LIST_MAX) list.append(el('div', 'hub-note', 'ظاهر أول ' + LIST_MAX + ' من ' + rows.length + '. استخدم البحث للباقي.'));
         }
         q.oninput = paint; paint();
     }
