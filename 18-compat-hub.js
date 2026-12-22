@@ -982,15 +982,20 @@
             await loadGroups(); refresh(); msg.say(text);
         }
         // بحث في خانة الاسم بالاسم أو برقم الطراز
+        let picked = '';
         function suggest() {
             sug.innerHTML = '';
-            const v = kn(nameIn.value.trim()); if (v.length < 2 || mainDev()) return;
+            const v = kn(nameIn.value.trim()); if (v.length < 2 || v === picked) return;
+            picked = '';
             const found = [];
             F.slugs.forEach((b, i) => (lists[i] || []).forEach(m => { if (kn(m).includes(v) || C.hit(b, m, v)) found.push({ brand: b, model: m }); }));
-            found.slice(0, 8).forEach(d => {
+            // المطابق بالظبط الأول، وبعده اللي بيبدأ بالمكتوب (في كل الماركات)
+            const rank = d => (kn(d.model) === v ? 0 : kn(d.model).startsWith(v) ? 1 : 2);
+            found.sort((a, b) => rank(a) - rank(b));
+            found.slice(0, 12).forEach(d => {
                 const g = groupOf(d);
-                sug.append(el('button', 'hub-chip', C.text(d.brand, d.model) + (g ? ' · في ' + g.group : ''), { type: 'button', dir: 'ltr', onclick: () => {
-                    nameIn.value = d.model; sug.innerHTML = '';
+                sug.append(el('button', 'hub-chip', (rank(d) === 0 ? '★ ' : '') + C.text(d.brand, d.model) + (g ? ' · في ' + g.group : ' · مش في مجموعة'), { type: 'button', dir: 'ltr', onclick: () => {
+                    nameIn.value = d.model; picked = kn(d.model);
                     nameIn.dispatchEvent(new Event('input')); refresh();
                 } }));
             });
