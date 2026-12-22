@@ -496,6 +496,31 @@ function mprErrorSectionHtml(title, msg) {
         </div>`;
 }
 
+// أرقام الطراز لأسماء الأجهزة (للماركة وأخواتها). بترجّع دالة: الاسم ← "الاسم (الرقم)"
+async function mprCodeLabeler(slug) {
+    const fam = ((typeof CADM_FAMILIES !== 'undefined' && CADM_FAMILIES.find(f => f.includes(slug))) || [slug]);
+    const slugs = [slug, ...fam.filter(b => b !== slug)];
+    const key = n => String(n || '').toLowerCase().replace(/^\s*(samsung|galaxy|xiaomi|redmi|oppo|realme|huawei|honor|infinix|tecno|techno|itel|vivo|nokia|apple)\s+/g, '').replace(/^\s*galaxy\s+/, '').replace(/[\s\-_]+/g, '');
+    const full = n => String(n || '').toLowerCase().replace(/[\s\-_]+/g, '');
+    const exact = new Map(), loose = new Map();
+    for (const b of slugs) {
+        try { await cadmModels(b); } catch (e) { continue; }
+        ((cadm.rowsCache || {})[b] || []).forEach(r => {
+            const code = String(r.model_code || '').trim();
+            if (!code) return;
+            if (!exact.has(full(r.model_name))) exact.set(full(r.model_name), code);
+            if (!loose.has(key(r.model_name))) loose.set(key(r.model_name), code);
+        });
+    }
+    const one = n => exact.get(full(n)) || loose.get(key(n)) || '';
+    return name => {
+        const whole = one(name);
+        if (whole) return `${name} (${whole})`;
+        // اسم مجموعة فيه كذا جهاز: "A12 / A13"
+        return String(name).split(/\s*[\/|]\s*/).map(p => (one(p) ? `${p} (${one(p)})` : p)).join(' / ');
+    };
+}
+
 // بيرجّع أقسام HTML (قسم للتنبيهات/التوافقات، وقسم تاني لمجموعات التوافق لو موجود). بيرمي Error برسالة واضحة لو حصل خطأ.
 async function mprBuildSections(kind, partName) {
     const cfg = MPR_CONFIG[kind];
@@ -544,15 +569,16 @@ async function mprBuildSections(kind, partName) {
     }
 
     const sections = [];
+    const label = kind === 'compat' ? await mprCodeLabeler(slug) : (n => n);
     if (mainCol) {
         const items = row ? mprItems(row[mainCol], cfg.splitRe) : [];
-        sections.push(mprSectionHtml(kind === 'alerts' ? `تنبيهات صيانة ${partName}` : `توافقات ${partName}`, items, kind, cfg.empty));
+        sections.push(mprSectionHtml(kind === 'alerts' ? `تنبيهات صيانة ${partName}` : `توافقات ${partName}`, items, kind, cfg.empty, kind === 'compat' ? (x => mprChipHtml(label(x))) : undefined));
     }
     if (groupsCol) {
        const items = row ? mprItems(row[groupsCol], cfg.splitRe).filter(x => !x.includes('(منفرد)')) : [];
         // صورة المجموعة بتتحط جوه مربع الهيدر فوق (مش قسم لوحده)
         sections.headImg = giHeadImgHtml(slug, partKey, items);
-        sections.push(mprSectionHtml(`مجموعات توافق ${partName}`, items, kind, cfg.empty, x => mprGroupChipHtml(slug, partKey, x)) + giAdminBarHtml(slug, partKey));
+        sections.push(mprSectionHtml(`مجموعات توافق ${partName}`, items, kind, cfg.empty, x => mprGroupChipHtml(slug, partKey, x).replace(`<span>${escapeHtmlValue(x)}</span></span>`, () => `<span>${escapeHtmlValue(label(x))}</span></span>`)) + giAdminBarHtml(slug, partKey));
     }
     return sections;
 }

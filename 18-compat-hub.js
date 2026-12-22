@@ -21,6 +21,18 @@
     // ---------- منطق نقي ----------
     const kn = s => String(s || '').toLowerCase().replace(/[\s\-_]+/g, '');
     const mkey = (b, m) => b + '|' + kn(m);
+    // أرقام الطراز: من موديلات الموقع (عمود model_code). بحث بالاسم أو بالرقم، مع "SM-" أو من غيرها
+    async function codeBook(slugs) {
+        try { await Promise.all(slugs.map(b => cadmModels(b))); } catch (e) { /* من غير أرقام، البحث بالاسم شغال */ }
+        const m = new Map();
+        slugs.forEach(b => ((cadm.rowsCache || {})[b] || []).forEach(r => { if (r.model_code) m.set(mkey(b, r.model_name), String(r.model_code)); }));
+        const of = (b, mo) => m.get(mkey(b, mo)) || '';
+        return {
+            of,
+            text: (b, mo) => (of(b, mo) ? mo + ' · ' + of(b, mo) : mo),
+            hit: (b, mo, q) => { const c = kn(of(b, mo)); return kn(mo).includes(q) || c.includes(q) || c.includes(q.replace(/^sm(?=[a-z]\d)/, '')); }
+        };
+    }
     function arName(name) {
         const parts = String(name == null ? '' : name).split(/\s+[-–—]\s+/);
         if (parts.length < 2) return String(name == null ? '' : name);
@@ -307,15 +319,16 @@
         const key = H.key, F = fam();
         const box = shell('cch.part()', 'البحث عن توافقات', famAr(F) + ' · ' + LBL[key]);
         let D = await load(box, key); if (!D) return;
+        const C = await codeBook(F.slugs);
         const sel = new Set(); let busy = '', B = null;
-        const q = el('input', 'hub-q', null, { type: 'search', placeholder: 'ابحث باسم الجهاز' });
+        const q = el('input', 'hub-q', null, { type: 'search', placeholder: 'ابحث باسم الجهاز أو رقم الطراز' });
         const msg = msgBox(), prog = el('div'), list = el('div', 'hub-list'), sticky = el('div', 'hub-sticky');
         add(box, q, msg, prog, list, sticky);
         warnErrs(box, D);
         const statusOf = g => busy === g.model || (B && B.cur === g.model) ? ['جاري البحث', 'b'] : D.markOf(g) === 'found' ? ['تم البحث: اقترحنا مجموعة', 'y'] : D.markOf(g) === 'none' ? ['تم البحث: لا توافقات', 'r'] : ['لم يُبحث بعد', 'n'];
         function paint() {
             const s = kn(q.value);
-            const items = D.pickable.filter(g => !s || kn(g.model).includes(s))
+            const items = D.pickable.filter(g => !s || C.hit(g.brand, g.model, s))
                 .sort((a, b) => (D.markOf(a) ? 1 : 0) - (D.markOf(b) ? 1 : 0));
             list.innerHTML = '';
             items.slice(0, LIST_MAX).forEach(g => {
@@ -324,7 +337,7 @@
                 cb.onchange = () => { cb.checked ? sel.add(k) : sel.delete(k); paintBar(); };
                 const go = btn(D.markOf(g) ? 'أعد البحث' : 'ابحث', () => runOne(g), D.markOf(g) ? '' : 'pri');
                 go.disabled = !!busy;
-                add(row, cb, ltr(g.model, 'hub-name'), el('span', 'hub-tag ' + st[1], st[0]), go);
+                add(row, cb, add(ltr(g.model, 'hub-name'), el('small', 'hub-sub', C.of(g.brand, g.model))), el('span', 'hub-tag ' + st[1], st[0]), go);
                 list.append(row);
             });
             if (!items.length) list.append(el('div', 'hub-note', D.pickable.length ? 'مفيش جهاز بالاسم ده.' : 'مفيش أجهزة من غير مجموعة للقطعة دي.'));
@@ -393,6 +406,7 @@
         const key = H.key, F = fam();
         const box = shell('cch.part()', 'معاينة المجموعات', 'قبل أي نشر على الموقع');
         let D = await load(box, key); if (!D) return;
+        const C = await codeBook(F.slugs);
         let tab = tab0 || 'suggested', editId = null, busy = false;
         const host = el('div'), msg = msgBox();
         add(box, host);
@@ -430,7 +444,7 @@
             add(c, add(el('div', 'hub-top'), ltr(r.group, 'hub-name'), el('span', 'hub-tag ' + tagCls, r.status === 'approved' ? 'معتمدة' : r.status === 'rejected' ? 'مرفوضة' : 'مقترحة')));
             if (r.target_group) c.append(el('div', 'hub-meta', 'إضافة لمجموعة موجودة: ' + r.target_group));
             if (editId === r.id) { c.append(editor(r)); return c; }
-            const chips = el('div', 'hub-chips'); (r.members || []).forEach(m => chips.append(chip(m.model))); c.append(chips);
+            const chips = el('div', 'hub-chips'); (r.members || []).forEach(m => chips.append(chip(C.text(m.brand || r.brand, m.model)))); c.append(chips);
             const srcs = (r.sources || []).filter(s => s && /^https?:\/\//i.test(s.url || ''));
             const hosts = [...new Set(srcs.map(s => { try { return new URL(s.url).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }).filter(Boolean))];
             const conf = CONF_AR[r.confidence] || '';
@@ -495,22 +509,29 @@
         const F = fam();
         let lists;
         try { lists = await Promise.all(F.slugs.map(b => cadmModels(b))); } catch (e) { lists = F.slugs.map(() => []); }
+        const C = await codeBook(F.slugs);
         const chipsHost = el('div'), msg = msgBox();
         const multi = F.slugs.length > 1;
         const sel = el('select', 'hub-in'); sel.style.marginTop = '0';
         F.brands.forEach(b => sel.append(el('option', '', arName(b.name), { value: b.slug })));
         const dl = el('datalist'); dl.id = 'hubDl' + Math.random().toString(36).slice(2, 7);
-        const inp = el('input', 'hub-in', null, { type: 'text', placeholder: 'ابحث باسم الجهاز', dir: 'ltr' }); inp.style.marginTop = '0'; inp.setAttribute('list', dl.id);
-        const fillDl = () => { dl.innerHTML = ''; (lists[F.slugs.indexOf(sel.value)] || []).slice(0, 400).forEach(m => dl.append(el('option', '', null, { value: m }))); };
+        const inp = el('input', 'hub-in', null, { type: 'text', placeholder: 'اسم الجهاز أو رقم الطراز', dir: 'ltr' }); inp.style.marginTop = '0'; inp.setAttribute('list', dl.id);
+        const fillDl = () => { dl.innerHTML = ''; (lists[F.slugs.indexOf(sel.value)] || []).slice(0, 400).forEach(m => dl.append(el('option', '', C.of(sel.value, m), { value: m }))); };
         sel.onchange = () => { fillDl(); inp.value = ''; };
         const repaint = () => {
             chipsHost.innerHTML = ''; const c = el('div', 'hub-chips');
-            members.forEach((m, i) => c.append(add(chip(m.model), el('button', '', '✕', { type: 'button', onclick: () => { members.splice(i, 1); repaint(); onChange && onChange(); } }))));
+            members.forEach((m, i) => c.append(add(chip(C.text(m.brand, m.model)), el('button', '', '✕', { type: 'button', onclick: () => { members.splice(i, 1); repaint(); onChange && onChange(); } }))));
             chipsHost.append(c);
         };
         const addBtn = btn('إضافة', () => {
             const slug = sel.value, v = inp.value.trim(); if (!v) return;
-            const real = (lists[F.slugs.indexOf(slug)] || []).find(m => kn(m) === kn(v));
+            const all = lists[F.slugs.indexOf(slug)] || [];
+            let real = all.find(m => kn(m) === kn(v));
+            if (!real) {   // يمكن المكتوب رقم طراز
+                const found = all.filter(m => C.of(slug, m) && C.hit(slug, m, kn(v)));
+                if (found.length > 1) return msg.say('الرقم ده على أكتر من جهاز: ' + found.slice(0, 6).join('، ') + '. اكتب الاسم.', true);
+                real = found[0];
+            }
             if (!real) return msg.say('"' + v + '" مش موجود في موديلات الموقع للماركة دي.', true);
             if (members.some(m => mkey(m.brand, m.model) === mkey(slug, real))) return msg.say('الجهاز ده مضاف بالفعل.', true);
             members.push({ brand: slug, model: real }); inp.value = ''; msg.say(''); repaint(); onChange && onChange();
@@ -525,13 +546,14 @@
     async function publishedScreen() {
         const key = H.key, F = fam();
         const box = shell('cch.part()', 'المجموعات المنشورة', famAr(F) + ' · ...');
-        const tabs = el('div', 'hub-tabs'), q = el('input', 'hub-q', null, { type: 'search', placeholder: 'ابحث باسم المجموعة أو الجهاز' });
+        const tabs = el('div', 'hub-tabs'), q = el('input', 'hub-q', null, { type: 'search', placeholder: 'ابحث باسم المجموعة أو الجهاز أو رقم الطراز' });
         const msg = msgBox(), list = el('div');
-        let groups = [], open = new Set(), editing = null;
+        let groups = [], open = new Set(), editing = null, C;
         const sub = () => { const s = document.querySelector('#appContainer .hub-sub'); if (s) s.textContent = famAr(F) + ' · ' + groups.length + ' مجموعة'; };
         async function reload() {
             try { const g = (await rpcS('compat_admin_list', { p_part: H.key })) || []; cadm.groupsAll = g; groups = g.filter(x => (x.members || []).some(m => F.slugs.includes(m.brand))); }
             catch (e) { msg.say(e.message, true); }
+            C = C || await codeBook(F.slugs);
             sub(); paint();
         }
         const taken = excl => { const t = {}; (cadm.groupsAll || []).forEach(g => { if (g.group !== excl) (g.members || []).forEach(m => { t[mkey(m.brand, m.model)] = g.group; }); }); return t; };
@@ -562,13 +584,15 @@
         function paint() {
             const s = kn(q.value);
             list.innerHTML = '';
-            const rows = groups.filter(g => !s || kn(g.group).includes(s) || (g.members || []).some(m => kn(m.model).includes(s)));
+            const rows = groups.filter(g => !s || kn(g.group).includes(s) || (g.members || []).some(m => C.hit(m.brand, m.model, s)));
             rows.slice(0, CARD_MAX).forEach(g => {
                 const c = el('div', 'hub-card'), ms = g.members || [], isOpen = open.has(g.group);
                 add(c, add(el('div', 'hub-top'), ltr(g.group, 'hub-name'), el('span', 'hub-tag g', 'منشورة')));
                 if (editing === g.group) { c.append(editor(g)); list.append(c); return; }
                 const chips = el('div', 'hub-chips');
-                (isOpen ? ms : ms.slice(0, 3)).forEach(m => chips.append(chip(m.model)));
+                // وقت البحث: الجهاز المطابق بيظهر الأول حتى لو المجموعة مقفولة
+                const shown = s ? [...ms].sort((a, b) => C.hit(b.brand, b.model, s) - C.hit(a.brand, a.model, s)) : ms;
+                (isOpen ? shown : shown.slice(0, 3)).forEach(m => chips.append(chip(C.text(m.brand, m.model))));
                 if (!isOpen && ms.length > 3) chips.append(chip('+' + (ms.length - 3), 'more'));
                 c.append(chips);
                 add(c, add(el('div', 'hub-row'), btn(isOpen ? 'اقفل' : 'افتح', () => { isOpen ? open.delete(g.group) : open.add(g.group); paint(); }), btn('تعديل', () => { editing = g.group; paint(); })));
@@ -581,7 +605,7 @@
             tabs.innerHTML = '';
             GROUPABLE.forEach(k => tabs.append(el('button', 'hub-tab' + (k === H.key ? ' on' : ''), LBL[k], { type: 'button', onclick: () => { H.key = k; editing = null; open.clear(); paintTabs(); reload(); } })));
         }
-        q.oninput = paint;
+        q.oninput = () => { if (C) paint(); };
         add(box, q, tabs, msg, list, btn('+ مجموعة يدوية', () => manualScreen(null, 'published'), 'pri big'));
         box.lastChild.style.marginTop = '14px';
         paintTabs(); await reload();
@@ -592,7 +616,8 @@
         const key = H.key, F = fam();
         const box = shell('cch.part()', 'بحثنا ولم نجد توافقًا', famAr(F) + ' · ' + LBL[key] + ' · ...');
         let D = await load(box, key); if (!D) return;
-        const q = el('input', 'hub-q', null, { type: 'search', placeholder: 'ابحث باسم الجهاز' }), msg = msgBox(), list = el('div');
+        const C = await codeBook(F.slugs);
+        const q = el('input', 'hub-q', null, { type: 'search', placeholder: 'ابحث باسم الجهاز أو رقم الطراز' }), msg = msgBox(), list = el('div');
         let busy = '';
         const sub = () => { const s = document.querySelector('#appContainer .hub-sub'); if (s) s.textContent = famAr(F) + ' · ' + LBL[key] + ' · ' + D.none.length + ' جهازًا'; };
         add(box, el('div', 'hub-note', 'قد يكون الجهاز فعلًا بلا توافقات، فلا نعيد البحث دون داعٍ.'), q, msg, list);
@@ -607,10 +632,10 @@
         }
         function paint() {
             const s = kn(q.value); list.innerHTML = ''; sub();
-            const rows = D.none.filter(g => !s || kn(g.model).includes(s));
+            const rows = D.none.filter(g => !s || C.hit(g.brand, g.model, s));
             rows.slice(0, LIST_MAX).forEach(g => {
                 const c = el('div', 'hub-card');
-                add(c, add(el('div', 'hub-top'), ltr(g.model, 'hub-name'), el('span', 'hub-tag r', busy === g.model ? 'جاري البحث' : 'لا توافقات واضحة')));
+                add(c, add(el('div', 'hub-top'), add(ltr(g.model, 'hub-name'), el('small', 'hub-sub', C.of(g.brand, g.model))), el('span', 'hub-tag r', busy === g.model ? 'جاري البحث' : 'لا توافقات واضحة')));
                 const a = btn('أعد البحث', () => again(g)); a.disabled = !!busy;
                 add(c, add(el('div', 'hub-row'), btn('أنشئ مجموعة يدويًا', () => manualScreen([{ brand: g.brand, model: g.model }], 'none'), 'pri'), a));
                 list.append(c);
