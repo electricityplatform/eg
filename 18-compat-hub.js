@@ -325,12 +325,30 @@
         const sel = new Set(); let busy = '', B = null;
         const q = el('input', 'hub-q', null, { type: 'search', placeholder: 'ابحث باسم الجهاز أو رقم الطراز' });
         const msg = msgBox(), prog = el('div'), list = el('div', 'hub-list'), sticky = el('div', 'hub-sticky');
-        add(box, q, msg, prog, list, sticky);
+        let cat = '';   // '' = كل الفئات
+        const tabs = el('div', 'hub-chips'), stats = el('div', 'hub-card');
+        add(box, tabs, stats, q, msg, prog, list, sticky);
         warnErrs(box, D);
+        // أزرار الفئات (بعدد الأجهزة الناقصة) + إحصائية الفئة المختارة
+        function paintCats() {
+            const done = new Set();
+            D.groups.forEach(g => (g.members || []).forEach(m => done.add(mkey(m.brand, m.model))));
+            const all = [].concat(...F.slugs.map(b => (cadm.modelsCache[b] || []).map(model => ({ cat: catOf(b, model), k: mkey(b, model) }))));
+            const left = {};
+            D.pickable.forEach(g => { const c = catOf(g.brand, g.model); left[c] = (left[c] || 0) + 1; });
+            const names = [...new Set(all.map(x => x.cat))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+            tabs.innerHTML = '';
+            [''].concat(names).forEach(c => tabs.append(el('button', 'hub-tab' + (c === cat ? ' on' : ''), c ? c + ' (' + (left[c] || 0) + ')' : 'كل الفئات (' + D.pickable.length + ')', { type: 'button', onclick: () => { cat = c; paint(); } })));
+            const mine = all.filter(x => !cat || x.cat === cat);
+            const has = mine.filter(x => done.has(x.k)).length, rev = mine.filter(x => !done.has(x.k) && D.inReview.has(x.k)).length;
+            stats.innerHTML = '';
+            add(stats, el('b', '', (cat || 'كل الفئات') + ' · اكتمل ' + pctOf(mine.length, mine.length - has) + '%'),
+                el('div', 'hub-meta', 'الإجمالي ' + mine.length + ' · له توافق ' + has + ' · قيد المراجعة ' + rev + ' · لم يُضف بعد ' + (mine.length - has - rev)));
+        }
         const statusOf = g => busy === g.model || (B && B.cur === g.model) ? ['جاري البحث', 'b'] : D.markOf(g) === 'found' ? ['تم البحث: اقترحنا مجموعة', 'y'] : D.markOf(g) === 'none' ? ['تم البحث: لا توافقات', 'r'] : ['لم يُبحث بعد', 'n'];
         function paint() {
             const s = kn(q.value);
-            const items = D.pickable.filter(g => !s || C.hit(g.brand, g.model, s))
+            const items = D.pickable.filter(g => (!cat || catOf(g.brand, g.model) === cat) && (!s || C.hit(g.brand, g.model, s)))
                 .sort((a, b) => (D.markOf(a) ? 1 : 0) - (D.markOf(b) ? 1 : 0));
             list.innerHTML = '';
             items.slice(0, LIST_MAX).forEach(g => {
@@ -344,7 +362,7 @@
             });
             if (!items.length) list.append(el('div', 'hub-note', D.pickable.length ? 'مفيش جهاز بالاسم ده.' : 'مفيش أجهزة من غير مجموعة للقطعة دي.'));
             if (items.length > LIST_MAX) list.append(el('div', 'hub-note', 'ظاهر أول ' + LIST_MAX + ' من ' + items.length + '. استخدم البحث للباقي.'));
-            paintProg(); paintBar();
+            paintCats(); paintProg(); paintBar();
         }
         function paintProg() {
             prog.innerHTML = '';
