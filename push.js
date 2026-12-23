@@ -78,7 +78,7 @@
     }
 
     try {
-        P.addListener('registration', function (t) { token = t && t.value; save(); });
+        P.addListener('registration', function (t) { token = t && t.value; window.s3PushToken = token; save(); });
         P.addListener('registrationError', function () { asked = false; });
         P.addListener('pushNotificationReceived', function () {
             // التطبيق مفتوح: حدّث الجرس فوراً
