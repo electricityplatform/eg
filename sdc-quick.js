@@ -15,17 +15,35 @@ async function sdcQLoadModels() {
     } catch (e) { console.error('quick pricing models:', e); }
 }
 
+// فهرس سريع بيتبني مرة واحدة لكل ماركة (بدل البحث في كل الموديلات مع كل صف)
+let sdcQIdx = null;
+const sdcQCache = new Map();
+
+function sdcQIndex() {
+    const slug = String(sdcBrandSlug(sdcBrand)).toLowerCase();
+    if (sdcQIdx && sdcQIdx.slug === slug && sdcQIdx.size === sdcQModels.length) return sdcQIdx;
+    const same = sdcQModels.filter(m => m.brand === slug);
+    const names = new Map(), batts = new Map();
+    (same.length ? same : sdcQModels).forEach(m => {
+        const k = sdcQKey(m.name);
+        if (!names.has(k)) names.set(k, m);
+        String(m.batt).split(/[,،\/]/).map(sdcQKey).filter(Boolean).forEach(x => { if (!batts.has(x)) batts.set(x, m); });
+    });
+    sdcQCache.clear();
+    sdcQIdx = { slug, size: sdcQModels.length, names, batts };
+    return sdcQIdx;
+}
+
 // أجهزة الصف: كل جزء من الاسم ممكن يكون اسم موديل أو كود بطارية
 function sdcQInfo(row) {
-    const slug = String(sdcBrandSlug(sdcBrand)).toLowerCase();
-    const same = sdcQModels.filter(m => m.brand === slug);
-    const list = same.length ? same : sdcQModels;
-    const devices = String(row[sdcSearchCol] || '').split(/[,،\/|\n]| \+ /).map(p => p.trim()).filter(Boolean).map(p => {
-        const k = sdcQKey(p);
-        const m = list.find(x => sdcQKey(x.name) === k)
-            || list.find(x => String(x.batt).split(/[,،\/]/).some(b => sdcQKey(b) === k));
-        return m || { name: p, code: '', batt: '' };
-    });
+    const idx = sdcQIndex();
+    const text = String(row[sdcSearchCol] || '');
+    let devices = sdcQCache.get(text);
+    if (!devices) {
+        devices = text.split(/[,،\/|\n]| \+ /).map(p => p.trim()).filter(Boolean)
+            .map(p => idx.names.get(sdcQKey(p)) || idx.batts.get(sdcQKey(p)) || { name: p, code: '', batt: '' });
+        sdcQCache.set(text, devices);
+    }
     const battery = /batter|بطاري/i.test(sdcPart + ' ' + sdcPartSuffix(sdcPart));
     return { devices, battery };
 }
@@ -172,6 +190,6 @@ async function sdcQApply() {
     document.getElementById('sdcQDlg').close();
     // نفضي الجدول قبل إعادة الرسم عشان الخلايا القديمة ما ترجعش فوق القيم الجديدة
     document.getElementById('sdcTableBody').innerHTML = '';
-    sdcApplyFilter(document.getElementById('sdcFilter')?.value || '');
+    if (!sdcTableHidden) sdcApplyFilter(document.getElementById('sdcFilter')?.value || '');
     await sdcSavePriceSheet();
 }

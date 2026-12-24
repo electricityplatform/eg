@@ -337,6 +337,20 @@ function sdcOrderColumns(cols) {
     return out;
 }
 
+// الجدول ما بيترسمش غير لما المستخدم يطلبه (عشان الموقع ما يعلقش)
+let sdcTableHidden = false;
+
+function sdcSetTableVisible(show) {
+    sdcTableHidden = !show;
+    ['sdcSheetContainer', 'sdcRowsCount', 'sdcFilter', 'keyPinBtn'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = show ? '' : 'none';
+    });
+    const btn = document.getElementById('sdcShowTableBtn');
+    if (btn) btn.style.display = show ? 'none' : '';
+    if (show) sdcApplyFilter(document.getElementById('sdcFilter')?.value || '');
+}
+
 function sdcRenderPriceTable(columns, rows) {
     columns = sdcOrderColumns(columns);
     sdcTableCols = columns;
@@ -365,6 +379,7 @@ function sdcRenderPriceTable(columns, rows) {
                 <span>تحديث</span>
             </button>
             <button type="button" onclick="sdcQOpen()" class="btn btn-sm btn-warning">تسعير سريع</button>
+            <button type="button" id="sdcShowTableBtn" onclick="sdcSetTableVisible(true)" class="btn btn-sm btn-outline">عرض الجدول</button>
             <button type="button" onclick="sdcSavePriceSheet()" class="btn btn-sm btn-success text-white gap-1.5">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>
                 <span>حفظ التعديلات لقاعدة البيانات</span>
@@ -393,7 +408,7 @@ function sdcRenderPriceTable(columns, rows) {
     // العمود المميز (اسم الموديل / مجموعة التوافق): بيتسجّل مرة واحدة هنا، والتثبيت نفسه بيتفعّل بالزرار.
     // مهم: applyKeyPinState بتصفّر حالة التثبيت، فما ننادهاش مع كل بحث؛ enableExcelPasteAndDragFill بتعيد تطبيق التثبيت لوحدها بعد إعادة رسم الصفوف.
     applyKeyPinState(document.getElementById('editableUsersTable'), sdcSearchCol);
-    sdcApplyFilter('');
+    sdcSetTableVisible(false);
 }
 
 // يسحب القيم الحالية من الخلايا الظاهرة ويحفظها في النسخة الشغالة
