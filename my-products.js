@@ -409,6 +409,7 @@ function sdcRenderPriceTable(columns, rows) {
     // مهم: applyKeyPinState بتصفّر حالة التثبيت، فما ننادهاش مع كل بحث؛ enableExcelPasteAndDragFill بتعيد تطبيق التثبيت لوحدها بعد إعادة رسم الصفوف.
     applyKeyPinState(document.getElementById('editableUsersTable'), sdcSearchCol);
     sdcSetTableVisible(false);
+    sdcQOpen();   // التسعير السريع يفتح مباشرة
 }
 
 // يسحب القيم الحالية من الخلايا الظاهرة ويحفظها في النسخة الشغالة

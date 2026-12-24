@@ -93,18 +93,65 @@ function sdcQShown() {
 }
 
 async function sdcQOpen() {
+    const body = document.getElementById('sdcBody');
+    if (!body) return;
     sdcSyncInputs();
+    const tbody = document.getElementById('sdcTableBody');
+    if (tbody) tbody.innerHTML = '';
+    sdcQ = { cat: '', sub: '', view: 'all', find: '', sel: new Set() };
+    document.getElementById('sdcQBox')?.remove();
+    [...body.children].forEach(el => { el.style.display = 'none'; });
+    const box = document.createElement('div');
+    box.id = 'sdcQBox';
+    box.className = 'flex-1 min-h-0 flex flex-col gap-2';
+    box.innerHTML = '<p class="text-center py-8"><span class="loading loading-spinner"></span></p>';
+    body.appendChild(box);
     await sdcQLoadModels();
-    sdcQ = { cat: '', sub: '', view: 'all', sel: new Set() };
-    document.getElementById('sdcQDlg')?.remove();
-    const d = document.createElement('dialog');
-    d.id = 'sdcQDlg';
-    d.className = 'modal';
-    d.innerHTML = `<div class="modal-box w-full max-w-lg p-3 flex flex-col gap-2" style="height:88vh" id="sdcQBox"></div>`;
-    document.body.appendChild(d);
-    d.addEventListener('close', () => d.remove());
-    d.showModal();
-    sdcQList();
+    if (box.isConnected) sdcQList();
+}
+
+function sdcQShowTable() {
+    document.getElementById('sdcQBox')?.remove();
+    [...document.getElementById('sdcBody').children].forEach(el => { el.style.display = ''; });
+    sdcSetTableVisible(true);
+}
+
+// المعروض: بعد الفلاتر والبحث، ومترتب أبجدياً (والأرقام بالترتيب الصح)
+function sdcQSorted() {
+    const needle = sdcQKey(sdcQ.find);
+    const name = i => sdcQInfo(sdcWorkRows[i]).devices[0]?.name || '';
+    return sdcQShown()
+        .filter(i => !needle || [String(sdcWorkRows[i][sdcSearchCol] || ''), ...sdcQInfo(sdcWorkRows[i]).devices.flatMap(d => [d.name, d.code, d.batt])]
+            .some(t => sdcQKey(t).includes(needle)))
+        .sort((a, b) => name(a).localeCompare(name(b), 'en', { numeric: true, sensitivity: 'base' }));
+}
+
+// الصفوف بتترسم 40 في المرة وبتكمل مع التمرير عشان الجهاز ما يهنجش
+let sdcQVisible = [], sdcQDrawn = 0;
+
+function sdcQRow(i) {
+    const r = sdcWorkRows[i];
+    const prices = sdcTableCols.filter(c => !sdcIsReadonlyCol(c) && !/desc|وصف/i.test(c)).map(c => sdcNorm(r[c])).filter(Boolean);
+    return `<label class="flex items-center gap-2 p-2 rounded-lg border border-base-300">
+        <input type="checkbox" class="checkbox" value="${i}" ${sdcQ.sel.has(i) ? 'checked' : ''}>
+        <span class="flex-1">${sdcQLabel(r)}</span>
+        <span class="text-xs opacity-60">${sdcEsc(prices.join(' | '))}</span></label>`;
+}
+
+function sdcQMore() {
+    const list = document.getElementById('sdcQRows');
+    if (!list || sdcQDrawn >= sdcQVisible.length) return;
+    list.insertAdjacentHTML('beforeend', sdcQVisible.slice(sdcQDrawn, sdcQDrawn + 40).map(sdcQRow).join(''));
+    sdcQDrawn += 40;
+}
+
+function sdcQRows() {
+    const list = document.getElementById('sdcQRows');
+    sdcQVisible = sdcQSorted();
+    sdcQDrawn = 0;
+    list.scrollTop = 0;
+    list.innerHTML = sdcQVisible.length ? '' : '<p class="text-center opacity-60 py-6">لا توجد نتائج</p>';
+    sdcQMore();
 }
 
 function sdcQChips(key, items) {
@@ -114,33 +161,34 @@ function sdcQChips(key, items) {
 
 function sdcQList() {
     const box = document.getElementById('sdcQBox');
-    const top = box.querySelector('#sdcQRows')?.scrollTop || 0;
     const all = sdcWorkRows.flatMap(r => sdcQInfo(r).devices.flatMap(d => sdcQCats(d.name)));
     const uniq = a => [...new Set(a)].filter(Boolean).sort((x, y) => x.localeCompare(y, 'en', { numeric: true }));
-    const priceCols = sdcTableCols.filter(c => !sdcIsReadonlyCol(c) && !/desc|وصف/i.test(c));
     box.innerHTML = `
-        <div class="flex justify-between items-center"><b>تسعير سريع</b><button type="button" class="btn btn-sm btn-ghost" data-a="close">✕</button></div>
+        <div class="flex gap-2"><input id="sdcQFind" type="search" value="${sdcEsc(sdcQ.find).replace(/"/g, '&quot;')}" placeholder="ابحث باسم الجهاز أو رقم الطراز" class="input input-bordered input-sm flex-1" dir="auto">
+        <button type="button" class="btn btn-sm btn-ghost" data-a="table">عرض الجدول</button></div>
         ${sdcQChips('cat', [['', 'الكل'], ...uniq(all.map(c => c.cat)).map(v => [v, v])])}
         ${sdcQ.cat ? sdcQChips('sub', [['', 'الكل'], ...uniq(all.filter(c => c.cat === sdcQ.cat).map(c => c.sub)).map(v => [v, v])]) : ''}
         ${sdcQChips('view', [['all', 'الكل'], ['no', 'لسه ماتسعرش'], ['yes', 'أسعاري']])}
         <div class="flex gap-2"><button type="button" class="btn btn-sm" data-a="all">تحديد كل المعروض</button><button type="button" class="btn btn-sm" data-a="clear">إلغاء التحديد</button></div>
-        <div id="sdcQRows" class="flex-1 overflow-y-auto space-y-1">${sdcQShown().map(i => {
-            const r = sdcWorkRows[i];
-            return `<label class="flex items-center gap-2 p-2 rounded-lg border border-base-300">
-                <input type="checkbox" class="checkbox" value="${i}" ${sdcQ.sel.has(i) ? 'checked' : ''}>
-                <span class="flex-1">${sdcQLabel(r)}</span>
-                <span class="text-xs opacity-60">${sdcEsc(priceCols.map(c => sdcNorm(r[c])).filter(Boolean).join(' | '))}</span></label>`;
-        }).join('') || '<p class="text-center opacity-60 py-6">لا توجد صفوف</p>'}</div>
+        <div id="sdcQRows" class="flex-1 min-h-0 overflow-y-auto space-y-1"></div>
         <button type="button" class="btn btn-success text-white" data-a="card"></button>`;
-    box.querySelector('#sdcQRows').scrollTop = top;
+    const list = box.querySelector('#sdcQRows');
+    list.onscroll = () => { if (list.scrollTop + list.clientHeight > list.scrollHeight - 600) sdcQMore(); };
+    let timer = 0;
+    box.querySelector('#sdcQFind').oninput = e => {
+        sdcQ.find = e.target.value;
+        clearTimeout(timer);
+        timer = setTimeout(() => { if (list.isConnected) sdcQRows(); }, 200);
+    };
+    sdcQRows();
     sdcQCount();
     box.onclick = e => {
         const b = e.target.closest('button');
         if (!b) return;
         const { k, v, a } = b.dataset;
-        if (k) { sdcQ[k] = v; if (k === 'cat') sdcQ.sub = ''; sdcQ.sel.clear(); sdcQList(); }
-        else if (a === 'close') document.getElementById('sdcQDlg').close();
-        else if (a === 'all') { sdcQShown().forEach(i => sdcQ.sel.add(i)); sdcQList(); }
+        if (k) { sdcQ[k] = v; if (k === 'cat') sdcQ.sub = ''; sdcQList(); }
+        else if (a === 'table') sdcQShowTable();
+        else if (a === 'all') { sdcQSorted().forEach(i => sdcQ.sel.add(i)); sdcQList(); }
         else if (a === 'clear') { sdcQ.sel.clear(); sdcQList(); }
         else if (a === 'card') sdcQCard();
     };
@@ -187,9 +235,9 @@ async function sdcQApply() {
         .map(i => [i.dataset.col, i.value.trim()]);
     if (!values.length) return;
     sdcQ.sel.forEach(idx => values.forEach(([col, v]) => { sdcWorkRows[idx][col] = v; }));
-    document.getElementById('sdcQDlg').close();
-    // نفضي الجدول قبل إعادة الرسم عشان الخلايا القديمة ما ترجعش فوق القيم الجديدة
-    document.getElementById('sdcTableBody').innerHTML = '';
-    if (!sdcTableHidden) sdcApplyFilter(document.getElementById('sdcFilter')?.value || '');
+    const save = document.querySelector('#sdcQBox [data-a="save"]');
+    save.disabled = true;
     await sdcSavePriceSheet();
+    sdcQ.sel.clear();
+    if (document.getElementById('sdcQBox')) sdcQList();
 }
