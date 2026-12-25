@@ -157,7 +157,7 @@ function sdcQFit(keepNav) {
     box.style.zIndex = keepNav ? '25' : '40';
 }
 window.addEventListener('resize', () => {
-    if (document.getElementById('sdcQBox')) sdcQFit(!document.querySelector('#sdcQBox [data-a="save"]'));
+    if (document.getElementById('sdcQBox')) sdcQFit(sdcQWide.matches || !document.querySelector('#sdcQBox [data-a="save"]'));
 });
 
 const sdcQNum = n => Number(n).toLocaleString('ar-EG');
@@ -248,8 +248,24 @@ function sdcQChips(key, items, cls) {
         `<button type="button" data-k="${key}" data-v="${sdcEsc(v)}" class="${sdcQ[key] === v ? 'on' : ''}" aria-pressed="${sdcQ[key] === v}">${sdcEsc(l)}</button>`).join('')}</div>`;
 }
 
-function sdcQList() {
+// تقسيم الشاشة: للكمبيوتر بس (شاشة عريضة وماوس)، مش للموبايل المفرود أو التابلت
+const sdcQWide = window.matchMedia('(min-width:900px) and (hover:hover) and (pointer:fine)');
+sdcQWide.addEventListener('change', () => { if (document.querySelector('#sdcQBox #sdcQRows, #sdcQBox [data-a="save"]')) sdcQList(); });
+
+function sdcQPanes() {
     const box = document.getElementById('sdcQBox');
+    const split = sdcQWide.matches;
+    if (split && !box.querySelector('#sqMain')) {
+        box.onclick = box.onchange = box.oninput = null;
+        box.innerHTML = '<div id="sqMain" class="sq-pane"></div><div id="sqSide" class="sq-pane"></div>';
+    }
+    if (!split && box.querySelector('#sqMain')) box.innerHTML = '';
+    box.classList.toggle('sq-split', split);
+    return split ? [box.querySelector('#sqMain'), box.querySelector('#sqSide')] : [box, null];
+}
+
+function sdcQList() {
+    const [box, side] = sdcQPanes();
     const all = sdcWorkRows.flatMap(sdcQCatsOf);
     const counts = {};
     sdcWorkRows.forEach(r => new Set(sdcQCatsOf(r).map(c => c.cat)).forEach(c => { counts[c] = (counts[c] || 0) + 1; }));
@@ -258,12 +274,14 @@ function sdcQList() {
     const scroll = box.querySelector('.sq-scroll')?.scrollTop || 0;
     box.innerHTML = sdcQHead('خطوة ١ من ٢: اختار الأجهزة') + `
         <div class="sq-scroll">
+            <div class="sq-tools">
             <input id="sdcQFind" type="search" class="sq-find" placeholder="اسم الجهاز أو رقم الطراز" aria-label="بحث" dir="auto">
             ${sdcQChips('cat', [['', 'الكل'], ...uniq(all.map(c => c.cat)).map(v => [v, `${v} ${counts[v]}`])], 'sq-chips')}
             ${sdcQ.cat ? sdcQChips('sub', [['', 'الكل'], ...uniq(all.filter(c => c.cat === sdcQ.cat).map(c => c.sub)).map(v => [v, v])], 'sq-chips sq-small') : ''}
             ${sdcQChips('view', [['all', 'الكل'], ['no', 'لسه ماتسعرش'], ['yes', 'أسعاري']], 'sq-seg')}
             <label class="sq-pick"><span>عرض أسعار</span>
                 <select id="sdcQSel">${sdcQGroups(sdcTableCols).map(([q]) => `<option value="${sdcEsc(q)}" ${q === sdcQ.q ? 'selected' : ''}>${sdcEsc(sdcQName(q))}</option>`).join('')}</select></label>
+            </div>
             <div class="sq-info"><button type="button" data-a="all"></button><span id="sdcQTotal"></span></div>
             <div class="sq-grid sq-th"><span></span><span>الجهاز</span><span>جملة</span><span>قطاعي</span></div>
             <div id="sdcQRows"></div>
@@ -282,6 +300,7 @@ function sdcQList() {
         clearTimeout(timer);
         timer = setTimeout(() => { if (list.isConnected) sdcQRows(); }, 200);
     };
+    if (side && !side.firstElementChild) sdcQCard(side, true);
     sdcQRows();
     box.querySelector('.sq-scroll').scrollTop = scroll;
     box.onclick = e => {
@@ -310,6 +329,7 @@ function sdcQList() {
 
 function sdcQCount() {
     const box = document.getElementById('sdcQBox');
+    sdcQSideSync();
     const b = box.querySelector('[data-a="card"]');
     b.textContent = sdcQ.sel.size ? `سعّر المحدد (${sdcQ.sel.size})` : 'حدد الأجهزة الأول';
     b.disabled = !sdcQ.sel.size;
@@ -323,46 +343,64 @@ function sdcQCount() {
 const sdcQName = q => (q || 'السعر').replace(/oled/i, 'OLED').replace(/incell/i, 'Incell');
 const sdcQCountTitle = n => n === 1 ? 'تسعير جهاز واحد' : n === 2 ? 'تسعير جهازين'
     : `تسعير ${sdcQNum(n)} ${n % 100 >= 3 && n % 100 <= 10 ? 'أجهزة' : 'جهاز'}`;
-function sdcQCard() {
-    const box = document.getElementById('sdcQBox');
+// اسم الأجهزة المختارة وعددها فوق خانات التسعير
+function sdcQSideSync() {
+    const box = document.querySelector('#sdcQBox .sq-devs')?.closest('.sq-pane, #sdcQBox');
+    if (!box) return;
+    box.querySelector('.sq-devs').innerHTML = sdcQ.sel.size
+        ? [...sdcQ.sel].map(i => `<span dir="ltr">${sdcEsc(sdcQShort(sdcQInfo(sdcWorkRows[i]).devices[0]?.name || '').replace(/^galaxy\s*/i, '').replace(/\s*\(?\b20\d\d\)?$/, ''))}</span>`).join('')
+        : '<em>علّم على الأجهزة من القائمة اللي على اليمين</em>';
+    const title = box.querySelector('.sq-count');
+    if (title) title.textContent = sdcQ.sel.size ? sdcQCountTitle(sdcQ.sel.size) : 'التسعير';
+    box.querySelector('[data-a="save"]').disabled = !sdcQ.sel.size || !sdcQValues().length;
+}
+
+function sdcQCard(box = document.getElementById('sdcQBox'), split = false) {
     const names = { d: 'الوصف', w: 'جملة (ج.م)', r: 'قطاعي (ج.م)', p: 'السعر (ج.م)' };
     const groups = sdcQGroups(sdcTableCols);
-    const listScroll = box.querySelector('.sq-scroll').scrollTop;
-    const picked = new Set([sdcQ.q]);
-    let mode = 'p';
+    const listScroll = split ? 0 : box.querySelector('.sq-scroll').scrollTop;
+    // على الكمبيوتر الاختيارات بتفضل زي ما هي بعد الحفظ
+    if (!split || !sdcQ.picked) sdcQ.picked = new Set([sdcQ.q]);
+    if (!split || sdcQ.mode === undefined) sdcQ.mode = 'p';
+    const picked = sdcQ.picked;
     box.onchange = null;
-    box.innerHTML = sdcQHead(`خطوة ٢ من ٢: ${sdcQTitle()}`, sdcQCountTitle(sdcQ.sel.size), 'back', false) + `
+    box.innerHTML = (split ? '<header class="sq-head"><div class="sq-titles"><h2 class="sq-count"></h2><p>Enter للحفظ</p></div></header>'
+        : sdcQHead(`خطوة ٢ من ٢: ${sdcQTitle()}`, sdcQCountTitle(sdcQ.sel.size), 'back', false)) + `
         <div class="sq-scroll">
-            <div class="sq-devs">${[...sdcQ.sel].map(i => `<span dir="ltr">${sdcEsc(sdcQShort(sdcQInfo(sdcWorkRows[i]).devices[0]?.name || '').replace(/^galaxy\s*/i, '').replace(/\s*\(?\b20\d\d\)?$/, ''))}</span>`).join('')}</div>
+            <div class="sq-devs"></div>
             <h3>هتسجّل إيه؟</h3>
             <div class="sq-seg">${[['p', 'سعر فقط'], ['', 'سعر ووصف'], ['d', 'وصف فقط']].map(([v, l]) => `<button type="button" data-mode="${v}">${l}</button>`).join('')}</div>
             <h3>اختار الخامة (تقدر تختار أكتر من واحدة)</h3>
             <div class="sq-quals">${groups.map(([q]) => `<button type="button" data-pick="${sdcEsc(q)}">${sdcEsc(sdcQName(q))}</button>`).join('')}</div>
-            ${groups.map(([q, cols]) => `<section class="sq-card" data-q="${sdcEsc(q)}"><h4 dir="auto">${sdcEsc(sdcQName(q))}</h4>
+            <div class="sq-cards">${groups.map(([q, cols]) => `<section class="sq-card" data-q="${sdcEsc(q)}"><h4 dir="auto">${sdcEsc(sdcQName(q))}</h4>
                 <div class="sq-fields">${cols.map(c => `<label class="${c.kind === 'd' || c.kind === 'p' ? 'wide' : ''}" data-kind="${c.kind}"><span>${names[c.kind]}</span>
                     <input data-col="${sdcEsc(c.col)}" data-kind="${c.kind}" placeholder="بدون تغيير" ${c.kind === 'd' ? '' : 'inputmode="decimal"'} dir="auto"></label>`).join('')}</div>
-            </section>`).join('')}
+            </section>`).join('')}</div>
         </div>
         <footer class="sq-foot"><p>الخانة الفاضية مابتغيّرش القديم</p><button type="button" class="sq-main" data-a="save">حفظ الأسعار</button></footer>`;
-    sdcQFit(false);
+    sdcQFit(split);
 
-    const ready = () => { box.querySelector('[data-a="save"]').disabled = !sdcQValues().length; };
+    const ready = () => { box.querySelector('[data-a="save"]').disabled = !sdcQ.sel.size || !sdcQValues().length; };
     const paint = () => {
         const mark = (el, on) => { el.classList.toggle('on', on); el.setAttribute('aria-pressed', on); };
-        box.querySelectorAll('[data-mode]').forEach(b => mark(b, b.dataset.mode === mode));
+        box.querySelectorAll('[data-mode]').forEach(b => mark(b, b.dataset.mode === sdcQ.mode));
         box.querySelectorAll('[data-pick]').forEach(b => mark(b, picked.has(b.dataset.pick)));
         box.querySelectorAll('.sq-card').forEach(c => {
-            c.querySelectorAll('label').forEach(l => { l.hidden = mode !== '' && (l.dataset.kind === 'd') !== (mode === 'd'); });
+            c.querySelectorAll('label').forEach(l => { l.hidden = sdcQ.mode !== '' && (l.dataset.kind === 'd') !== (sdcQ.mode === 'd'); });
             c.hidden = !picked.has(c.dataset.q) || [...c.querySelectorAll('label')].every(l => l.hidden);
         });
         ready();
     };
     paint();
+    sdcQSideSync();
     box.oninput = ready;
+    box.onkeydown = e => {
+        if (e.key === 'Enter' && e.target.matches('input[data-col]') && !box.querySelector('[data-a="save"]').disabled) sdcQApply();
+    };
     box.onclick = e => {
         const b = e.target.closest('button');
         if (!b) return;
-        if (b.dataset.mode !== undefined) { mode = b.dataset.mode; paint(); }
+        if (b.dataset.mode !== undefined) { sdcQ.mode = b.dataset.mode; paint(); }
         else if (b.dataset.pick !== undefined) {
             picked.has(b.dataset.pick) ? picked.delete(b.dataset.pick) : picked.add(b.dataset.pick);
             paint();
@@ -382,6 +420,7 @@ function sdcQValues() {
 async function sdcQApply() {
     const values = sdcQValues();
     if (!values.length) return;
+    const undo = [...sdcQ.sel].map(idx => [idx, { ...sdcWorkRows[idx] }]);
     sdcQ.sel.forEach(idx => values.forEach(([col, v]) => { sdcWorkRows[idx][col] = v; }));
     const save = document.querySelector('#sdcQBox [data-a="save"]');
     save.disabled = true;
@@ -390,15 +429,21 @@ async function sdcQApply() {
     const box = document.getElementById('sdcQBox');
     if (!box) return;
     // الحفظ فشل أو مفيش تغيير: نفضل في نفس الشاشة عشان اللي اتكتب مايضيعش
-    if (sdcTableRows === before) { save.disabled = false; return; }
+    if (sdcTableRows === before) {
+        undo.forEach(([idx, row]) => { sdcWorkRows[idx] = row; });
+        save.disabled = false;
+        return;
+    }
     box.oninput = null;
     sdcQ.sel.clear();
+    const side = box.querySelector('#sqSide');
+    if (side) side.innerHTML = '';
     sdcQList();
 }
 
 document.head.insertAdjacentHTML('beforeend', `<style>
 #sdcQBox{--bg:#F3F5F4;--sf:#fff;--ink:#101412;--sub:#5E6A64;--line:rgba(16,20,18,.12);--lime:#C6F832;--tint:#F4FBE0;--link:#4C6B00;
-    position:fixed;top:0;left:0;right:0;max-width:520px;margin:0 auto;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);direction:rtl;text-align:right}
+    position:fixed;top:0;left:0;right:0;max-width:900px;margin:0 auto;container-type:inline-size;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);direction:rtl;text-align:right}
 html.dark #sdcQBox,html.dk #sdcQBox,html[data-theme="electricity-dark"] #sdcQBox{--bg:#0B0E13;--sf:#161A21;--ink:#F4F5F7;--sub:#9CA3AF;--line:#2A2F38;--tint:#141911;--link:#C6F832}
 #sdcQBox,#sdcQBox button,#sdcQBox input,#sdcQBox select{font-family:'Cairo',sans-serif;font-weight:700}
 #sdcQBox [hidden]{display:none!important}
@@ -407,7 +452,7 @@ html.dark #sdcQBox,html.dk #sdcQBox,html[data-theme="electricity-dark"] #sdcQBox
 #sdcQBox button{cursor:pointer}
 #sdcQBox button:disabled{cursor:default;opacity:.45}
 #sdcQBox :focus-visible{outline:2px solid var(--link);outline-offset:2px}
-html body:has(#sdcQBox [data-a="save"]) nav.bottom-nav.bottom-nav{display:none!important}
+html body:has(#sdcQBox:not(.sq-split) [data-a="save"]) nav.bottom-nav.bottom-nav{display:none!important}
 .sq-head{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px}
 .sq-titles{flex:1;min-width:0}
 .sq-titles h2{font-size:19px;line-height:1.5}
@@ -457,4 +502,28 @@ html body:has(#sdcQBox [data-a="save"]) nav.bottom-nav.bottom-nav{display:none!i
 .sq-fields label{min-width:0;font-size:12px;color:var(--sub)}
 .sq-fields .wide{grid-column:1/-1}
 .sq-fields input{width:100%;height:48px;margin-top:4px;padding:0 12px;text-align:center;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px}
+.sq-tools{display:flex;flex-direction:column}
+.sq-tools>*{min-width:0}
+.sq-cards{display:grid;grid-template-columns:minmax(0,1fr);column-gap:12px;align-items:start}
+.sq-devs em{font-style:normal;font-size:13px;color:var(--sub);padding:8px 0}
+/* الموبايل المفرود والتابلت ونص شاشة الكمبيوتر العريض */
+@container (min-width:600px){
+    .sq-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center}
+    .sq-tools>*{margin:0;padding-top:0}
+    .sq-tools .sq-find{order:1}.sq-tools .sq-seg{order:2}.sq-tools .sq-chips{order:3}.sq-tools .sq-pick{order:4}
+    .sq-tools .sq-small{order:5;grid-column:1/-1}
+    .sq-tools .sq-seg button{height:38px}
+    .sq-grid{grid-template-columns:28px minmax(0,1fr) 100px 100px;gap:12px}
+    .sq-name{font-size:15px}
+    .sq-quals{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+    .sq-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* الكمبيوتر: اختيار على اليمين وتسعير على الشمال */
+#sdcQBox.sq-split{flex-direction:row;max-width:1280px}
+.sq-pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;container-type:inline-size}
+#sqSide{border-inline-start:1px solid var(--line)}
+.sq-split .sq-devs{flex-wrap:wrap;max-height:84px;overflow-y:auto}
+.sq-split [data-a="card"]{display:none}
+.sq-split .sq-actions{justify-content:flex-start}
+.sq-split .sq-ghost{height:42px}
 </style>`);
