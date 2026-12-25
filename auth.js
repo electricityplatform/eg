@@ -162,16 +162,9 @@ async function handleTempPasswordSubmit(e) {
     if (ph) ph.value = t.phone;
 }
 
-function loginAsVisitor() {
-    if (typeof staffClear === 'function') staffClear();
-    currentUserId = null;
-    currentUserRole = "";
-    currentUserName = "";
-    currentUserPhone = "";
-    if (heartbeatInterval) clearInterval(heartbeatInterval);
-    saveSession(false);
-    renderMainDashboard();
-    loadDynamicMenuIntoSidebar();
+function loginAsVisitor() {   // دخول الزائر ملغي: أي استدعاء يرجّع لشاشة الدخول
+    clearSession();
+    renderLoginScreen();
 }
 
 // ================= تسجيل الخروج =================
@@ -215,6 +208,7 @@ function saveSession(persist) {
 
 function clearSession() {
     try {
+        localStorage.removeItem('app_token');
         localStorage.removeItem(APP_SESSION_KEY);
         sessionStorage.removeItem(APP_SESSION_KEY);
     } catch (e) { /* مش مشكلة */ }
@@ -240,6 +234,7 @@ function restoreSession() {
         return false;
     }
     if (!s.id) return false;
+    if (!localStorage.getItem('app_token')) { clearSession(); return false; }   // جلسة قديمة من غير تذكرة
 
     currentUserId = s.id;
     currentUserRole = s.role || '';
