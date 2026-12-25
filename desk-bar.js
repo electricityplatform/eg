@@ -57,6 +57,11 @@
     ${T} .s3-tg{left:0}
     ${T} .s3-dl{left:52px;background:#C8FF2E}
     ${T} .s3-dl span,${T} .nk-cartbtn,${T} .s3-bell{display:none!important}
+    /* صفحة التسعير (طبقة ثابتة): تبدأ من تحت الشريط */
+    html body #sdcQBox{top:var(--dk-nav-h,76px)!important;bottom:0!important}
+    html body:has(#sdcQBox:not(.sq-split) [data-a="save"]) #sdcQBox{top:0!important}
+    /* النور الأحمر (كل الجودات في النواقص): الشريط شفاف فيندمج مع الصفحة */
+    html:has(#appContainer) body main:has(#mprBox.nk-allout) nav.bottom-nav.bottom-nav{background:transparent!important;box-shadow:none!important}
     }`;
     document.head.appendChild(style);
 })();
