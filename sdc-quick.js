@@ -244,6 +244,7 @@ function sdcQRow(i) {
     const single = cols.some(c => c.kind === 'p');
     return `<label class="sq-grid sq-row">
         <input type="checkbox" class="sq-check" value="${i}" ${sdcQ.sel.has(i) ? 'checked' : ''}>
+        <span class="sq-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#101412" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
         <span class="sq-body">${sdcQLabel(r)}${desc ? `<span class="sq-sub" dir="auto">${sdcEsc(desc)}</span>` : ''}</span>
         <span class="sq-num">${val(single ? 'p' : 'w')}</span><span class="sq-num">${single ? '' : val('r')}</span></label>`;
 }
@@ -305,8 +306,9 @@ function sdcQList() {
             <label class="sq-pick"><span>عرض أسعار</span>
                 <select id="sdcQSel">${sdcQGroups(sdcTableCols).map(([q]) => `<option value="${sdcEsc(q)}" ${q === sdcQ.q ? 'selected' : ''}>${sdcEsc(sdcQName(q))}</option>`).join('')}</select></label>
             </div>
-            <div class="sq-info"><button type="button" data-a="all"></button><span id="sdcQTotal"></span></div>
-            <div class="sq-grid sq-th"><span></span><span>الجهاز</span><span>جملة</span><span>قطاعي</span></div>
+            <div class="sq-grid sq-th">
+                <label class="sq-all"><input type="checkbox" id="sqAll" class="sq-check"><span class="sq-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#101412" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span><b>تحديد الكل</b> <em id="sdcQTotal"></em></span></label>
+                <span>جملة</span><span>قطاعي</span></div>
             <div id="sdcQRows"></div>
         </div>
         <footer class="sq-foot sq-actions">
@@ -326,25 +328,33 @@ function sdcQList() {
     if (side && !side.firstElementChild) sdcQCard(side, true);
     sdcQRows();
     box.querySelector('.sq-scroll').scrollTop = scroll;
+    sdcQ.chipPos ||= {};
+    box.querySelectorAll('.sq-chips').forEach(el => {
+        const key = el.firstElementChild?.dataset.k;
+        el.scrollLeft = sdcQ.chipPos[key] || 0;
+        el.onscroll = () => { sdcQ.chipPos[key] = el.scrollLeft; };
+    });
     box.onclick = e => {
         const b = e.target.closest('button');
         if (!b) return;
         const { k, v, a } = b.dataset;
-        if (k) { sdcQ[k] = v; if (k === 'cat') sdcQ.sub = ''; sdcQList(); }
+        if (k) { sdcQ[k] = v; if (k === 'cat') { sdcQ.sub = ''; if (sdcQ.chipPos) delete sdcQ.chipPos.sub; } sdcQList(); }
         else if (a === 'exit') sdcQExit();
         else if (a === 'table') sdcQShowTable();
         else if (a === 'more') sdcQMore();
-        else if (a === 'all') {
-            const vis = sdcQSorted(), off = vis.every(i => sdcQ.sel.has(i));
-            vis.forEach(i => off ? sdcQ.sel.delete(i) : sdcQ.sel.add(i));
-            sdcQList();
-        }
         else if (a === 'clear') { sdcQ.sel.clear(); sdcQList(); }
         else if (a === 'card') sdcQCard();
     };
     box.onchange = e => {
         if (e.target.id === 'sdcQSel') { sdcQ.q = e.target.value; sdcQList(); return; }
         if (e.target.type !== 'checkbox') return;
+        if (e.target.id === 'sqAll') {
+            const on = e.target.checked;
+            sdcQVisible.forEach(i => on ? sdcQ.sel.add(i) : sdcQ.sel.delete(i));
+            box.querySelectorAll('.sq-row .sq-check').forEach(c => { c.checked = on; });
+            sdcQCount();
+            return;
+        }
         e.target.checked ? sdcQ.sel.add(Number(e.target.value)) : sdcQ.sel.delete(Number(e.target.value));
         sdcQCount();
     };
@@ -357,9 +367,12 @@ function sdcQCount() {
     b.textContent = sdcQ.sel.size ? `سعّر المحدد (${sdcQ.sel.size})` : 'حدد الأجهزة الأول';
     b.disabled = !sdcQ.sel.size;
     box.querySelector('[data-a="clear"]').disabled = !sdcQ.sel.size;
-    const every = sdcQVisible.length && sdcQVisible.every(i => sdcQ.sel.has(i));
-    box.querySelector('[data-a="all"]').textContent = every ? 'إلغاء تحديد المعروض' : 'تحديد كل المعروض';
-    box.querySelector('#sdcQTotal').textContent = `${sdcQNum(sdcQVisible.length)} جهاز`;
+    const picked = sdcQVisible.filter(i => sdcQ.sel.has(i)).length;
+    const all = box.querySelector('#sqAll');
+    all.checked = !!picked && picked === sdcQVisible.length;
+    all.indeterminate = !!picked && picked < sdcQVisible.length;
+    all.disabled = !sdcQVisible.length;
+    box.querySelector('#sdcQTotal').textContent = `(${sdcQNum(sdcQVisible.length)})`;
 }
 
 // ---------- الخطوة ٢: التسعير ----------
@@ -467,7 +480,7 @@ async function sdcQApply() {
 document.head.insertAdjacentHTML('beforeend', `<style>
 #sdcQBox{--bg:#F3F5F4;--sf:#fff;--ink:#101412;--sub:#5E6A64;--line:rgba(16,20,18,.12);--lime:#C6F832;--tint:#F4FBE0;--link:#4C6B00;
     position:fixed;top:0;left:0;right:0;max-width:900px;margin:0 auto;container-type:inline-size;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);direction:rtl;text-align:right}
-html.dark #sdcQBox,html.dk #sdcQBox,html[data-theme="electricity-dark"] #sdcQBox{--bg:#0B0E13;--sf:#161A21;--ink:#F4F5F7;--sub:#9CA3AF;--line:#2A2F38;--tint:#141911;--link:#C6F832}
+html.dark #sdcQBox,html.dk #sdcQBox,html[data-theme="electricity-dark"] #sdcQBox{--bg:#0B0E13;--sf:#161A21;--ink:#F4F5F7;--sub:#9CA3AF;--line:#2A2F38;--tint:#141911;--link:#C6F832;color-scheme:dark}
 #sdcQBox,#sdcQBox button,#sdcQBox input,#sdcQBox select{font-family:'Cairo',sans-serif;font-weight:700}
 #sdcQBox [hidden]{display:none!important}
 :where(#sdcQBox button){background:transparent;border:0;color:inherit}
@@ -492,16 +505,23 @@ html body:has(#sdcQBox:not(.sq-split) [data-a="save"]) nav.bottom-nav.bottom-nav
 .sq-seg button{height:42px;border-radius:10px;font-size:13px}
 .sq-pick{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--sub)}
 .sq-pick select{flex:1;height:44px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--sf);color:var(--ink);font-size:14px}
-.sq-info{display:flex;justify-content:space-between;align-items:center;padding:12px 0 8px;font-size:12px;color:var(--sub)}
-.sq-info button{color:var(--link);font-size:14px}
 .sq-grid{display:grid;grid-template-columns:28px minmax(0,1fr) 56px 56px;gap:8px;align-items:center;margin:0 -14px;padding:10px 14px;border-bottom:1px solid var(--line)}
 .sq-th{position:sticky;top:0;z-index:1;background:var(--sf);font-size:12px;color:var(--sub);padding-block:8px}
-.sq-th span:nth-child(n+3),.sq-num{text-align:center;overflow-wrap:anywhere;font-size:13px}
+.sq-th>span,.sq-num{text-align:center;overflow-wrap:anywhere;font-size:13px}
 .sq-row{cursor:pointer}
 .sq-row:has(:checked){background:var(--tint)}
-.sq-check{appearance:none;width:26px;height:26px;border:2px solid var(--line);border-radius:8px;display:grid;place-items:center}
-.sq-check:checked{background:var(--lime);border-color:var(--lime)}
-.sq-check:checked::after{content:"✓";color:#111;font-size:15px}
+.sq-check{position:absolute;opacity:0;width:1px;height:1px}
+.sq-tick{grid-column:1;grid-row:1;width:26px;height:26px;box-sizing:border-box;border:2px solid var(--sub);border-radius:8px;display:grid;place-items:center}
+.sq-tick svg{visibility:hidden}
+.sq-check:checked+.sq-tick{background:#C6F832!important;border-color:#C6F832!important}
+.sq-check:checked+.sq-tick svg{visibility:visible}
+.sq-check:focus-visible+.sq-tick{outline:2px solid var(--link);outline-offset:2px}
+.sq-row{position:relative}
+.sq-th{margin-top:10px!important}
+.sq-all{grid-column:1/3;position:relative;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--ink)}
+.sq-all em{font-style:normal;color:var(--sub)}
+.sq-check:indeterminate+.sq-tick{background:#C6F832!important;border-color:#C6F832!important}
+.sq-check:indeterminate+.sq-tick::after{content:"";width:12px;height:3px;border-radius:2px;background:#101412}
 .sq-body{min-width:0}
 .sq-name,.sq-sub{display:block;text-align:right;overflow-wrap:anywhere}
 .sq-dev{display:block}
