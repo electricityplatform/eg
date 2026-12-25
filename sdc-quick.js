@@ -75,16 +75,27 @@ function sdcQLabel(row) {
 }
 
 // الأعمدة متجمعة حسب الجودة: جملة / وصف / قطاعي
+// توحيد كتابة اسم الخامة: (أ/ا)، (ى/ي)، (ة/ه)، التشكيل، "ال"، وترتيب الكلمات
+const sdcQFold = t => String(t).toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640\u200c-\u200f"'()]/g, '')
+    .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .split(/[_\-\s]+/)
+    .filter(w => w && !/^(wholesale|retail|description|descr|desc|price|prices|(ال|و|ب)?(سعر|وصف|جمله|قطاعي))$/.test(w))
+    .map(w => w.replace(/^ال(?=.{3})/, ''))
+    .sort().join(' ');
+
 function sdcQGroups(cols) {
     const g = new Map();
     cols.filter(c => !sdcIsReadonlyCol(c)).forEach(c => {
         const s = String(c).toLowerCase();
         const kind = /desc|وصف/.test(s) ? 'd' : /wholesale|جمل/.test(s) ? 'w' : /retail|قطاع/.test(s) ? 'r' : 'p';
-        const key = s.replace(/(wholesale|retail|description|descr|desc|price|سعر|الوصف|وصف|جملة|جمله|قطاعى|قطاعي)/g, ' ').replace(/[_\-\s]+/g, ' ').trim();
-        if (!g.has(key)) g.set(key, []);
-        g.get(key).push({ col: c, kind });
+        const key = sdcQFold(s);
+        // الاسم المعروض: زي ما هو مكتوب في أول عمود للخامة
+        const label = s.replace(/["'“”«»]/g, ' ').split(/[_\-\s]+/).filter(w => !/^(wholesale|retail|description|descr|desc|price|prices|(ال)?(سعر|وصف|جملة|جمله|قطاعى|قطاعي))$/.test(w)).join(' ').trim();
+        if (!g.has(key)) g.set(key, { label, cols: [] });
+        g.get(key).cols.push({ col: c, kind });
     });
-    return [...g];
+    return [...g.values()].map(x => [x.label, x.cols]);
 }
 
 // فئات الصف من اسمه (صف المجموعة ممكن يبقى في أكتر من فئة)
@@ -121,7 +132,13 @@ async function sdcQOpen() {
     [...body.children].forEach(el => { el.style.display = 'none'; });
     const box = document.createElement('div');
     box.id = 'sdcQBox';
-    body.appendChild(box);
+    document.body.appendChild(box);
+    const watch = new MutationObserver(() => {
+        if (body.isConnected && box.isConnected) return;
+        box.remove();
+        watch.disconnect();
+    });
+    watch.observe(document.getElementById('appContainer'), { childList: true });
     box.innerHTML = sdcQHead('خطوة ١ من ٢: اختار الأجهزة') + '<p class="sq-wait"><span class="loading loading-spinner"></span></p>';
     box.onclick = e => { if (e.target.closest('[data-a="exit"]')) sdcQExit(); };
     sdcQFit(true);
@@ -158,8 +175,16 @@ function sdcQHead(step, title, back = 'exit', table = true) {
     </header>`;
 }
 
+// رجوع من الخطوة ١: نفس زرار رجوع التطبيق (عشان history يفضل مظبوط)
 function sdcQExit() {
-    sdcOpenBrand(sdcBrands.indexOf(sdcBrand));
+    document.querySelector('#appContainer button[onclick^="sdcOpenBrand"]')?.click();
+}
+
+// زر رجوع التليفون (بتناديه utils.js): في الخطوة ٢ بيرجع للخطوة ١
+function sdcQBack() {
+    const back = document.querySelector('#sdcQBox [data-a="back"]');
+    back?.click();
+    return !!back;
 }
 
 function sdcQShowTable() {
@@ -382,6 +407,7 @@ html.dark #sdcQBox,html.dk #sdcQBox,html[data-theme="electricity-dark"] #sdcQBox
 #sdcQBox button{cursor:pointer}
 #sdcQBox button:disabled{cursor:default;opacity:.45}
 #sdcQBox :focus-visible{outline:2px solid var(--link);outline-offset:2px}
+html body:has(#sdcQBox [data-a="save"]) nav.bottom-nav.bottom-nav{display:none!important}
 .sq-head{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px}
 .sq-titles{flex:1;min-width:0}
 .sq-titles h2{font-size:19px;line-height:1.5}

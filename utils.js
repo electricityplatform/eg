@@ -389,6 +389,8 @@ function emptyTableRowHtml(colspan, message) {
 
     // بيقفل أعلى نافذة مفتوحة (نافذة الصورة الشخصية أو القائمة الجانبية). بيرجّع true لو قفل حاجة.
     function closeTopOverlay() {
+        // خطوة ٢ في تسعير التاجر: الرجوع يرجّع للخطوة ١
+        if (typeof sdcQBack === 'function' && sdcQBack()) return true;
         // كارت تأكيد تسجيل الخروج: نقفله بزر "إلغاء" بتاعه (لو مش لاقيه نشيل الكلاس/العنصر)
         const lo = document.getElementById('logoutConfirmModal');
         if (lo && (lo.classList.contains('modal-open') || lo.hasAttribute('open'))) {
