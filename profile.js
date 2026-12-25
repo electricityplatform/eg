@@ -61,7 +61,7 @@ async function handleDeletePersonalProfile() {
 
         if (data && data.success) {
             alert(data.message || "تم حذف المستخدم بنجاح");
-            loginAsVisitor();
+            logoutUser();
         } else {
             alert(data?.message || "فشل العثور على المستخدم للحذف");
         }

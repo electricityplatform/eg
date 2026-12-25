@@ -16,18 +16,16 @@ function signupField(label, inner) {
 }
 
 function renderSignupScreen() {
-    const inputCls = 'input input-bordered bg-base-200 w-full text-center';
-    const selectCls = 'select select-bordered bg-base-200 w-full text-center cursor-pointer';
+    const inputCls = 'a3-input';
+    const selectCls = 'a3-input';
     const eye = `<svg id="signupEyeIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path></svg>`;
 
     document.getElementById('appContainer').innerHTML = `
-        <div class="auth-screen">
-            <div class="auth-hero teal-floral">
-                <div class="brand"><span class="brand-chip">${logoImg()}</span><span>ELECTRICITY</span></div>
-            </div>
-            <div class="auth-card" style="max-height:calc(100dvh - 140px);overflow-y:auto">
-                <div class="auth-avatar">${uiIcon('user', 'w-9 h-9')}</div>
-                <h1 class="text-center font-bold text-lg text-primary mb-4">إنشاء حساب</h1>
+        <div class="auth-screen a3">
+            ${a3Hero(true)}
+            <div class="a3-side"><div class="a3-card">
+                <div class="a3-badge">${uiIcon('user', 'a3-ico')}</div>
+                <h1>إنشاء حساب</h1>
                 <form id="signupForm" onsubmit="handleSignupSubmit(event)" class="space-y-3">
                     ${signupField('نوع الحساب', `
                         <select id="signupRole" required onchange="onSignupRoleChange()" class="${selectCls}">
@@ -49,15 +47,15 @@ function renderSignupScreen() {
 
                     ${signupField('رمز المرور', `
                         <div class="relative">
-                            <input type="password" id="signupPassword" required minlength="6" autocomplete="new-password" class="${inputCls} pl-12" dir="ltr" placeholder="••••••••">
+                            <input type="password" id="signupPassword" required minlength="6" autocomplete="new-password" class="${inputCls}" dir="ltr" placeholder="••••••••">
                             <button type="button" onclick="togglePasswordVisibility('signupPassword', 'signupEyeIcon')" class="absolute left-3 top-1/2 -translate-y-1/2 text-base-content/50 hover:text-primary focus:outline-none p-1" aria-label="إظهار أو إخفاء رمز المرور">${eye}</button>
                         </div>`)}
                     ${signupField('تأكيد رمز المرور', `<input type="password" id="signupPassword2" required autocomplete="new-password" class="${inputCls}" dir="ltr" placeholder="••••••••">`)}
 
-                    <button type="submit" id="signupSubmitBtn" class="btn btn-primary w-48 mx-auto flex">إنشاء الحساب</button>
+                    <button type="submit" id="signupSubmitBtn" class="a3-btn">إنشاء الحساب</button>
                 </form>
-                <div class="auth-foot" onclick="renderLoginScreen()">لديك حساب بالفعل؟ تسجيل الدخول</div>
-            </div>
+                <button type="button" class="a3-link" onclick="renderLoginScreen()">لديك حساب بالفعل؟ <b>تسجيل الدخول</b></button>
+            </div></div>
         </div>
     `;
 }
@@ -68,8 +66,8 @@ function onSignupRoleChange() {
     const box = document.getElementById('signupPlaceBox');
     if (!role) { box.classList.add('hidden'); return; }
 
-    const inputCls = 'input input-bordered bg-base-200 w-full text-center';
-    const selectCls = 'select select-bordered bg-base-200 w-full text-center cursor-pointer';
+    const inputCls = 'a3-input';
+    const selectCls = 'a3-input';
     document.getElementById('signupNameBox').innerHTML = signupField(role.nameLabel, `<input type="text" id="signupPlaceName" required maxlength="80" class="${inputCls}" dir="auto">`);
     document.getElementById('signupCityBox').innerHTML = signupField(role.cityLabel, `<select id="signupCity" required onchange="updateRegionsDropdown('signupCity','signupRegion','signupArea')" class="${selectCls}">${getGovernoratesOptionsHtml()}</select>`);
     document.getElementById('signupRegionBox').innerHTML = signupField(role.regionLabel, `<select id="signupRegion" required onchange="updateAreasDropdown('signupRegion','signupArea')" class="${selectCls}"><option value="">اختر المحافظة أولاً...</option></select>`);

@@ -13,11 +13,16 @@ function introStorageSet(key, value) {
     try { localStorage.setItem(key, value); } catch (e) { /* التخزين غير متاح، نكمل عادي */ }
 }
 
-// ---------- 2) Onboarding (أول مرة بس) ----------
+// ---------- الهيدر الموحد (لوجو 3S) ----------
+function a3Hero(small) {
+    return `<div class="a3-hero${small ? ' small' : ''}"><img src="logo-3s.webp" alt="3S Spare Parts" draggable="false"></div>`;
+}
+
+// ---------- 2) الكروت التعريفية (أول مرة بس) ----------
 const ONBOARDING_SLIDES = [
-    { icon: 'cart', title: 'قارن أسعار التجار', text: 'اطّلع على سعر كل قطعة غيار عند أكثر من تاجر في مكان واحد.' },
-    { icon: 'link', title: 'التوافقات', text: 'تعرّف على القطع المتوافقة مع كل موديل قبل الشراء.' },
-    { icon: 'bell', title: 'تنبيهات الصيانة', text: 'راجع ملاحظات تركيب قطعة الغيار لتتجنب الأخطاء الشائعة.' }
+    { icon: 'bolt', title: 'أهلاً بك في 3S', text: 'كل ما يخص قطع غيار الهواتف في مكان واحد، للتاجر والفني.' },
+    { icon: 'store', title: 'للتاجر: أدر متجرك باحتراف', list: ['اعرض منتجاتك أمام الفنيين', 'سجّل نواقصك بدقة وسهولة', 'اعرف توافقات كل قطعة', 'نظّم حسابات زبائنك'] },
+    { icon: 'device', title: 'للفني: شغلك أسهل وأدق', list: ['نظّم حساباتك في مكان واحد', 'اعرف أحسن عروض التجار', 'حدّد جهازك والقطعة المناسبة له'] }
 ];
 let _onbDone = null;
 let _onbIndex = 0;
@@ -27,23 +32,23 @@ function renderOnboardingScreen(done, index = 0) {
     _onbIndex = index;
     const s = ONBOARDING_SLIDES[index];
     const isLast = index === ONBOARDING_SLIDES.length - 1;
-    const dots = ONBOARDING_SLIDES.map((_, k) => `<span class="onb-dot ${k === index ? 'active' : ''}"></span>`).join('');
+    const dots = ONBOARDING_SLIDES.map((_, k) => `<span class="a3-dot${k === index ? ' on' : ''}"></span>`).join('');
+    const body = s.list
+        ? `<ul class="a3-list">${s.list.map(t => `<li>${t}</li>`).join('')}</ul>`
+        : `<p class="a3-text">${s.text}</p>`;
 
     document.getElementById('appContainer').innerHTML = `
-        <div class="auth-screen">
-            <button type="button" class="intro-skip" onclick="finishOnboarding()">تخطي</button>
-            <div class="auth-hero teal-floral">
-                <div class="brand"><span>3S</span></div>
-            </div>
-            <div class="auth-card">
-                <div class="auth-avatar">${uiIcon(s.icon, 'w-9 h-9')}</div>
-                <h1 class="text-center font-bold text-lg text-primary mb-2">${s.title}</h1>
-                <p class="text-center text-sm text-base-content/70 mb-6 px-2">${s.text}</p>
-                <div class="onb-dots">${dots}</div>
-                <button type="button" class="btn btn-primary w-40 mx-auto mt-5 mb-6" onclick="nextOnboarding()">${isLast ? 'ابدأ' : 'التالي'}</button>
-            </div>
-        </div>
-    `;
+        <div class="auth-screen a3">
+            <button type="button" class="a3-skip" onclick="finishOnboarding()">تخطي</button>
+            ${a3Hero()}
+            <div class="a3-side"><div class="a3-card">
+                <div class="a3-badge">${uiIcon(s.icon, 'a3-ico')}</div>
+                <h1>${s.title}</h1>
+                ${body}
+                <div class="a3-dots">${dots}</div>
+                <button type="button" class="a3-btn" onclick="nextOnboarding()">${isLast ? 'ابدأ' : 'التالي'}</button>
+            </div></div>
+        </div>`;
 }
 
 function nextOnboarding() {
@@ -55,7 +60,7 @@ function nextOnboarding() {
 }
 
 function finishOnboarding() {
-    introStorageSet('onboarding_done', '1');
+    introStorageSet('onboarding_done_3s', '1');
     if (typeof _onbDone === 'function') _onbDone();
 }
 
@@ -66,29 +71,22 @@ function showLoginFromWelcome() {
 
 function renderWelcomeScreen() {
     document.getElementById('appContainer').innerHTML = `
-        <div class="auth-screen">
-            <div class="auth-hero teal-floral">
-                <div class="brand"><span>3S</span></div>
-            </div>
-            <div class="auth-card">
-                <div class="auth-avatar">${uiIcon('bolt', 'w-9 h-9')}</div>
-                <h1 class="text-center font-bold text-lg text-primary mb-2">أهلاً بك في 3S</h1>
-                <p class="text-center text-sm text-base-content/70 mb-6 px-2">منصتك لقطع غيار الهواتف: أسعار التجار، التوافقات، وملاحظات التركيب.</p>
-                <div class="flex flex-col items-center gap-3">
-                    <button type="button" class="btn btn-primary w-64" onclick="showLoginFromWelcome()">دخول</button>
-                    <button type="button" class="btn btn-outline btn-primary w-64" onclick="loginAsVisitor()">الدخول كزائر</button>
-                <button type="button" class="btn btn-primary w-64" onclick="renderSignupScreen()">إنشاء حساب جديد</button>
-                </div>
-                <div class="auth-foot"onclick="renderSignupScreen()">ليس لديك حساب؟ إنشاء حساب</div>
-            </div>
-        </div>
-    `;
+        <div class="auth-screen a3">
+            ${a3Hero()}
+            <div class="a3-side"><div class="a3-card">
+                <div class="a3-badge">${uiIcon('bolt', 'a3-ico')}</div>
+                <h1>أهلاً بك في 3S</h1>
+                <p class="a3-text">منصتك لقطع غيار الهواتف: أسعار التجار، التوافقات، وملاحظات التركيب.</p>
+                <button type="button" class="a3-btn" onclick="showLoginFromWelcome()">دخول</button>
+                <button type="button" class="a3-btn ghost" onclick="renderSignupScreen()">إنشاء حساب جديد</button>
+            </div></div>
+        </div>`;
 }
 
 // ---------- ربط السلسلة بشاشة الدخول ----------
 // بعد فتح التطبيق من غير جلسة محفوظة: الشرائح التعريفية (أول مرة بس) ثم شاشة الترحيب.
 function runIntroFlow() {
-    if (introStorageGet('onboarding_done') === '1') {
+    if (introStorageGet('onboarding_done_3s') === '1') {
         renderWelcomeScreen();
     } else {
         renderOnboardingScreen(renderWelcomeScreen);
