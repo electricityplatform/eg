@@ -19,6 +19,8 @@ async function sdcQLoadModels() {
 let sdcQIdx = null;
 const sdcQCache = new Map();
 
+const sdcQBatts = b => String(b || '').split(/[,،\/]/).map(sdcQKey).filter(Boolean);
+
 function sdcQIndex() {
     const slug = String(sdcBrandSlug(sdcBrand)).toLowerCase();
     if (sdcQIdx && sdcQIdx.slug === slug && sdcQIdx.size === sdcQModels.length) return sdcQIdx;
@@ -27,7 +29,7 @@ function sdcQIndex() {
     (same.length ? same : sdcQModels).forEach(m => {
         const k = sdcQKey(m.name);
         if (!names.has(k)) names.set(k, m);
-        String(m.batt).split(/[,،\/]/).map(sdcQKey).filter(Boolean).forEach(x => { if (!batts.has(x)) batts.set(x, m); });
+        sdcQBatts(m.batt).forEach(x => { if (!batts.has(x)) batts.set(x, []); batts.get(x).push(m); });
     });
     sdcQCache.clear();
     sdcQIdx = { slug, size: sdcQModels.length, names, batts };
@@ -47,8 +49,8 @@ function sdcQInfo(row) {
     const text = String(row[sdcSearchCol] || '');
     let devices = sdcQCache.get(text);
     if (!devices) {
-        devices = text.split(/[,،\/|\n]| \+ /).map(p => p.trim()).filter(Boolean)
-            .map(p => idx.names.get(sdcQKey(p)) || idx.batts.get(sdcQKey(p)) || { name: p, code: '', batt: '' });
+        devices = text.split(/[,،\/|\n]| \+ /).map(p => p.replace(/\(\s*منفرد\s*\)/g, '').trim()).filter(Boolean)
+            .map(p => idx.names.get(sdcQKey(p)) || idx.batts.get(sdcQKey(p))?.[0] || { name: p, code: '', batt: '' });
         devices.sort((a, b) => sdcQCompare(a.name, b.name));
         sdcQCache.set(text, devices);
     }
@@ -56,20 +58,32 @@ function sdcQInfo(row) {
     return { devices, battery };
 }
 
-// "Galaxy Note 20 Ultra 5G" ← الاسم + (5G أو السنة) في السطر الصغير
-function sdcQSplit(name) {
-    const short = sdcQShort(name).trim();
-    const m = short.match(/^(.*?)\s*\(?\b(4G|5G|20\d\d)\)?$/i);
-    return m && m[1] ? [m[1], m[2]] : [short, ''];
+// الماركة في سطر ("Samsung Galaxy" / "Redmi") واسم الموديل كامل في سطر ("Note 20 Ultra 5G")
+function sdcQSplit(full) {
+    const text = String(full || '').trim();
+    let brand = text.match(/^(?:(?:samsung|galaxy|xiaomi|redmi|apple|huawei|honor|oppo|realme|itel|nokia|vivo|tecno|techno|infinix|htc)\s+)*/i)[0].trim();
+    let name = text.slice(brand.length).trim();
+    // "Redmi 9": الرقم لوحده مالوش معنى، فالكلمة اللي قبله تفضل مع الاسم
+    if (/^\d/.test(name) && brand) {
+        const words = brand.split(/\s+/);
+        name = `${words.pop()} ${name}`;
+        brand = words.join(' ');
+    }
+    if (sdcBrandSlug(sdcBrand) === 'samsung') {
+        if (!brand) brand = 'Samsung Galaxy';
+        else if (/^galaxy$/i.test(brand)) brand = `Samsung ${brand}`;
+    }
+    // الرقم مايتفصلش عن الاسم لو السطر ضاق
+    return [brand || sdcBrand, name.replace(/ (?=[\d(])/g, '\u00a0')];
 }
 
 function sdcQLabel(row) {
     const { devices, battery } = sdcQInfo(row);
     const shown = battery ? devices.slice(0, 1) : devices;
+    const line = (cls, text) => text ? `<span class="${cls}" dir="ltr">${sdcEsc(text)}</span>` : '';
     return shown.map(d => {
-        const [name, tag] = sdcQSplit(d.name);
-        const sub = [tag, d.code, battery ? d.batt : ''].filter(Boolean).join(' · ');
-        return `<span class="sq-name" dir="ltr">${sdcEsc(name)}</span>${sub ? `<span class="sq-sub" dir="ltr">${sdcEsc(sub)}</span>` : ''}`;
+        const [brand, name] = sdcQSplit(d.name);
+        return `<span class="sq-dev">${line('sq-brand', brand)}${line('sq-name', name)}${line('sq-code', d.code)}${battery ? line('sq-batt', d.batt) : ''}</span>`;
     }).join('')
         + (battery && devices.length > 1 ? `<span class="sq-sub">+${devices.length - 1} أجهزة بنفس البطارية</span>` : '');
 }
@@ -193,6 +207,15 @@ function sdcQShowTable() {
     sdcSetTableVisible(true);
 }
 
+// كل الكلام اللي الصف بيتلاقى بيه في البحث
+function sdcQSearchDevices(row) {
+    const { devices, battery } = sdcQInfo(row);
+    if (!battery) return devices.flatMap(d => [d.name, d.code]);
+    const idx = sdcQIndex();
+    return devices.flatMap(d => [d, ...sdcQBatts(d.batt).flatMap(k => idx.batts.get(k) || [])])
+        .flatMap(d => [d.name, d.code, d.batt]);
+}
+
 // المعروض: بعد الفلاتر والبحث، ومترتب أبجدياً (والأرقام بالترتيب الصح)
 function sdcQSorted() {
     const needle = sdcQKey(sdcQ.find);
@@ -200,7 +223,7 @@ function sdcQSorted() {
     let list;
     if (needle) {
         list = sdcWorkRows.map((r, i) => i).filter(i => [String(sdcWorkRows[i][sdcSearchCol] || ''),
-            ...sdcQInfo(sdcWorkRows[i]).devices.flatMap(d => [d.name, d.code, d.batt])].some(t => sdcQKey(t).includes(needle)));
+            ...sdcQSearchDevices(sdcWorkRows[i])].some(t => sdcQKey(t).includes(needle)));
     } else list = sdcQShown();
     return list.sort((a, b) => sdcQCompare(name(a), name(b)));
 }
@@ -275,7 +298,7 @@ function sdcQList() {
     box.innerHTML = sdcQHead('خطوة ١ من ٢: اختار الأجهزة') + `
         <div class="sq-scroll">
             <div class="sq-tools">
-            <input id="sdcQFind" type="search" class="sq-find" placeholder="اسم الجهاز أو رقم الطراز" aria-label="بحث" dir="auto">
+            <input id="sdcQFind" type="search" class="sq-find" placeholder="${/batter|بطاري/i.test(sdcPart + ' ' + sdcPartSuffix(sdcPart)) ? 'الاسم أو رقم الطراز أو كود البطارية' : 'اسم الجهاز أو رقم الطراز'}" aria-label="بحث" dir="auto">
             ${sdcQChips('cat', [['', 'الكل'], ...uniq(all.map(c => c.cat)).map(v => [v, `${v} ${counts[v]}`])], 'sq-chips')}
             ${sdcQ.cat ? sdcQChips('sub', [['', 'الكل'], ...uniq(all.filter(c => c.cat === sdcQ.cat).map(c => c.sub)).map(v => [v, v])], 'sq-chips sq-small') : ''}
             ${sdcQChips('view', [['all', 'الكل'], ['no', 'لسه ماتسعرش'], ['yes', 'أسعاري']], 'sq-seg')}
@@ -348,7 +371,7 @@ function sdcQSideSync() {
     const box = document.querySelector('#sdcQBox .sq-devs')?.closest('.sq-pane, #sdcQBox');
     if (!box) return;
     box.querySelector('.sq-devs').innerHTML = sdcQ.sel.size
-        ? [...sdcQ.sel].map(i => `<span dir="ltr">${sdcEsc(sdcQShort(sdcQInfo(sdcWorkRows[i]).devices[0]?.name || '').replace(/^galaxy\s*/i, '').replace(/\s*\(?\b20\d\d\)?$/, ''))}</span>`).join('')
+        ? [...sdcQ.sel].map(i => `<span dir="ltr">${sdcEsc(sdcQSplit(sdcQInfo(sdcWorkRows[i]).devices[0]?.name)[1])}</span>`).join('')
         : '<em>علّم على الأجهزة من القائمة اللي على اليمين</em>';
     const title = box.querySelector('.sq-count');
     if (title) title.textContent = sdcQ.sel.size ? sdcQCountTitle(sdcQ.sel.size) : 'التسعير';
@@ -481,6 +504,11 @@ html body:has(#sdcQBox:not(.sq-split) [data-a="save"]) nav.bottom-nav.bottom-nav
 .sq-check:checked::after{content:"✓";color:#111;font-size:15px}
 .sq-body{min-width:0}
 .sq-name,.sq-sub{display:block;text-align:right;overflow-wrap:anywhere}
+.sq-dev{display:block}
+.sq-dev+.sq-dev{margin-top:8px}
+.sq-brand,.sq-code,.sq-batt{display:block;text-align:right;overflow-wrap:anywhere}
+.sq-brand,.sq-code{font-size:11px;color:var(--sub)}
+.sq-batt{font-size:15px;color:var(--link)}
 .sq-name{font-size:14px}
 .sq-sub{font-size:11px;color:var(--sub)}
 .sq-more{width:100%;height:44px;margin-top:10px;border:1px solid var(--line);border-radius:14px}
