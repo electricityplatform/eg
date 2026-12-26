@@ -223,6 +223,102 @@
     // معاينة المزامنة بتاخد timeout من قاعدة البيانات: من غير رسالة منبثقة، والشاشة نفسها بتتصرف مع الخطأ
     if (typeof cadmSyncRows === 'function') cadmSyncRows = async () => (await rpcS('compat_sync_preview')) || [];
 
+    // ================= حالة المزامنة (أحمر = محتاج مزامنة، أخضر = تمام، رمادي = مقدرناش نتأكد) =================
+    let noStatusFn = false;
+    async function syncRows(brand, part) {
+        if (!noStatusFn) {
+            try { return (await rpcS('compat_sync_status', { p_brand: brand, p_part: part })) || []; }
+            catch (e) { if (!/Could not find the function|schema cache/i.test(e.message)) throw e; noStatusFn = true; }
+        }
+        return ((await rpcS('compat_sync_preview')) || []).filter(r => r.brand === brand && r.part === part);
+    }
+    async function syncCheck(pairs, onStep) {
+        const out = []; let i = 0;
+        const one = async () => {
+            while (i < pairs.length) {
+                const x = Object.assign({}, pairs[i++]);
+                try { x.rows = (await syncRows(x.brand, x.part)).filter(r => pendingCount(r) > 0); x.state = x.rows.length ? 'red' : 'green'; }
+                catch (e) { x.state = 'unknown'; x.err = e.message; x.rows = []; }
+                out.push(x); if (onStep) onStep(out.length, pairs.length);
+            }
+        };
+        await Promise.all([one(), one(), one()]);
+        return out.sort((a, b) => a.brand.localeCompare(b.brand) || GROUPABLE.indexOf(a.part) - GROUPABLE.indexOf(b.part));
+    }
+    // كل (ماركة × قطعة) ليها مجموعات
+    async function syncAllPairs() {
+        const out = [];
+        for (const part of GROUPABLE) {
+            const groups = (await rpcS('compat_admin_list', { p_part: part })) || [];
+            new Set([].concat(...groups.map(g => (g.members || []).map(m => m.brand)))).forEach(brand => out.push({ brand, part }));
+        }
+        return out;
+    }
+    function syncDetails(x) {
+        const sum = k => x.rows.reduce((n, r) => n + (r[k] || 0), 0);
+        const lines = [['أجهزة هتاخد اسم مجموعتها', sum('to_write')], ['أكواد بطارية هتتكتب', sum('battery_writes')],
+            ['موديلات جديدة هتتضاف', sum('new_models')], ['أجهزة هيتشال منها الاسم القديم', sum('to_clear')],
+            ['مجموعات لسه ما اتنشرتش', x.rows.filter(r => r.action !== 'ok').length]];
+        return lines.filter(l => l[1]).map(l => l[0] + ': ' + l[1]).join(' · ');
+    }
+    async function syncRun(list, say) {
+        const red = list.filter(x => x.state === 'red'); if (!red.length) return;
+        const codes = [].concat(...red.map(x => x.rows.filter(r => r.battery_writes).map(r => r.group)));
+        if (!confirm('هتنشر على الموقع:\n' + red.map(x => cadmBrandName(x.brand) + ' · ' + LBL[x.part]).join('\n')
+            + (codes.length ? '\n\nالأسماء دي هتتكتب كأكواد بطارية، راجعها:\n' + codes.slice(0, 30).join('، ') + (codes.length > 30 ? ' ...' : '') : '') + '\nتكمّل؟')) return;
+        const out = [];
+        for (const x of red) {
+            try { out.push(String(await rpcS('compat_sync_run', { p_brand: x.brand, p_part: x.part }))); }
+            catch (e) { out.push('✖ ' + cadmBrandName(x.brand) + ' · ' + LBL[x.part] + ': ' + e.message); }
+        }
+        say(out.join('\n'), out.some(t => t.startsWith('✖')));
+    }
+    const SYNC_TAG = { red: ['محتاج مزامنة', 'r'], green: ['متزامن', 'g'], unknown: ['مقدرناش نتأكد', 'n'] };
+    // كارت الحالة لقطعة في عيلة ماركات
+    function syncCard(slugs, part) {
+        const card = el('div', 'hub-card'), head = el('div', 'hub-top'), body = el('div', 'hub-meta'), act = el('div', 'hub-row'), msg = msgBox();
+        add(card, head, body, act, msg);
+        card.refresh = async () => {
+            head.innerHTML = ''; act.innerHTML = ''; body.textContent = 'جاري فحص المزامنة...';
+            const list = await syncCheck(slugs.map(brand => ({ brand, part })));
+            const state = list.some(x => x.state === 'red') ? 'red' : list.some(x => x.state === 'unknown') ? 'unknown' : 'green';
+            head.innerHTML = ''; add(head, el('b', '', 'المزامنة: ' + LBL[part]), el('span', 'hub-tag ' + SYNC_TAG[state][1], SYNC_TAG[state][0]));
+            body.textContent = list.filter(x => x.state !== 'green').map(x => cadmBrandName(x.brand) + ': ' + (x.err || syncDetails(x))).join('\n');
+            body.style.whiteSpace = 'pre-line';
+            act.innerHTML = '';
+            if (state === 'red') act.append(btn('زامن دلوقتي', async () => { await syncRun(list, msg.say); await card.refresh(); }, 'pri big'));
+            if (state === 'unknown') act.append(btn('افحص تاني', () => card.refresh(), 'big'));
+        };
+        card.refresh();
+        return card;
+    }
+    async function syncScreen() {
+        const box = shell('renderCompatAdminScreen()', 'المزامنة', 'كل الموجود على الموقع');
+        const msg = msgBox(), prog = el('div', 'hub-note'), list = el('div'), foot = el('div', 'hub-row');
+        add(box, msg, prog, list, foot);
+        async function load() {
+            list.innerHTML = ''; foot.innerHTML = ''; prog.textContent = 'جاري الفحص...';
+            let res;
+            try { res = await syncCheck(await syncAllPairs(), (n, t) => { prog.textContent = 'بنفحص ' + n + ' من ' + t; }); }
+            catch (e) { prog.textContent = ''; return msg.say(e.message, true); }
+            const open = res.filter(x => x.state !== 'green');
+            prog.textContent = open.length ? '' : 'كل حاجة متزامنة ✔';
+            list.innerHTML = '';
+            open.forEach(x => {
+                const c = el('div', 'hub-card');
+                add(c, add(el('div', 'hub-top'), el('b', '', cadmBrandName(x.brand) + ' · ' + LBL[x.part]), el('span', 'hub-tag ' + SYNC_TAG[x.state][1], SYNC_TAG[x.state][0])),
+                    el('div', 'hub-meta', x.err || syncDetails(x)));
+                if (x.rows.length) c.append(el('div', 'hub-meta', 'المجموعات: ' + x.rows.slice(0, 15).map(r => r.group).join('، ') + (x.rows.length > 15 ? ' ...' : ''), { dir: 'auto' }));
+                if (x.state === 'red') c.append(add(el('div', 'hub-row'), btn('زامن', async () => { await syncRun([x], msg.say); await load(); }, 'pri')));
+                list.append(c);
+            });
+            foot.innerHTML = '';
+            if (open.some(x => x.state === 'red')) foot.append(btn('زامن الكل', async () => { await syncRun(open, msg.say); await load(); }, 'pri big'));
+            foot.append(btn('افحص تاني', load, 'big'));
+        }
+        await load();
+    }
+
     // ================= 1+2) الماركة ← القطعة =================
     function decorate(box) {
         injectStyle();
@@ -269,12 +365,28 @@
                 const cov = (await rpcS('compat_admin_coverage')) || [];
                 if (!document.body.contains(partsHost) || fam() !== F) return;
                 GROUPABLE.forEach(k => { rows[k].textContent = partStats(cov, F.slugs, k).pct + '% مكتمل'; });
+                syncCheck([].concat(...GROUPABLE.map(part => F.slugs.map(brand => ({ brand, part }))))).then(res => {
+                    if (fam() !== F) return;
+                    GROUPABLE.forEach(k => {
+                        const mine = res.filter(x => x.part === k);
+                        const st = mine.some(x => x.state === 'red') ? 'red' : mine.some(x => x.state === 'unknown') ? 'unknown' : 'green';
+                        rows[k].append(' ', el('span', 'hub-tag ' + SYNC_TAG[st][1], SYNC_TAG[st][0]));
+                    });
+                });
             } catch (e) { GROUPABLE.forEach(k => { rows[k].textContent = ''; }); }
         }
         q.oninput = paintGrid;
         const advBtn = el('button', 'hub-adv', 'أدوات متقدمة (مفاتيح التشغيل، إضافة ماركة أو قطعة، المزامنة، التغطية)', { type: 'button' });
         advBtn.onclick = () => { adv.style.display = adv.style.display === 'none' ? '' : 'none'; };
-        add(root, q, grid, partsHost, advBtn, adv);
+        const syncBtn = el('button', 'hub-prow', null, { type: 'button', onclick: syncScreen });
+        const syncTag = el('span', 'hub-tag n', 'جاري الفحص...');
+        add(syncBtn, el('span', '', 'المزامنة (كل الموقع)'), syncTag);
+        syncAllPairs().then(p => syncCheck(p)).then(res => {
+            const red = res.filter(x => x.state === 'red').length, unk = res.filter(x => x.state === 'unknown').length;
+            syncTag.className = 'hub-tag ' + (red ? 'r' : unk ? 'n' : 'g');
+            syncTag.textContent = red ? 'محتاج مزامنة: ' + red : unk ? 'مقدرناش نتأكد' : 'كله متزامن';
+        }).catch(() => { syncTag.textContent = 'مقدرناش نتأكد'; });
+        add(root, syncBtn, q, grid, partsHost, advBtn, adv);
         box.append(root);
         paintGrid(); paintParts();
     }
@@ -300,7 +412,7 @@
             el('span', 'hub-pill g', 'لها مجموعات ' + S.covered),
             el('span', 'hub-pill r', 'بدون مجموعة ' + S.missing),
             D.net ? el('span', 'hub-pill y', 'مقترحة ' + D.sug.length) : null));
-        box.append(top);
+        box.append(top, syncCard(F.slugs, key));
         const step = (n, title, sub, fn) => {
             const s = el('div', 'hub-step' + (fn ? '' : ' off'), null, { role: 'button', tabIndex: 0 });
             add(s, el('div', 'hub-num', String(n)), add(el('div'), el('b', '', title), el('small', '', sub)));
@@ -801,6 +913,7 @@
             try { const g = (await rpcS('compat_admin_list', { p_part: H.key })) || []; cadm.groupsAll = g; groups = g.filter(x => (x.members || []).some(m => F.slugs.includes(m.brand))); }
             catch (e) { msg.say(e.message, true); }
             C = C || await codeBook(F.slugs);
+            syncHost.innerHTML = ''; syncHost.append(syncCard(F.slugs, H.key));
             sub(); paint();
         }
         const taken = excl => { const t = {}; (cadm.groupsAll || []).forEach(g => { if (g.group !== excl) (g.members || []).forEach(m => { t[mkey(m.brand, m.model)] = g.group; }); }); return t; };
@@ -819,7 +932,7 @@
                     try { const cf = await cadmBatteryCheck(members.map(m => ({ group: name, brand: m.brand, model: m.model }))); if (cf.length) { if (confirm('فيه ' + cf.length + ' تعارض في كود البطارية. هنفتح الجدول القديم عشان تحسمهم.\nتكمّل؟')) openLegacy(); return; } }
                     catch (e) { return msg.say(e.message, true); }
                 }
-                try { msg.say(String(await cadmRpc('compat_admin_save_group', { p_part: H.key, p_group: name, p_members: members, p_old_group: g.group }, 'حفظ المجموعة') || 'تم الحفظ')); editing = null; await reload(); }
+                try { msg.say(String(await rpcS('compat_admin_save_group', { p_part: H.key, p_group: name, p_members: members, p_old_group: g.group }) || 'تم الحفظ')); editing = null; await reload(); }
                 catch (e) { msg.say(e.message, true); }
             }, 'pri');
             const del = btn('مسح المجموعة', async () => {
@@ -860,7 +973,8 @@
             GROUPABLE.forEach(k => tabs.append(el('button', 'hub-tab' + (k === H.key ? ' on' : ''), LBL[k], { type: 'button', onclick: () => { H.key = k; editing = null; open.clear(); paintTabs(); reload(); } })));
         }
         q.oninput = () => { if (C) paint(); };
-        add(box, q, tabs, msg, list, btn('+ مجموعة يدوية', () => manualScreen(null, 'published'), 'pri big'));
+        const syncHost = el('div');
+        add(box, q, tabs, syncHost, msg, list, btn('+ مجموعة يدوية', () => manualScreen(null, 'published'), 'pri big'));
         box.lastChild.style.marginTop = '14px';
         paintTabs(); await reload();
     }
@@ -910,7 +1024,8 @@
         const box = shell(back, 'مجموعة يدوية', famAr(F) + ' · ' + LBL[key]);
         const members = (preset || []).map(m => ({ brand: m.brand, model: m.model }));
         const nameIn = el('input', 'hub-in', null, { placeholder: 'اسم المجموعة (اختياري)', dir: 'auto' }), msg = msgBox();
-        add(box, el('div', 'hub-note', 'اختار الأجهزة اللي بتتوافق مع بعض. لو سبت الاسم فاضي هيتسمّى تلقائيًا.'), nameIn);
+        const sync = syncCard(F.slugs, key);
+        add(box, sync, el('div', 'hub-note', 'اختار الأجهزة اللي بتتوافق مع بعض. لو سبت الاسم فاضي هيتسمّى تلقائيًا.'), nameIn);
         box.querySelector('.s3-empty') && box.querySelector('.s3-empty').remove();
         const sug = el('div', 'hub-chips');
         add(box, sug, nameTools(nameIn, F.slugs, key, msg.say, true));
@@ -938,7 +1053,7 @@
                 const now = groups.find(x => x.group === g.group);
                 if (!loaded || !now) throw new Error('المجموعة اتغيرت. جرّب تاني.');
                 const extra = list.filter(m => !groupOf(m));
-                await cadmRpc('compat_admin_save_group', { p_part: key, p_group: now.group, p_members: (now.members || []).map(m => ({ brand: m.brand, model: m.model })).concat(extra), p_old_group: now.group }, 'حفظ المجموعة');
+                await rpcS('compat_admin_save_group', { p_part: key, p_group: now.group, p_members: (now.members || []).map(m => ({ brand: m.brand, model: m.model })).concat(extra), p_old_group: now.group });
                 await done('اتضاف ' + extra.length + ' جهاز على مجموعة: ' + now.group);
             } catch (e) { msg.say(e.message, true); }
             busy = false; addTo.disabled = false;
@@ -956,7 +1071,7 @@
                 const names = new Set(groups.map(g => g.group));
                 const name = nameIn.value.trim() || cadmAutoName(members, names);
                 if (names.has(name)) throw new Error('اسم المجموعة "' + name + '" مستخدم. غيّره.');
-                const r = await cadmRpc('compat_admin_save_group', { p_part: key, p_group: name, p_members: members, p_old_group: null }, 'حفظ المجموعة');
+                const r = await rpcS('compat_admin_save_group', { p_part: key, p_group: name, p_members: members, p_old_group: null });
                 await done(String(r || 'اتحفظت مجموعة: ' + name));
             } catch (e) { msg.say(e.message, true); }
             busy = false; save.disabled = false;
@@ -978,7 +1093,7 @@
         async function done(text) {
             members.length = 0; nameIn.value = ''; paste.value = ''; report.say(''); sug.innerHTML = '';
             nameIn.dispatchEvent(new Event('input'));
-            await loadGroups(); refresh(); msg.say(text);
+            await loadGroups(); refresh(); msg.say(text); sync.refresh();
         }
         // بحث في خانة الاسم بالاسم أو برقم الطراز
         let picked = '';
@@ -1496,205 +1611,6 @@
     }
 
     window.cwcSection = cwcSection;
-})();
-
-// =====================================================================
-// مزامنة تلقائية بعد الحفظ والاستيراد (منقولة من 15)
-// =====================================================================
-// الفكرة: نقطة واحدة. بنلفّ cadmRpc، ولما يحصل حفظ مجموعة أو استيراد ناجح بنجمّع
-// (ماركة × قطعة) المتأثرة وننتظر لحظة (عشان الحفظ المتكرر يتزامن مرة واحدة)، وبعدين:
-//   1) نفحص جاهزية الماركة.
-//   2) نعمل معاينة (قراءة بس). لو فيه تغييرات معلّقة على مجموعات *تانية* (غير اللي لسه محفوظها)
-//      مش بنزامن لوحدنا، لأن المزامنة بتطبّق كل المعلّق على الماركة والقطعة. بنقولك وانت تقرر.
-//   3) نشغّل compat_sync_run. فشلها ما بيلغيش الحفظ، وبيظهر السبب مع زرار "حاول تاني".
-// إيقاف طارئ من الكونسول: localStorage.setItem('cwc_auto_sync','off')
-(function () {
-    'use strict';
-    if (typeof cadmRpc !== 'function' || typeof supabaseClient === 'undefined') return;
-
-    const SYNC_PARTS = ['screen', 'battery', 'internal_speaker', 'external_speaker', 'socket'];
-    const PART_AR = { screen: 'شاشة', battery: 'بطارية', internal_speaker: 'سماعة داخلية', external_speaker: 'سماعة خارجية', socket: 'سوكت' };
-    const api = { debounceMs: 700, ui: null };
-
-    const enabled = () => { try { return localStorage.getItem('cwc_auto_sync') !== 'off'; } catch (e) { return true; } };
-    const brandName = b => (typeof cadmBrandName === 'function' ? cadmBrandName(b) : b);
-    const normModel = (m, b) => (typeof cadmNorm === 'function' ? cadmNorm(m, b) : String(m || '').toLowerCase().replace(/[\s\-_]+/g, ''));
-
-    // نفس حساب شاشة المزامنة: كام تغيير معلّق في الصف ده
-    const pendingCount = r => (r.action !== 'ok' ? 1 : 0) + (r.new_models || 0) + (r.to_write || 0) + (r.battery_writes || 0) + (r.to_clear || 0);
-
-    // ---------- 1) تجميع (ماركة × قطعة) المتأثرة + أسماء المجموعات اللي لمسناها ----------
-    function collect(fn, args, groupsAll, currentPart) {
-        const out = new Map();
-        const add = (brand, part, group) => {
-            brand = String(brand || '').trim().toLowerCase();
-            part = String(part || '').trim();
-            if (!brand || !SYNC_PARTS.includes(part)) return;
-            const k = brand + '|' + part;
-            if (!out.has(k)) out.set(k, { brand, part, groups: new Set() });
-            if (group) out.get(k).groups.add(group);
-        };
-        // مجموعات اتسحبت منها أجهزة بالنقل: بتبقى معلّقة مؤقتًا وده طبيعي مش "تغيير قديم"
-        const moveSources = (brand, model, target) => {
-            (groupsAll || []).forEach(g => {
-                if (g.group === target) return;
-                if ((g.members || []).some(m => m.brand === brand && normModel(m.model, brand) === normModel(model, brand))) add(brand, currentPart, g.group);
-            });
-        };
-
-        if (fn === 'compat_admin_save_group') {
-            const part = args.p_part;
-            (args.p_members || []).forEach(m => {
-                add(m.brand, part, args.p_group);
-                if (args.p_old_group) add(m.brand, part, args.p_old_group);
-                if (m.move && part === currentPart) moveSources(String(m.brand).toLowerCase(), m.model, args.p_group);
-            });
-            // ماركات الأعضاء القدام (ممكن اتشالوا من المجموعة)
-            const old = args.p_old_group && (groupsAll || []).find(g => g.group === args.p_old_group);
-            if (old) (old.members || []).forEach(m => { add(m.brand, part, args.p_old_group); add(m.brand, part, args.p_group); });
-        } else if (fn === 'compat_admin_import') {
-            (args.p_rows || []).forEach(r => {
-                add(r.brand, r.part, r.group);
-                if (r.move && r.part === currentPart) moveSources(String(r.brand).toLowerCase(), r.model, r.group);
-            });
-        }
-        return out;
-    }
-
-    // ---------- 2) القرار لكل زوج (نقي، بيتجرب لوحده) ----------
-    function decide(pair, previewRows, ready) {
-        const rd = ready && ready[pair.brand];
-        if (rd && !rd.ready) return { kind: 'notready', missing: rd.missing || [] };
-        const others = (previewRows || []).filter(r => r.brand === pair.brand && r.part === pair.part
-            && !pair.groups.has(r.group) && pendingCount(r) > 0);
-        if (others.length) return { kind: 'backlog', others: others.length };
-        return { kind: 'run' };
-    }
-
-    // ---------- الاتصال بالداتابيز (من غير نوافذ تنبيه، الرسائل بتتعرض في الشريط) ----------
-    async function rpc(fn, args) {
-        const { data, error } = await supabaseClient.rpc(fn, Object.assign({ p_user_id: currentUserId }, args || {}));
-        if (error) throw new Error(error.message);
-        if (typeof data === 'string' && /^\s*[\[{]/.test(data)) { try { return JSON.parse(data); } catch (e) {} }
-        return data;
-    }
-
-    // ---------- الشريط ----------
-    const status = new Map(); // key -> { key, label, state: wait|ok|err|hold, text, action }
-    function renderBar() {
-        const items = [...status.values()];
-        let el = document.getElementById('cwcSyncBar');
-        if (!items.length) { if (el) el.remove(); return; }
-        if (!el) {
-            el = document.createElement('div');
-            el.id = 'cwcSyncBar';
-            el.setAttribute('dir', 'rtl');
-            el.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;max-width:520px;margin:0 auto;background:#111827;color:#fff;border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.7;box-shadow:0 8px 24px rgba(0,0,0,.3)';
-            document.body.appendChild(el);
-        }
-        el.textContent = '';
-        const close = document.createElement('button');
-        close.textContent = '×';
-        close.style.cssText = 'float:left;background:none;border:0;color:#9ca3af;font-size:18px;cursor:pointer;line-height:1';
-        close.onclick = () => { status.clear(); renderBar(); };
-        el.appendChild(close);
-        const color = { wait: '#9ca3af', ok: '#86efac', err: '#fca5a5', hold: '#fde68a' };
-        const icon = { wait: '⏳', ok: '✔', err: '✖', hold: '⚠' };
-        items.forEach(it => {
-            const row = document.createElement('div');
-            row.style.cssText = 'margin:4px 0;color:' + color[it.state];
-            row.textContent = icon[it.state] + ' ' + it.label + ': ' + it.text;
-            if (it.action) {
-                const b = document.createElement('button');
-                b.textContent = it.action.label;
-                b.style.cssText = 'margin-inline-start:8px;background:#374151;color:#fff;border:0;border-radius:8px;padding:2px 10px;cursor:pointer;font-size:12px';
-                b.onclick = it.action.run;
-                row.appendChild(b);
-            }
-            el.appendChild(row);
-        });
-        clearTimeout(renderBar._t);
-        if (items.every(i => i.state === 'ok')) renderBar._t = setTimeout(() => { status.clear(); renderBar(); }, 5000);
-    }
-    api.ui = { show: renderBar };
-    const setItem = (job, state, text, action) => {
-        status.set(job.key, { key: job.key, label: brandName(job.brand) + ' — ' + (PART_AR[job.part] || job.part), state, text, action });
-        api.ui.show();
-    };
-
-    // ---------- 3) الطابور والتنفيذ ----------
-    const queue = new Map();
-    let timer = null, chain = Promise.resolve();
-
-    function schedule(pairs) {
-        pairs.forEach((p, k) => {
-            const cur = queue.get(k) || { key: k, brand: p.brand, part: p.part, groups: new Set() };
-            p.groups.forEach(g => cur.groups.add(g));
-            queue.set(k, cur);
-        });
-        clearTimeout(timer);
-        timer = setTimeout(() => { chain = chain.then(flush).catch(e => console.error('cwc flush', e)); }, api.debounceMs);
-    }
-
-    async function runSync(job) {
-        setItem(job, 'wait', 'جاري المزامنة على الموقع...');
-        try {
-            await rpc('compat_sync_run', { p_brand: job.brand, p_part: job.part });
-            setItem(job, 'ok', 'اتحفظت واتزامنت وظهرت على الموقع');
-        } catch (e) {
-            const benign = /مفيش مجموعات للماركة/.test(e.message);
-            setItem(job, benign ? 'ok' : 'err',
-                benign ? 'مفيش مجموعات للماركة دي في القطعة دي، مفيش حاجة تتزامن'
-                       : 'المجموعة اتحفظت لكن المزامنة فشلت: ' + e.message,
-                benign ? null : { label: 'حاول تاني', run: () => runSync(job) });
-        }
-    }
-
-    async function flush() {
-        const jobs = [...queue.values()];
-        queue.clear();
-        if (!jobs.length) return;
-        jobs.forEach(j => setItem(j, 'wait', 'بنفحص قبل المزامنة...'));
-
-        let rows = null, previewErr = null, ready = null;
-        try { rows = (await rpc('compat_sync_preview')) || []; } catch (e) { previewErr = e.message; }
-        try { ready = {}; ((await rpc('compat_brand_readiness')) || []).forEach(x => { ready[x.brand] = x; }); } catch (e) { ready = null; }
-
-        for (const job of jobs) {
-            if (previewErr) {
-                setItem(job, 'hold', 'المجموعة اتحفظت. المزامنة اتأجلت لأن المعاينة فشلت (' + previewErr + ').',
-                    { label: 'زامن من غير فحص', run: () => { if (confirm('هيزامن كل التغييرات المعلّقة لـ ' + brandName(job.brand) + ' — ' + (PART_AR[job.part] || job.part) + ' من غير معاينة. تكمّل؟')) runSync(job); } });
-                continue;
-            }
-            const d = decide(job, rows, ready);
-            if (d.kind === 'notready') {
-                setItem(job, 'hold', 'المجموعة اتحفظت. الماركة مش جاهزة للمزامنة، ناقص: ' + (d.missing.join('، ') || 'غير محدد'));
-            } else if (d.kind === 'backlog') {
-                setItem(job, 'hold', 'المجموعة اتحفظت. فيه ' + d.others + ' مجموعة تانية عليها تغييرات قديمة لسه ما اتزامنتش، فمش هزامن لوحدي.',
-                    { label: 'زامن الكل', run: () => { if (confirm('هيتطبّق كل التغييرات المعلّقة (' + d.others + ' مجموعة تانية + اللي لسه محفوظها) على ' + brandName(job.brand) + ' — ' + (PART_AR[job.part] || job.part) + '. تكمّل؟')) runSync(job); } });
-            } else {
-                await runSync(job);
-            }
-        }
-    }
-
-    // ---------- اللفّة حوالين cadmRpc (نقطة الاعتراض الوحيدة) ----------
-    const originalRpc = cadmRpc;
-    cadmRpc = async function (fn, args, where) {
-        let pairs = null;
-        if (enabled() && (fn === 'compat_admin_save_group' || fn === 'compat_admin_import')) {
-            // نحسب قبل الاستدعاء لأن الشاشة بتعيد تحميل القايمة بعد الحفظ
-            try {
-                pairs = collect(fn, args || {}, (typeof cadm !== 'undefined' && cadm.groupsAll) || [],
-                    (typeof cadm !== 'undefined' && cadm.partObj && cadm.partObj.key) || null);
-            } catch (e) { console.error('cwc collect', e); }
-        }
-        const res = await originalRpc.apply(this, arguments);   // لو فشل الحفظ بيرمي، ومفيش مزامنة
-        if (pairs && pairs.size) schedule(pairs);
-        return res;
-    };
-
-    window.cwcSync = Object.assign(api, { collect, decide, pendingCount, flush, queue, status });
 })();
 
 // ================= إخفاء الشيتين القدام + توضيح التراجع (منقول من 15) =================
