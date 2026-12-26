@@ -313,6 +313,7 @@
         }
         step(D.net ? 3 : 1, 'المجموعات المنشورة', D.groups.length + ' مجموعة', publishedScreen);
         if (D.net) step(4, 'بحثنا عنها ولم نجد توافقًا', D.none.length + ' جهازًا', noneScreen);
+        if (key === 'battery') { box.append(btn('توحيد المجموعات حسب كود البطارية', batteryScreen, 'pri big')); box.lastChild.style.marginTop = '14px'; }
         box.append(btn('الأجهزة حسب الفئة + الإحصائية', categoriesScreen, 'big'));
         box.lastChild.style.marginTop = '14px';
         box.append(btn('+ مجموعة يدوية', () => manualScreen(null), 'pri big'));
@@ -814,6 +815,7 @@
                 const name = nameIn.value.trim();
                 if (!name || !members.length) return msg.say('لازم اسم وجهاز واحد على الأقل.', true);
                 if (H.key !== 'battery' && name !== g.group && !(await siteDevice(F.slugs, name))) return msg.say('اسم المجموعة لازم يكون جهاز من الموقع. اختاره من الاقتراحات.', true);
+                if (name !== g.group && (cadm.groupsAll || []).some(x => x.group !== g.group && kn(x.group) === kn(name))) return msg.say('فيه مجموعة تانية بنفس الاسم "' + name + '".', true);
                 const tk = taken(g.group), dup = members.find(m => tk[mkey(m.brand, m.model)]);
                 if (dup) return msg.say(dup.model + ' موجود في مجموعة "' + tk[mkey(dup.brand, dup.model)] + '". شيله منها الأول.', true);
                 if (H.key === 'battery') {
@@ -1298,6 +1300,117 @@
         try { D = await srcCall({ action: 'get', brand, model }); } catch (e) { return msg.say(e.message, true); }
         if (!D.search || !D.search.searched_at) run(false); else paint();
     }
+    // ================= 11) توحيد مجموعات البطارية بالكود (على مستوى العيلة كلها) =================
+    // منطق نقي: كل كود بطارية = مجموعة واحدة تجمع أجهزته من كل ماركات العيلة
+    function batteryPlan(devices, groups, slugs) {
+        const byCode = new Map(), codeOf = new Map(), skipped = [];
+        devices.forEach(d => {
+            const raw = String(d.code || '').trim(); if (!raw) return;
+            if (/[\/\\,،;+|&]/.test(raw)) return skipped.push(d);      // أكتر من كود في الخانة: محتاج مراجعة بإيدك
+            const c = kn(raw);
+            codeOf.set(mkey(d.brand, d.model), c);
+            if (!byCode.has(c)) byCode.set(c, { code: raw.toUpperCase(), devs: new Map() });
+            byCode.get(c).devs.set(mkey(d.brand, d.model), d);
+        });
+        const owner = new Map();
+        groups.forEach(g => (g.members || []).forEach(m => owner.set(mkey(m.brand, m.model), g.group)));
+        const plans = [];
+        byCode.forEach((x, c) => {
+            const devs = [...x.devs.values()];
+            const named = groups.filter(g => kn(g.group) === c);
+            const held = groups.filter(g => kn(g.group) === c || (g.members || []).some(m => x.devs.has(mkey(m.brand, m.model))));
+            const mine = held.filter(g => (g.members || []).some(m => slugs.includes(m.brand)));
+            if (devs.length < 2 && mine.length < 2) return;
+            const best = mine.slice().sort((a, b) => (kn(b.group) === c) - (kn(a.group) === c) || b.members.length - a.members.length)[0] || null;
+            const name = best ? best.group : x.code;
+            if (mine.length === 1 && devs.every(d => owner.get(mkey(d.brand, d.model)) === name)) return;   // مظبوطة
+            const members = new Map(), warn = [];
+            ((best && best.members) || []).forEach(m => {
+                const k = mkey(m.brand, m.model), other = codeOf.get(k);
+                if (other && other !== c) warn.push(m.model + ' جوه المجموعة وكوده المسجل مختلف');
+                members.set(k, { brand: m.brand, model: m.model });
+            });
+            devs.forEach(d => {
+                const k = mkey(d.brand, d.model), now = owner.get(k);
+                if (!members.has(k)) members.set(k, Object.assign({ brand: d.brand, model: d.model }, now && now !== name ? { move: true } : {}));
+            });
+            if (!best && named.length) warn.push('فيه مجموعة بنفس الاسم في عيلة ماركات تانية');
+            const others = mine.filter(g => g !== best).map(g => g.group);
+            plans.push({ key: c, name, old: best ? best.group : null, members: [...members.values()], devs: devs.map(d => Object.assign({ now: owner.get(mkey(d.brand, d.model)) || '' }, d)), others, warn });
+        });
+        return { plans: plans.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })), skipped };
+    }
+    window.cchBatteryPlan = batteryPlan;
+
+    async function batteryScreen() {
+        const F = fam(), box = shell('cch.part()', 'توحيد البطاريات بالكود', famAr(F));
+        const q = el('input', 'hub-q', null, { type: 'search', placeholder: 'ابحث بالكود أو اسم الجهاز' });
+        const msg = msgBox(), list = el('div'), sticky = el('div', 'hub-sticky');
+        let res = { plans: [], skipped: [] }, sel = new Set(), busy = false;
+        add(box, q, msg, list, sticky);
+        const read = async () => {
+            const devices = [];
+            for (const b of F.slugs) {
+                delete cadm.modelsCache[b];                 // أحدث أكواد
+                await cadmModels(b);
+                ((cadm.rowsCache || {})[b] || []).forEach(r => { if (r.model_name) devices.push({ brand: b, model: r.model_name, code: r.battery_code }); });
+            }
+            const groups = (await rpcS('compat_admin_list', { p_part: 'battery' })) || [];
+            cadm.groupsAll = groups;
+            return batteryPlan(devices, groups, F.slugs);
+        };
+        function paint() {
+            const s = kn(q.value);
+            list.innerHTML = ''; sticky.innerHTML = '';
+            const rows = res.plans.filter(p => !s || p.key.includes(s) || p.devs.some(d => kn(d.model).includes(s)));
+            rows.slice(0, CARD_MAX).forEach(p => {
+                const c = el('div', 'hub-card');
+                const cb = el('input', '', null, { type: 'checkbox', checked: sel.has(p.key), disabled: busy });
+                cb.onchange = () => { cb.checked ? sel.add(p.key) : sel.delete(p.key); paint(); };
+                add(c, add(el('div', 'hub-top'), add(el('label'), cb, ltr(' ' + p.name, 'hub-name')), el('span', 'hub-tag y', p.old ? 'إضافة على الموجودة' : 'مجموعة جديدة')));
+                p.devs.forEach(d => c.append(el('div', 'hub-meta', d.model + ' (' + d.brand + ') ← ' + (d.now || 'من غير مجموعة'), { dir: 'auto' })));
+                if (p.others.length) c.append(el('div', 'hub-meta', 'مجموعات تانية هيتنقل منها: ' + p.others.join('، '), { dir: 'auto' }));
+                if (p.warn.length) c.append(el('div', 'hub-msg err', p.warn.join('\n')));
+                list.append(c);
+            });
+            if (!rows.length) list.append(el('div', 'hub-note', 'مفيش أكواد محتاجة توحيد.'));
+            if (rows.length > CARD_MAX) list.append(el('div', 'hub-note', 'ظاهر أول ' + CARD_MAX + ' من ' + rows.length + '. استخدم البحث للباقي.'));
+            if (res.skipped.length) list.append(el('div', 'hub-note', 'خانة الكود فيها أكتر من كود (مش داخلين): ' + res.skipped.map(d => d.model).join('، ')));
+            const go = btn('وحّد المحدد (' + sel.size + ')', apply, 'pri big'); go.disabled = busy || !sel.size;
+            sticky.append(go);
+        }
+        async function apply() {
+            const keys = [...sel];
+            if (busy || !keys.length || !confirm('هيتحفظ ' + keys.length + ' مجموعة بطارية، والأجهزة اللي في مجموعات تانية هتتنقل.\nتكمّل؟')) return;
+            busy = true; paint();
+            let done = 0; const fail = [];
+            for (const k of keys) {
+                msg.say('جاري الحفظ: ' + (done + fail.length + 1) + ' من ' + keys.length);
+                try {
+                    const p = (await read()).plans.find(x => x.key === k);   // أحدث نسخة قبل كل حفظ
+                    if (!p) continue;
+                    const cf = await rpcS('compat_admin_check_battery', { p_rows: p.members.map(m => ({ group: p.name, brand: m.brand, model: m.model })) });
+                    if (cf && cf.length) { fail.push(p.name + ' (تعارض كود: ' + cf.map(x => x.model).join('، ') + ')'); continue; }
+                    await rpcS('compat_admin_save_group', { p_part: 'battery', p_group: p.name, p_members: p.members, p_old_group: p.old });
+                    done++;
+                } catch (e) { fail.push(k + ' (' + e.message + ')'); }
+            }
+            let text = 'اتحفظ ' + done + ' مجموعة.' + (fail.length ? '\nما اتحفظش: ' + fail.join(' | ') : '');
+            if (done && confirm('تنشر على الموقع دلوقتي؟\nالمزامنة هتطبّق كل التغييرات المعلّقة للبطارية في ' + famAr(F) + '.')) {
+                try { for (const b of F.slugs) await rpcS('compat_sync_run', { p_brand: b, p_part: 'battery' }); text += '\nواتنشرت على الموقع.'; }
+                catch (e) { text += '\nالمزامنة فشلت: ' + e.message; }
+            } else if (done) text += '\nلسه ما اتنشرتش على الموقع.';
+            sel = new Set(); busy = false;
+            try { res = await read(); } catch (e) { text += '\n' + e.message; }
+            msg.say(text, !!fail.length); paint();
+        }
+        q.oninput = paint;
+        msg.say('جاري فحص الأكواد...');
+        try { res = await read(); msg.say(res.plans.length + ' كود محتاج توحيد. راجع وعلّم اللي تعتمده.'); }
+        catch (e) { return msg.say(e.message, true); }
+        paint();
+    }
+
     window.cch.sources = sourcesScreen;
 
 })();
