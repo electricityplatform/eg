@@ -95,6 +95,8 @@ async function renderMyProductsScreen() {
         return;
     }
 
+    if (typeof gateSellBlocked === 'function' && await gateSellBlocked()) return;
+
     sdcShell('renderMenuScreen()', 'المنتجات المعروضة للبيع', 'sdcBody');
 
     try {

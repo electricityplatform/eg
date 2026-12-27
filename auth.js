@@ -104,6 +104,8 @@ async function handleLoginSubmit(e) {
         console.error("Instant heartbeat error:", err);
     }
 
+    if (typeof gateBlocked === 'function' && await gateBlocked()) { saveSession(true); return; }
+
     saveSession(true);   // الدخول بيفضل محفوظ زي واتساب وفيسبوك لحد ما تسجّل خروج
     startHeartbeat();
     renderMainDashboard();
@@ -248,6 +250,7 @@ function restoreSession() {
     startHeartbeat();
     renderMainDashboard();
     loadDynamicMenuIntoSidebar();
+    if (typeof gateBlocked === 'function') gateBlocked();
     refreshSessionProfile();    // تحديث الاسم والدور في الخلفية
     if (typeof loadProfilePhoto === 'function') loadProfilePhoto();
     return true;

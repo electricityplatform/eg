@@ -140,6 +140,7 @@ async function handleSignupSubmit(e) {
         } catch (err) { console.error('Signup profile fetch error:', err); }
 
         saveSession(true);
+        if (typeof gateBlocked === 'function' && await gateBlocked()) return;
         startHeartbeat();
         renderMainDashboard();
         loadDynamicMenuIntoSidebar();
