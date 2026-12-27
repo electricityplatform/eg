@@ -431,6 +431,7 @@ function renderAccountScreen() {
                     ${currentUserPhone ? `<div class="text-sm acct-meta" dir="ltr">${escapeHtmlValue(currentUserPhone)}</div>` : ''}
                 </div>
             </div>
+            ${typeof myStatsButtonHtml === 'function' ? myStatsButtonHtml() : ''}
             <div id="accountSettingsContainer" class="w-full flex flex-col gap-3 pb-4">
                 <div class="text-center text-base-content/50 text-sm py-4"><span class="loading loading-dots loading-sm"></span></div>
             </div>

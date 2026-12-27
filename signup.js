@@ -50,7 +50,11 @@ function renderSignupScreen() {
                             <input type="password" id="signupPassword" required minlength="6" autocomplete="new-password" class="${inputCls}" dir="ltr" placeholder="••••••••">
                             <button type="button" onclick="togglePasswordVisibility('signupPassword', 'signupEyeIcon')" class="absolute left-3 top-1/2 -translate-y-1/2 text-base-content/50 hover:text-primary focus:outline-none p-1" aria-label="إظهار أو إخفاء رمز المرور">${eye}</button>
                         </div>`)}
-                    ${signupField('تأكيد رمز المرور', `<input type="password" id="signupPassword2" required autocomplete="new-password" class="${inputCls}" dir="ltr" placeholder="••••••••">`)}
+                    ${signupField('تأكيد رمز المرور', `
+                        <div class="relative">
+                            <input type="password" id="signupPassword2" required autocomplete="new-password" class="${inputCls}" dir="ltr" placeholder="••••••••">
+                            <button type="button" onclick="togglePasswordVisibility('signupPassword2', 'signupEyeIcon2')" class="absolute left-3 top-1/2 -translate-y-1/2 text-base-content/50 hover:text-primary focus:outline-none p-1" aria-label="إظهار أو إخفاء تأكيد رمز المرور">${eye.replace('signupEyeIcon', 'signupEyeIcon2')}</button>
+                        </div>`)}
 
                     <button type="submit" id="signupSubmitBtn" class="a3-btn">إنشاء الحساب</button>
                 </form>
