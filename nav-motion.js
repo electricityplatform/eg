@@ -3,7 +3,7 @@
 //    الهيدر والشريط السفلي ثابتين. مفيش انتظار قبل التنقل: الضغطة بتتنفّذ فوراً.
 //    عشان تظبط السرعة: غيّر FADE_MS تحت (الأكبر = أبطأ وأنعم).
 // 2) السحب: سحب الصباع من الشمال لليمين = القسم اللي بعده (الرئيسية > طلباتي > سلة الطلبات > القائمة)، والعكس للعكس.
-//    تبويبات الأصدقاء بتتبدّل بالضغط بس (من غير سحب). شغّال حتى جوه الشاشات الفرعية: بيروح للقسم المجاور للقسم اللي فتحت منه.
+//    تبويبات الأصدقاء بتتبدّل بالضغط بس (من غير سحب). شغّال في الأربع شاشات دول بس، مش في الشاشات الفرعية.
 (function setupNavMotion() {
     const container = document.getElementById('appContainer');
     if (!container) return;
@@ -21,25 +21,20 @@
     document.head.appendChild(style);
 
     // ---------- القسم الحالي (ترتيب الشريط السفلي: 0 رئيسية، 1 طلباتي، 2 سلة الطلبات، 3 القائمة) ----------
-    let currentSection = 0;
     function navItems() { return Array.prototype.slice.call(document.querySelectorAll('.bottom-nav .bottom-nav-item')); }
-    function detectSection() {
-        if (container.querySelector('.auth-screen, #partitionsContainer')) currentSection = 0;
-        else if (container.querySelector('#bkBody')) currentSection = 2;
-        else if (container.querySelector('#menuPageContent')) currentSection = 3;
-        // غير كده (شاشة فرعية): القسم بيفضل زي ما هو
+    // السحب شغّال في الأربع شاشات دول بس. أي شاشة تانية بترجّع -1
+    function currentSection() {
+        const find = function (sel) {
+            return Array.prototype.find.call(container.querySelectorAll(sel), function (el) { return !el.closest('.nav-ghost'); });
+        };
+        const titleEl = find('.s3-title');
+        const title = titleEl ? titleEl.textContent.trim() : '';
+        if (find('#partitionsContainer')) return 0;
+        if (find('#ofxBody, #s3OrdersBody') && (title === 'الطلبات' || title === 'طلبات التوصيل')) return 1;
+        if (find('#bkBody') && title === 'سلة الطلبات') return 2;
+        if (find('#menuPageContent')) return 3;
+        return -1;
     }
-    detectSection();
-    // شاشة الطلبات ممكن تتفتح من الإشعارات كمان
-    const openOrders = window.s3OpenOrders;
-    if (typeof openOrders === 'function') window.s3OpenOrders = function () { currentSection = 1; return openOrders.apply(this, arguments); };
-    // ضغطة الشريط السفلي بتحدّد القسم فوراً (حتى لو الشاشة اللي بتفتح مفيهاش علامة واضحة)
-    window.addEventListener('click', function (e) {
-        const item = e.target && e.target.closest && e.target.closest('.bottom-nav .bottom-nav-item');
-        if (!item) return;
-        const idx = navItems().indexOf(item);
-        if (idx >= 0) currentSection = idx;
-    }, true);
 
     // ---------- التراكب ----------
     function contentKids() {
@@ -99,7 +94,6 @@
             + '|' + (first ? (first.id + '.' + first.className) : '');
     }
     new MutationObserver(function (records) {
-        detectSection();
         const removed = [];
         let relevant = false;
         records.forEach(function (r) {
@@ -240,7 +234,7 @@
         return r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < window.innerWidth && r.top < window.innerHeight;
     }
     function overlayOpen() {
-        const found = document.querySelectorAll('.modal-open, [role="dialog"], #photoSheet, #photoCropper, .nk-ov, .bk-ov, .s3-aov.on, .ofx-ov, .s3-nov');
+        const found = document.querySelectorAll('.modal-open, [role="dialog"], #photoSheet, #photoCropper, .nk-ov, .bk-ov, .s3-aov.on, .ofx-ov, .s3-nov, .s3-set, .s3-imgv, #stfOv');
         for (let i = 0; i < found.length; i++) if (isShown(found[i])) return true;
         const sb = document.getElementById('sideMenu');
         return !!sb && !sb.classList.contains('translate-x-full');
@@ -287,7 +281,9 @@
     // sign = +1: القسم اللي بعده (سحب من الشمال لليمين) | -1: اللي قبله
     function handleSwipe(sign) {
         const list = allowedSections();
-        const target = list[list.indexOf(currentSection) + sign];
+        const at = list.indexOf(currentSection());
+        if (at < 0) return;
+        const target = list[at + sign];
         if (target === undefined) return;
         const items = navItems();
         if (items[target]) items[target].click();   // نفس ضغطة الزر

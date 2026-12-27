@@ -116,6 +116,7 @@ function giHeadNext(box) {
 
 function openGroupImage(url, name) {
     const ov = document.createElement('div');
+    ov.className = 's3-imgv';
     ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px';
     const img = document.createElement('img');
     img.src = url;

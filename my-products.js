@@ -95,7 +95,7 @@ async function renderMyProductsScreen() {
         return;
     }
 
-    sdcShell('renderMainDashboard()', 'المنتجات المعروضة للبيع', 'sdcBody');
+    sdcShell('renderMenuScreen()', 'المنتجات المعروضة للبيع', 'sdcBody');
 
     try {
         const { data, error } = await supabaseClient.rpc('get_seller_data_center_status', {
@@ -159,7 +159,7 @@ async function sdcCreateDataCenter() {
 
 // ---------- 3) الماركات ----------
 async function sdcShowBrands() {
-    sdcShell('renderMainDashboard()', 'اختر الماركة', 'sdcBody');
+    sdcShell('renderMenuScreen()', 'اختر الماركة', 'sdcBody');
     const body = document.getElementById('sdcBody');
 
     try {
