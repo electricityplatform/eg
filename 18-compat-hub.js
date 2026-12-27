@@ -223,6 +223,47 @@
     // معاينة المزامنة بتاخد timeout من قاعدة البيانات: من غير رسالة منبثقة، والشاشة نفسها بتتصرف مع الخطأ
     if (typeof cadmSyncRows === 'function') cadmSyncRows = async () => (await rpcS('compat_sync_preview')) || [];
 
+    // ================= استثناءات البطارية + أسماء المجموعات المشكوك فيها =================
+    // اسم شكله مش كود بطارية (معالج، أو اسم جهاز)
+    const oddName = n => /^(GE\d{4}|MT\d{4}.*)$|mali|adreno|powervr|helio|snapdragon|exynos|unisoc|galaxy|redmi|iphone|poco|منفرد/i.test(String(n || '').trim());
+    const loadExceptions = async () => (await rpcS('compat_exceptions')) || [];
+
+    async function exceptionsScreen() {
+        const box = shell('renderCompatAdminScreen()', 'استثناءات البطارية', 'أجهزة في مجموعة كودها مختلف');
+        const msg = msgBox(), list = el('div'); add(box, msg, list);
+        async function act(x, action) {
+            const q = action === 'remove'
+                ? 'هيتشال ' + x.model + ' من المجموعة "' + x.group + '" ومن الموقع على طول. تكمّل؟'
+                : 'إلغاء الاستثناء معناه إن المزامنة الجاية هتكتب "' + (x.group || x.group_code) + '" كود لـ ' + x.model + (x.code ? ' بدل "' + x.code + '"' : '') + '. تكمّل؟';
+            if (!confirm(q)) return;
+            try { const t = await rpcS('compat_exception_action', { p_id: x.id, p_action: action }); await load(); msg.say(String(t)); }
+            catch (e) { msg.say(e.message, true); }
+        }
+        async function load() {
+            msg.say('جاري التحميل...'); list.innerHTML = '';
+            let rows, groups, odd = [];
+            try {
+                rows = await loadExceptions();
+                groups = (await rpcS('compat_admin_list', { p_part: 'battery' })) || [];
+                odd = groups.filter(g => oddName(g.group));
+            } catch (e) { return msg.say(e.message + '\nلو الدالة مش موجودة: شغّل ملف compat_exceptions.sql الأول.', true); }
+            list.innerHTML = '';
+            if (odd.length) add(list, add(el('div', 'hub-card'), el('b', '', 'أسماء مجموعات شكلها مش كود بطارية'),
+                ...odd.map(g => el('div', 'hub-meta', g.group + ': ' + g.members.map(m => m.model).join('، '), { dir: 'auto' }))));
+            rows.sort((a, b) => !!a.code - !!b.code).forEach(x => {
+                const c = el('div', 'hub-card');
+                add(c, add(el('div', 'hub-top'), ltr(x.model, 'hub-name'), el('span', 'hub-tag ' + (x.code ? 'n' : 'r'), x.code ? 'له كود' : 'من غير كود')),
+                    el('div', 'hub-meta', 'المجموعة: ' + (x.group || 'مش في مجموعة')),
+                    el('div', 'hub-meta', 'كوده دلوقتي: ' + (x.code || 'فاضي') + ' · كوده القديم: ' + (x.old_code || 'مفيش')),
+                    add(el('div', 'hub-row'), x.group ? btn('شيله من المجموعة', () => act(x, 'remove')) : null, btn('إلغاء الاستثناء', () => act(x, 'cancel'))));
+                list.append(c);
+            });
+            if (!rows.length) list.append(el('div', 'hub-note', 'مفيش استثناءات.'));
+            msg.say('');
+        }
+        await load();
+    }
+
     // ================= حالة المزامنة (أحمر = محتاج مزامنة، أخضر = تمام، رمادي = مقدرناش نتأكد) =================
     let noStatusFn = false;
     async function syncRows(brand, part) {
@@ -243,6 +284,15 @@
             }
         };
         await Promise.all([one(), one(), one()]);
+        if (out.some(x => x.part === 'battery')) {
+            let ex = null; try { ex = await loadExceptions(); } catch (e) { /* مش هنقول أخضر */ }
+            out.filter(x => x.part === 'battery').forEach(x => {
+                x.review = (ex || []).filter(r => r.brand === x.brand && !r.code).length;
+                if (x.state !== 'green') return;
+                if (!ex) { x.state = 'unknown'; x.err = 'مقدرناش نفحص الاستثناءات (شغّل compat_exceptions.sql)'; }
+                else if (x.review) x.state = 'review';
+            });
+        }
         return out.sort((a, b) => a.brand.localeCompare(b.brand) || GROUPABLE.indexOf(a.part) - GROUPABLE.indexOf(b.part));
     }
     // كل (ماركة × قطعة) ليها مجموعات
@@ -265,7 +315,8 @@
         const red = list.filter(x => x.state === 'red'); if (!red.length) return;
         const codes = [].concat(...red.map(x => x.rows.filter(r => r.battery_writes).map(r => r.group)));
         if (!confirm('هتنشر على الموقع:\n' + red.map(x => cadmBrandName(x.brand) + ' · ' + LBL[x.part]).join('\n')
-            + (codes.length ? '\n\nالأسماء دي هتتكتب كأكواد بطارية، راجعها:\n' + codes.slice(0, 30).join('، ') + (codes.length > 30 ? ' ...' : '') : '') + '\nتكمّل؟')) return;
+            + (codes.length ? '\n\nالأسماء دي هتتكتب كأكواد بطارية، راجعها:\n' + codes.slice(0, 30).join('، ') + (codes.length > 30 ? ' ...' : '') : '')
+            + (codes.some(oddName) ? '\n\n⚠ أسماء شكلها مش كود بطارية: ' + codes.filter(oddName).join('، ') : '') + '\nتكمّل؟')) return;
         const out = [];
         for (const x of red) {
             try { out.push(String(await rpcS('compat_sync_run', { p_brand: x.brand, p_part: x.part }))); }
@@ -273,7 +324,9 @@
         }
         say(out.join('\n'), out.some(t => t.startsWith('✖')));
     }
-    const SYNC_TAG = { red: ['محتاج مزامنة', 'r'], green: ['متزامن', 'g'], unknown: ['مقدرناش نتأكد', 'n'] };
+    const SYNC_TAG = { red: ['محتاج مزامنة', 'r'], green: ['متزامن', 'g'], unknown: ['مقدرناش نتأكد', 'n'], review: ['محتاج مراجعة', 'y'] };
+    const worst = list => ['red', 'review', 'unknown'].find(st => list.some(x => x.state === st)) || 'green';
+    const reviewText = x => x.review ? 'أجهزة مستثناة من غير كود: ' + x.review : '';
     // كارت الحالة لقطعة في عيلة ماركات
     function syncCard(slugs, part) {
         const card = el('div', 'hub-card'), head = el('div', 'hub-top'), body = el('div', 'hub-meta'), act = el('div', 'hub-row'), msg = msgBox();
@@ -281,12 +334,13 @@
         card.refresh = async () => {
             head.innerHTML = ''; act.innerHTML = ''; body.textContent = 'جاري فحص المزامنة...';
             const list = await syncCheck(slugs.map(brand => ({ brand, part })));
-            const state = list.some(x => x.state === 'red') ? 'red' : list.some(x => x.state === 'unknown') ? 'unknown' : 'green';
+            const state = worst(list);
             head.innerHTML = ''; add(head, el('b', '', 'المزامنة: ' + LBL[part]), el('span', 'hub-tag ' + SYNC_TAG[state][1], SYNC_TAG[state][0]));
-            body.textContent = list.filter(x => x.state !== 'green').map(x => cadmBrandName(x.brand) + ': ' + (x.err || syncDetails(x))).join('\n');
+            body.textContent = list.filter(x => x.state !== 'green').map(x => cadmBrandName(x.brand) + ': ' + (x.err || [syncDetails(x), reviewText(x)].filter(Boolean).join(' · '))).join('\n');
             body.style.whiteSpace = 'pre-line';
             act.innerHTML = '';
             if (state === 'red') act.append(btn('زامن دلوقتي', async () => { await syncRun(list, msg.say); await card.refresh(); }, 'pri big'));
+            if (list.some(x => x.review)) act.append(btn('راجع الاستثناءات', exceptionsScreen, 'big'));
             if (state === 'unknown') act.append(btn('افحص تاني', () => card.refresh(), 'big'));
         };
         card.refresh();
@@ -307,12 +361,13 @@
             open.forEach(x => {
                 const c = el('div', 'hub-card');
                 add(c, add(el('div', 'hub-top'), el('b', '', cadmBrandName(x.brand) + ' · ' + LBL[x.part]), el('span', 'hub-tag ' + SYNC_TAG[x.state][1], SYNC_TAG[x.state][0])),
-                    el('div', 'hub-meta', x.err || syncDetails(x)));
+                    el('div', 'hub-meta', x.err || [syncDetails(x), reviewText(x)].filter(Boolean).join(' · ')));
                 if (x.rows.length) c.append(el('div', 'hub-meta', 'المجموعات: ' + x.rows.slice(0, 15).map(r => r.group).join('، ') + (x.rows.length > 15 ? ' ...' : ''), { dir: 'auto' }));
                 if (x.state === 'red') c.append(add(el('div', 'hub-row'), btn('زامن', async () => { await syncRun([x], msg.say); await load(); }, 'pri')));
                 list.append(c);
             });
             foot.innerHTML = '';
+            foot.append(btn('استثناءات البطارية', exceptionsScreen, 'big'));
             if (open.some(x => x.state === 'red')) foot.append(btn('زامن الكل', async () => { await syncRun(open, msg.say); await load(); }, 'pri big'));
             foot.append(btn('افحص تاني', load, 'big'));
         }
@@ -369,7 +424,7 @@
                     if (fam() !== F) return;
                     GROUPABLE.forEach(k => {
                         const mine = res.filter(x => x.part === k);
-                        const st = mine.some(x => x.state === 'red') ? 'red' : mine.some(x => x.state === 'unknown') ? 'unknown' : 'green';
+                        const st = worst(mine);
                         rows[k].append(' ', el('span', 'hub-tag ' + SYNC_TAG[st][1], SYNC_TAG[st][0]));
                     });
                 });
@@ -382,9 +437,9 @@
         const syncTag = el('span', 'hub-tag n', 'جاري الفحص...');
         add(syncBtn, el('span', '', 'المزامنة (كل الموقع)'), syncTag);
         syncAllPairs().then(p => syncCheck(p)).then(res => {
-            const red = res.filter(x => x.state === 'red').length, unk = res.filter(x => x.state === 'unknown').length;
-            syncTag.className = 'hub-tag ' + (red ? 'r' : unk ? 'n' : 'g');
-            syncTag.textContent = red ? 'محتاج مزامنة: ' + red : unk ? 'مقدرناش نتأكد' : 'كله متزامن';
+            const red = res.filter(x => x.state === 'red').length, unk = res.filter(x => x.state === 'unknown').length, rev = res.filter(x => x.review).length;
+            syncTag.className = 'hub-tag ' + (red ? 'r' : rev ? 'y' : unk ? 'n' : 'g');
+            syncTag.textContent = red ? 'محتاج مزامنة: ' + red : rev ? 'محتاج مراجعة' : unk ? 'مقدرناش نتأكد' : 'كله متزامن';
         }).catch(() => { syncTag.textContent = 'مقدرناش نتأكد'; });
         add(root, syncBtn, q, grid, partsHost, advBtn, adv);
         box.append(root);
@@ -926,6 +981,8 @@
                 if (!name || !members.length) return msg.say('لازم اسم وجهاز واحد على الأقل.', true);
                 if (H.key !== 'battery' && name !== g.group && !(await siteDevice(F.slugs, name))) return msg.say('اسم المجموعة لازم يكون جهاز من الموقع. اختاره من الاقتراحات.', true);
                 if (name !== g.group && (cadm.groupsAll || []).some(x => x.group !== g.group && kn(x.group) === kn(name))) return msg.say('فيه مجموعة تانية بنفس الاسم "' + name + '".', true);
+                if (H.key === 'battery' && (oddName(name) || !members.some(m => ((cadm.rowsCache || {})[m.brand] || []).some(r => r.model_name === m.model && kn(r.battery_code) === kn(name))))
+                    && !confirm('⚠ "' + name + '" مش متسجل كود لأي جهاز في المجموعة، أو شكله مش كود بطارية.\nهيتكتب ككود وقت المزامنة. تكمّل؟')) return;
                 const tk = taken(g.group), dup = members.find(m => tk[mkey(m.brand, m.model)]);
                 if (dup) return msg.say(dup.model + ' موجود في مجموعة "' + tk[mkey(dup.brand, dup.model)] + '". شيله منها الأول.', true);
                 if (H.key === 'battery') {
@@ -1493,7 +1550,8 @@
         }
         async function apply() {
             const keys = [...sel];
-            if (busy || !keys.length || !confirm('هيتحفظ ' + keys.length + ' مجموعة بطارية، والأجهزة اللي في مجموعات تانية هتتنقل.\nتكمّل؟')) return;
+            const odd = res.plans.filter(p => sel.has(p.key) && oddName(p.name)).map(p => p.name);
+            if (busy || !keys.length || !confirm('هيتحفظ ' + keys.length + ' مجموعة بطارية، والأجهزة اللي في مجموعات تانية هتتنقل.' + (odd.length ? '\n⚠ أسماء شكلها مش كود: ' + odd.join('، ') : '') + '\nتكمّل؟')) return;
             busy = true; paint();
             let done = 0; const fail = [];
             for (const k of keys) {
