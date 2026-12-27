@@ -2743,6 +2743,32 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         window.__s3Res = out;
         box.hidden = false;
         const label = x => (typeof bilingualLabelHtml === 'function') ? bilingualLabelHtml(x) : esc(x);
+        // خط تحت الجزء اللي طابق البحث (بيتجاهل المسافات والشرطات وحالة الحروف)
+        const mark = function (text) {
+            const s = String(text || ''), at = [];
+            let flat = '';
+            for (let k = 0; k < s.length; k++) if (/[\p{L}\p{N}]/u.test(s[k])) { flat += s[k].toLowerCase(); at.push(k); }
+            const on = new Array(s.length).fill(false);
+            const paint = (i, n) => { for (let k = at[i]; k <= at[i + n - 1]; k++) on[k] = true; };
+            let hit = false;
+            if (Q.length >= 2) for (let i = flat.indexOf(Q); i >= 0; i = flat.indexOf(Q, i + Q.length)) { paint(i, Q.length); hit = true; }
+            if (!hit) mt.forEach(function (t) {
+                const same = /^\d+$/.test(t) ? /\d/ : /[a-z]/;
+                for (let i = flat.indexOf(t); i >= 0; i = flat.indexOf(t, i + 1)) {
+                    // ما نعلّمش جزء من رقم أو كلمة أطول (إلا لو الكلمة 3 حروف أو أكتر)
+                    const glued = k => k >= 0 && k < flat.length && same.test(flat[k]) && Math.abs(at[k] - at[k < i ? i : i + t.length - 1]) === 1;
+                    if (t.length < 3 && (glued(i - 1) || glued(i + t.length))) continue;
+                    paint(i, t.length);
+                }
+            });
+            let out = '', k = 0;
+            while (k < s.length) {
+                let j = k; while (j < s.length && on[j] === on[k]) j++;
+                out += on[k] ? '<mark class="s3-hit">' + esc(s.slice(k, j)) + '</mark>' : esc(s.slice(k, j));
+                k = j;
+            }
+            return out;
+        };
         // شكل النتيجة: كل معلومة في سطر
         const line = (cls, text) => text ? '<span class="' + cls + '" dir="auto">' + text + '</span>' : '';
         const html = function (r, i) {
@@ -2750,25 +2776,30 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
                 const it = r[1];
                 return '<button type="button" class="s3-m" onclick="s3PickSearch(' + i + ')">'
                     + '<span class="s3-m-top"><b dir="auto">' + esc(String(it.brand).split('-').pop().trim()) + '</b><span class="s3-sb">' + esc(it.part ? String(it.part).split('-').pop().trim() : 'موديل') + '</span></span>'
-                    + line('s3-m-l', it.batt ? 'كود البطارية: <bdi>' + esc(it.batt) + '</bdi>' : '')
-                    + line('s3-m-name', esc(it.name))
-                    + line('s3-m-l', it.code ? 'رقم الطراز: <bdi>' + esc(it.code) + '</bdi>' : '')
+                    + line('s3-m-l', it.batt ? '🔋 كود البطارية: <bdi>' + mark(it.batt) + '</bdi>' : '')
+                    + line('s3-m-name', mark(it.name))
+                    + line('s3-m-l', it.code ? 'رقم الطراز: <bdi>' + mark(it.code) + '</bdi>' : '')
                     + '</button>';
             }
             return '<button type="button" onclick="s3PickSearch(' + i + ')"><span class="s3-sb">' + (r[0] === 'brand' ? 'ماركة' : 'قطعة') + '</span>'
                 + '<span class="s3-st" dir="auto">' + label(r[1]) + '</span></button>';
         };
-        // نتايج كتير من أكتر من ماركة: نطلب تحديد الماركة
-        const draw = function (only) {
-            const list = only ? allModels.filter(m => m.brand === only).slice(0, 8).map(m => ['model', Object.assign({ part: modelPart }, m)]) : out;
-            window.__s3Res = list;
-            const brands = [...new Set(allModels.map(m => m.brand))];
-            const pickBrand = brands.length > 1 && allModels.length > 3
-                ? '<div class="s3-pick"><span>حدد الماركة:</span>' + brands.map(b => '<span role="button" tabindex="0" class="s3-chipb' + (b === only ? ' on' : '') + '" data-b="' + esc(b) + '">' + esc(b.split('-').pop().trim()) + '</span>').join('') + '</div>' : '';
-            box.innerHTML = list.length ? pickBrand + list.map(html).join('') : '<div class="s3-sn">لا توجد نتائج مطابقة. جرّب اسم الماركة أو القطعة.</div>';
-            box.querySelectorAll('.s3-chipb').forEach(c => { c.onclick = () => draw(c.dataset.b === only ? '' : c.dataset.b); });
-        };
-        draw('');
+        // نتايج كتير من أكتر من ماركة: نطلب تحديد الماركة، والاختيار بيتكتب في البحث
+        const short = b => String(b).split('-').pop().trim();
+        window.__s3Res = out;
+        const brands = [...new Set(allModels.map(m => m.brand))];
+        const pickBrand = brands.length > 1 && allModels.length > 3
+            ? '<div class="s3-pick"><span>حدد الماركة:</span>' + brands.map(b => '<span role="button" tabindex="0" class="s3-chipb" data-b="' + esc(short(b)) + '">' + esc(short(b)) + '</span>').join('') + '</div>' : '';
+        box.innerHTML = out.length ? pickBrand + out.map(html).join('') : '<div class="s3-sn">لا توجد نتائج مطابقة. جرّب اسم الماركة أو القطعة.</div>';
+        box.querySelectorAll('.s3-chipb').forEach(function (c) {
+            c.onclick = function () {
+                const input = document.querySelector('#appContainer .app-search-bar input');
+                if (!input) return;
+                input.value = c.dataset.b + ' ' + input.value.trim();
+                window.s3SearchInput(input.value);
+                input.focus();
+            };
+        });
     };
 })();
 // ================= الشريط السفلي: النواقص + الطلبات | وعمليات البيع والشراء في القائمة (يتحط في آخر الملف) =================
@@ -4188,6 +4219,7 @@ html body #appContainer .s3-sres button.s3-m{flex-direction:column;align-items:s
 .s3-m-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.78rem;color:var(--s3-sub)}
 .s3-m-name{font-size:.95rem;font-weight:800}
 .s3-m-l{font-size:.75rem;color:var(--s3-sub);overflow-wrap:anywhere}
+.s3-sres mark.s3-hit{background:rgba(200,240,0,.22);color:inherit;border-radius:3px;text-decoration:underline;text-decoration-color:#8DB600;text-decoration-thickness:3px;text-underline-offset:3px}
 .s3-pick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--s3-line);font-weight:800;font-size:.8rem}
 .s3-chipb{cursor:pointer;padding:3px 11px;border-radius:20px;border:1px solid var(--s3-line)}
 .s3-chipb.on{background:var(--s3-g);color:#0B0B0B;border-color:transparent}`;
