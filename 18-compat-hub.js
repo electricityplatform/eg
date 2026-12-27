@@ -750,10 +750,11 @@
         async function approve(r, devs) {
             if (!devs) return setStatus([r.id], 'approved');
             const sel = picks[r.id], chosen = devs.filter(d => sel.has(d.k));
-            if (chosen.length < (r.target_group ? 1 : 2)) return msg.say('علّم على جهازين على الأقل.', true);
+            const min = key === 'battery' || r.target_group ? 1 : 2;   // البطارية: جهاز واحد مع كوده كفاية
+            if (chosen.length < min) return msg.say(min === 1 ? 'علّم على جهاز واحد على الأقل.' : 'علّم على جهازين على الأقل.', true);
             const changed = chosen.length !== (r.members || []).length || chosen.some(d => !d.member);
             try {
-                if (changed) await rpcS('compat_net_edit', { p_id: r.id, p_group_name: r.target_group ? r.group : chosen.map(d => d.model).join(' / ').slice(0, 150),
+                if (changed) await rpcS('compat_net_edit', { p_id: r.id, p_group_name: r.target_group || key === 'battery' ? r.group : chosen.map(d => d.model).join(' / ').slice(0, 150),
                     p_members: chosen.map(d => Object.assign({ brand: d.brand, model: d.model }, d.isNew ? { new: true } : {})) });
                 delete picks[r.id];
             } catch (e) { return msg.say(e.message, true); }
