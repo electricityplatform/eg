@@ -2559,6 +2559,26 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         'سامسونج':'samsung','سامسونغ':'samsung','ابل':'apple','شاومي':'xiaomi','هواوي':'huawei','ريلمي':'realme','فيفو':'vivo','نوكيا':'nokia','انفينكس':'infinix','تكنو':'tecno'
     };
 
+    // كلام زيادة الناس بتقوله وهي بتدور: بنتجاهله
+    const FILLER = new Set(('عايز عاوز عايزه عاوزه عايزين محتاج محتاجه اريد يا ياعم عم معلم يامعلم ياخو ياخويا يخويا اخو اخويا خويا اخي صاحبي حبيبي '
+        + 'باشا ياباشا ريس ياريس اسطي يسطا ياسطا برنس كبير لو سمحت ممكن من فضلك هات هاتلي وريني ابحث دور دورلي عن علي عندك عندكم فيه '
+        + 'بتاع بتاعت بتاعه بتوع موبايل محمول تليفون تلفون جهاز بكام سعر كام').split(' ').map(s3Norm));
+    // حرف V بيتكتب بالصوت "في"
+    const V_WORDS = new Set(['في', 'ڤي', 'ڤ', 'فيي']);
+    const JOINED = { 'فيواي': 'v y', 'فيوي': 'v y' };
+    function cleanToks(nq) {
+        // نفصل الحروف عن الأرقام الأول ("واي20")، وبعدين نشيل الكلام الزيادة
+        const raw = nq.replace(/([\u0621-\u064A\u06A4])(\d)/g, '$1 $2').replace(/(\d)([\u0621-\u064A\u06A4])/g, '$1 $2')
+            .split(' ').filter(Boolean).flatMap(t => (JOINED[t] || t).split(' ')).filter(t => !FILLER.has(t));
+        const out = [];
+        raw.forEach((t, i) => {
+            if (!V_WORDS.has(t)) return out.push(MAP[t] || t);
+            const next = MAP[raw[i + 1]] || raw[i + 1] || '';
+            if (out[out.length - 1] === 'vivo' || /^([a-z]|\d+)$/.test(next)) out.push('v');   // غير كده "في" حرف جر
+        });
+        return out;
+    }
+
     // درجة تشابه كلمة مكتوبة مع كلمة في الاسم (الأقل = الأقرب)
     function wScore(t, w) {
         if (w === t) return 0;
@@ -2658,7 +2678,8 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         if (stale()) return;
 
         // نصنّف كل كلمة: ماركة / قطعة / موديل (من غير ما الترتيب يفرق)
-        const toks = nq.split(' ').filter(Boolean).map(t => MAP[t] || t);
+        const toks = cleanToks(nq);
+        if (!toks.length) { box.hidden = true; box.innerHTML = ''; return; }
         const brandT = [], partT = [], modelT = [];
         for (const t of toks) {
             if (t.length >= 3 && !/\d/.test(t)) {
@@ -2680,7 +2701,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
 
         const mt = modelT.flatMap(splitDL);
         const Q = mt.join('');
-        let out = [];
+        let out = [], allModels = [], modelPart = '';
 
         if (Q && (Q.length >= 2 || brandHits.length)) {
             let models = [];
@@ -2692,6 +2713,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
             let f = run(bset.size ? models.filter(m => bset.has(m.brand)) : models);
             if (!f.length && bset.size && brandHits.length) f = run(models);
             const part = partHits[0] || ctx.part || '';
+            allModels = f.map(x => x[1]); modelPart = part;
             out = f.slice(0, 8).map(x => ['model', Object.assign({ part: part }, x[1])]);
         }
 
@@ -2721,19 +2743,32 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
         window.__s3Res = out;
         box.hidden = false;
         const label = x => (typeof bilingualLabelHtml === 'function') ? bilingualLabelHtml(x) : esc(x);
-        box.innerHTML = out.length ? out.map(function (r, i) {
+        // شكل النتيجة: كل معلومة في سطر
+        const line = (cls, text) => text ? '<span class="' + cls + '" dir="auto">' + text + '</span>' : '';
+        const html = function (r, i) {
             if (r[0] === 'model') {
                 const it = r[1];
-                const bEn = String(it.brand).split('-').pop().trim();
-                const lead = it.part ? esc(String(it.part).split('-')[0].trim()) + ' • ' : '';
-                const code = it.code ? ' (' + esc(it.code) + ')' : '';
-                const batt = it.batt ? ' 🔋 ' + esc(it.batt) : '';
-                return '<button type="button" onclick="s3PickSearch(' + i + ')"><span class="s3-sb">' + (it.part ? 'قطعة' : 'موديل') + '</span>'
-                    + '<span class="s3-st" dir="auto">' + lead + esc(bEn) + ' ' + esc(it.name) + code + batt + '</span></button>';
+                return '<button type="button" class="s3-m" onclick="s3PickSearch(' + i + ')">'
+                    + '<span class="s3-m-top"><b dir="auto">' + esc(String(it.brand).split('-').pop().trim()) + '</b><span class="s3-sb">' + esc(it.part ? String(it.part).split('-').pop().trim() : 'موديل') + '</span></span>'
+                    + line('s3-m-l', it.batt ? 'كود البطارية: <bdi>' + esc(it.batt) + '</bdi>' : '')
+                    + line('s3-m-name', esc(it.name))
+                    + line('s3-m-l', it.code ? 'رقم الطراز: <bdi>' + esc(it.code) + '</bdi>' : '')
+                    + '</button>';
             }
             return '<button type="button" onclick="s3PickSearch(' + i + ')"><span class="s3-sb">' + (r[0] === 'brand' ? 'ماركة' : 'قطعة') + '</span>'
                 + '<span class="s3-st" dir="auto">' + label(r[1]) + '</span></button>';
-        }).join('') : '<div class="s3-sn">لا توجد نتائج مطابقة. جرّب اسم الماركة أو القطعة.</div>';
+        };
+        // نتايج كتير من أكتر من ماركة: نطلب تحديد الماركة
+        const draw = function (only) {
+            const list = only ? allModels.filter(m => m.brand === only).slice(0, 8).map(m => ['model', Object.assign({ part: modelPart }, m)]) : out;
+            window.__s3Res = list;
+            const brands = [...new Set(allModels.map(m => m.brand))];
+            const pickBrand = brands.length > 1 && allModels.length > 3
+                ? '<div class="s3-pick"><span>حدد الماركة:</span>' + brands.map(b => '<span role="button" tabindex="0" class="s3-chipb' + (b === only ? ' on' : '') + '" data-b="' + esc(b) + '">' + esc(b.split('-').pop().trim()) + '</span>').join('') + '</div>' : '';
+            box.innerHTML = list.length ? pickBrand + list.map(html).join('') : '<div class="s3-sn">لا توجد نتائج مطابقة. جرّب اسم الماركة أو القطعة.</div>';
+            box.querySelectorAll('.s3-chipb').forEach(c => { c.onclick = () => draw(c.dataset.b === only ? '' : c.dataset.b); });
+        };
+        draw('');
     };
 })();
 // ================= الشريط السفلي: النواقص + الطلبات | وعمليات البيع والشراء في القائمة (يتحط في آخر الملف) =================
@@ -4142,4 +4177,46 @@ html.dark .s3-aov,html.dk .s3-aov{background:#0A0A0A}
         clearTimeout(timer);
         timer = setTimeout(function () { search(q); }, String(q || '').trim() ? 180 : 0);
     };
+})();
+
+// ================= شكل نتائج البحث: قايمة منبثقة من تحت شريط البحث أينما كان =================
+(function () {
+    const st = document.createElement('style');
+    st.textContent = `
+html body #appContainer .s3-sres:not([hidden]){position:fixed!important;margin:0!important;max-width:none!important;overflow-y:auto;overscroll-behavior:contain;z-index:90}
+html body #appContainer .s3-sres button.s3-m{flex-direction:column;align-items:stretch;gap:2px;line-height:1.7}
+.s3-m-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.78rem;color:var(--s3-sub)}
+.s3-m-name{font-size:.95rem;font-weight:800}
+.s3-m-l{font-size:.75rem;color:var(--s3-sub);overflow-wrap:anywhere}
+.s3-pick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--s3-line);font-weight:800;font-size:.8rem}
+.s3-chipb{cursor:pointer;padding:3px 11px;border-radius:20px;border:1px solid var(--s3-line)}
+.s3-chipb.on{background:var(--s3-g);color:#0B0B0B;border-color:transparent}`;
+    document.head.appendChild(st);
+
+    const q = s => document.querySelector('#appContainer ' + s);
+    function place() {
+        const box = document.getElementById('s3SearchResults'), bar = q('.app-search-bar .s3-sbox') || q('.app-search-bar');
+        if (!box || !bar || box.hidden) return;
+        const r = bar.getBoundingClientRect(), nav = document.querySelector('nav.bottom-nav');
+        const n = nav && nav.getBoundingClientRect();
+        const floor = n && n.top > r.bottom + 100 ? n.top : window.innerHeight;   // الشريط لو تحت
+        const top = r.bottom + 6;
+        Object.assign(box.style, { top: top + 'px', left: r.left + 'px', width: r.width + 'px', maxHeight: Math.max(160, floor - top - 8) + 'px' });
+        const b = box.getBoundingClientRect();   // لو فيه أب بيحرّك مكان العنصر الثابت، نعوّض الفرق
+        if (Math.abs(b.top - top) > 1) box.style.top = (2 * top - b.top) + 'px';
+        if (Math.abs(b.left - r.left) > 1) box.style.left = (2 * r.left - b.left) + 'px';
+    }
+    const host = document.getElementById('appContainer');
+    if (host) new MutationObserver(place).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, { passive: true, capture: true });
+    // الضغط برّه القايمة بيقفلها، والرجوع للخانة بيفتحها
+    document.addEventListener('pointerdown', e => {
+        const box = document.getElementById('s3SearchResults');
+        if (box && !box.hidden && !e.target.closest('.s3-sres, .app-search-bar, nav.bottom-nav')) box.hidden = true;
+    });
+    document.addEventListener('focusin', e => {
+        const box = document.getElementById('s3SearchResults');
+        if (box && e.target.closest && e.target.closest('.app-search-bar') && box.innerHTML && e.target.value) box.hidden = false;
+    });
 })();
