@@ -46,6 +46,13 @@
         if (String(currentUserRole).trim() !== 'تاجر') return false;
         let g;
         try { g = await call('store_gate'); } catch (e) { console.error('gate', e); return false; }
+        let closed = false;
+        try { closed = (await call('store_closed_info')).mine; } catch (e) { console.error('gate', e); }
+        if (closed) {
+            sdcShell('renderMenuScreen()', 'المتجر', 'sdcBody');
+            document.getElementById('sdcBody').innerHTML = card('<b>متجرك مقفول</b><p class="text-sm">أسعارك مش ظاهرة للمشترين. كلّم الإدارة علشان يتفتح.</p>');
+            return true;
+        }
         if (g.store_ok) return false;
         sdcShell('renderMenuScreen()', 'فتح المتجر', 'sdcBody');
         const body = document.getElementById('sdcBody');
@@ -81,11 +88,17 @@
         return `<div class="w-full">${menuListCardHtml('الموافقات وعروض المتاجر', 'openStoreAdmin()')}</div>`;
     };
 
-    window.openStoreAdmin = async function () {
-        sdcShell('renderAccountScreen()', 'الموافقات وعروض المتاجر', 'sdcBody');
+    // keep = تحديث بعد إجراء: من غير ما الشاشة تترسم من الأول
+    window.openStoreAdmin = async function (keep) {
+        if (!keep) sdcShell('renderAccountScreen()', 'الموافقات وعروض المتاجر', 'sdcBody');
         const body = document.getElementById('sdcBody');
         try { admin = await call('store_admin_overview'); }
         catch (e) { body.innerHTML = `<div class="text-center text-error text-sm py-8">${esc(e.message)}</div>`; return; }
+        try { admin.closed = (await call('store_closed_info')).closed; } catch (e) { console.error('gate', e); admin.closed = []; }
+        let scroller = body;
+        while (scroller && !scroller.scrollTop) scroller = scroller.parentElement;
+        const top = scroller ? scroller.scrollTop : 0;
+        const query = body.querySelector('input[type=search]')?.value || '';
         const waiting = admin.members.filter(m => m.account === 'pending');
         body.innerHTML = `<div class="space-y-3 pb-6">
             <h2 class="font-bold">تجار مستنيين التأكيد (${waiting.length})</h2>
@@ -107,7 +120,9 @@
             <h2 class="font-bold">التجار والفنيين</h2>
             <input type="search" class="input input-bordered w-full" placeholder="دوّر بالاسم أو الرقم" oninput="gateSearch(this.value)">
             <div id="gateMembers" class="space-y-2"></div></div>`;
-        window.gateSearch('');
+        body.querySelector('input[type=search]').value = query;
+        window.gateSearch(query);
+        if (scroller) scroller.scrollTop = top;
     };
 
     function member(m) {
@@ -115,9 +130,12 @@
         const actions = m.account === 'pending' ? btn('approved', 'أكّد إنه تاجر', 'btn-primary') + btn('rejected', 'ارفض', 'btn-outline btn-error')
             : m.account === 'approved' ? btn('suspended', 'اقفل الحساب', 'btn-outline btn-error')
             : btn('approved', 'افتح الحساب', 'btn-primary');
-        return card(`<div class="flex justify-between gap-2"><b dir="auto">${esc(m.store || m.name)}</b><span class="text-xs">${STATUS[m.account]}</span></div>
+        const shut = admin.closed.includes(m.id);
+        const hasStore = m.role === 'تاجر' && m.account === 'approved' && m.store_ok;
+        const storeBtn = hasStore ? `<button type="button" class="btn btn-sm flex-1 ${shut ? 'btn-primary' : 'btn-outline btn-warning'}" onclick="gateStore('${esc(m.id)}', ${!shut})">${shut ? 'افتح المتجر' : 'اقفل المتجر'}</button>` : '';
+        return card(`<div class="flex justify-between gap-2"><b dir="auto">${esc(m.store || m.name)}</b><span class="text-xs">${STATUS[m.account]}${hasStore && shut ? '، المتجر مقفول' : ''}</span></div>
             <div class="text-xs">${esc(m.role)}، ${esc(m.name)} <span dir="ltr">${esc(m.phone)}</span></div>
-            <div class="flex gap-2">${actions}</div>`);
+            <div class="flex gap-2">${storeBtn}${actions}</div>`);
     }
 
     window.gateSearch = function (q) {
@@ -128,11 +146,15 @@
     };
 
     async function act(name, args) {
-        try { await call(name, args); await window.openStoreAdmin(); } catch (e) { alert(e.message); }
+        try { await call(name, args); await window.openStoreAdmin(true); } catch (e) { alert(e.message); }
     }
     window.gateAccount = (id, status) => {
         if (status !== 'approved' && !confirm('متأكد؟ الشخص ده مش هيقدر يستخدم الحساب.')) return;
         act('store_admin_set_account', { p_target: id, p_status: status });
+    };
+    window.gateStore = (id, closed) => {
+        if (closed && !confirm('تقفل المتجر؟ أسعاره هتختفي من المشترين، وحسابه يفضل يشتري عادي.')) return;
+        act('store_admin_set_store', { p_target: id, p_closed: closed });
     };
     window.gateDecide = (id, ok) => { if (confirm(ok ? 'تفتح المتجر ده؟' : 'ترفض الطلب ده؟')) act('store_admin_decide', { p_request_id: id, p_approve: ok }); };
 
