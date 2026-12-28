@@ -1293,7 +1293,7 @@
         const { data, error } = await supabaseClient.functions.invoke('compat-net-suggest', { body: Object.assign({ user_id: currentUserId }, body) });
         if (error) { let m = error.message; try { m = (await error.context.json()).message || m; } catch (e) { /* خليه */ } throw new Error(m); }
         if (!data || data.ok === false) throw new Error((data && data.message) || 'رد غير متوقع');
-        if (!String(data.v).startsWith('v2')) throw new Error('انشر النسخة الجديدة من دالة compat-net-suggest الأول.');
+        if (!String(data.v).startsWith('v3')) throw new Error('انشر النسخة الجديدة من دالة compat-net-suggest الأول.');
         return data;
     }
     const link = (url, text) => el('a', 'hub-link', text, { href: /^https?:\/\//i.test(url) ? url : '#', target: '_blank', rel: 'noopener noreferrer' });
