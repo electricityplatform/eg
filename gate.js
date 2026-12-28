@@ -99,6 +99,7 @@
         while (scroller && !scroller.scrollTop) scroller = scroller.parentElement;
         const top = scroller ? scroller.scrollTop : 0;
         const query = body.querySelector('input[type=search]')?.value || '';
+        admin.members = admin.members.filter(m => !String(m.phone || '').startsWith('deleted-'));   // المحذوفين
         const waiting = admin.members.filter(m => m.account === 'pending');
         body.innerHTML = `<div class="space-y-3 pb-6">
             <h2 class="font-bold">تجار مستنيين التأكيد (${waiting.length})</h2>
@@ -135,7 +136,8 @@
         const storeBtn = hasStore ? `<button type="button" class="btn btn-sm flex-1 ${shut ? 'btn-primary' : 'btn-outline btn-warning'}" onclick="gateStore('${esc(m.id)}', ${!shut})">${shut ? 'افتح المتجر' : 'اقفل المتجر'}</button>` : '';
         return card(`<div class="flex justify-between gap-2"><b dir="auto">${esc(m.store || m.name)}</b><span class="text-xs">${STATUS[m.account]}${hasStore && shut ? '، المتجر مقفول' : ''}</span></div>
             <div class="text-xs">${esc(m.role)}، ${esc(m.name)} <span dir="ltr">${esc(m.phone)}</span></div>
-            <div class="flex gap-2">${storeBtn}${actions}</div>`);
+            <div class="flex gap-2">${storeBtn}${actions}</div>
+            <button type="button" class="btn btn-ghost btn-xs text-error w-full" onclick="gateDeleteOpen('${esc(m.id)}')">امسح الحساب نهائياً</button>`);
     }
 
     window.gateSearch = function (q) {
@@ -155,6 +157,56 @@
     window.gateStore = (id, closed) => {
         if (closed && !confirm('تقفل المتجر؟ أسعاره هتختفي من المشترين، وحسابه يفضل يشتري عادي.')) return;
         act('store_admin_set_store', { p_target: id, p_closed: closed });
+    };
+    // ---------- مسح الحساب: تحذير بالأرقام + رقم الشخص + رمز المدير ----------
+    let del = null;
+    window.gateDeleteClose = () => { document.getElementById('gateDelete')?.remove(); del = null; };
+    window.gateDeleteOpen = async function (id) {
+        let p;
+        try { p = await call('store_admin_delete_preview', { p_target: id }); } catch (e) { alert(e.message); return; }
+        window.gateDeleteClose();
+        del = { id, check: String(p.phone || p.name || '').trim() };
+        const mode = (value, title, note) => `<label class="flex gap-2 items-start border border-base-300 rounded-xl p-3">
+            <input type="radio" name="delMode" value="${value}" class="radio radio-sm radio-error" onchange="gateDeleteReady()">
+            <span><b>${title}</b><span class="block text-xs text-base-content/70">${note}</span></span></label>`;
+        document.body.insertAdjacentHTML('beforeend', `
+            <div id="gateDelete" class="fixed inset-0 overflow-y-auto p-4" style="z-index:2147483000;background:rgba(0,0,0,.6)">
+                <div class="bg-base-100 rounded-2xl max-w-sm mx-auto p-4 space-y-3" role="dialog" aria-modal="true">
+                    <h2 class="text-lg font-bold text-error">تحذير: المسح مفيهوش رجوع</h2>
+                    <p class="text-sm">هتمسح حساب <b dir="auto">${esc(p.name)}</b> <span dir="ltr">${esc(p.phone)}</span></p>
+                    <ul class="text-sm list-disc pr-5">
+                        <li>طلباته: ${Number(p.orders)} (منها لسه مفتوح: <b>${Number(p.open_orders)}</b>)</li>
+                        <li>ليه عند الناس تقريباً: <b>${Number(p.owed_to_him)}</b> جنيه</li>
+                        <li>عليه للناس تقريباً: <b>${Number(p.he_owes)}</b> جنيه</li>
+                        <li>ناس تانية ليها معاملات معاه: ${Number(p.others)}</li>
+                    </ul>
+                    ${mode('keep', 'امسح بياناته بس', 'دخوله ومتجره وأسعاره وبياناته تتمسح. الطلبات والحسابات تفضل باسم "حساب محذوف".')}
+                    ${mode('all', 'امسح كل حاجة', 'كمان الطلبات والفلوس بينه وبين الناس هتختفي من عندهم هما كمان.')}
+                    <label class="block text-sm">للتأكيد اكتب: <b dir="ltr">${esc(del.check)}</b>
+                        <input id="delCheck" class="input input-bordered w-full" autocomplete="off" oninput="gateDeleteReady()"></label>
+                    <label class="block text-sm">رمز حساب المدير
+                        <input id="delPw" type="password" class="input input-bordered w-full" autocomplete="new-password" oninput="gateDeleteReady()"></label>
+                    <button type="button" id="delGo" class="btn btn-error btn-block" disabled onclick="gateDeleteRun()">امسح نهائياً</button>
+                    <button type="button" class="btn btn-block" onclick="gateDeleteClose()">إلغاء</button>
+                </div>
+            </div>`);
+    };
+    const delMode = () => document.querySelector('input[name=delMode]:checked')?.value;
+    window.gateDeleteReady = function () {
+        const typed = signupToEnglishDigits(document.getElementById('delCheck').value).trim();
+        document.getElementById('delGo').disabled = !(delMode() && typed === signupToEnglishDigits(del.check) && document.getElementById('delPw').value);
+    };
+    window.gateDeleteRun = async function () {
+        const mode = delMode();
+        if (!confirm(mode === 'all' ? 'آخر تأكيد: هتمسح كل حاجة، ومن عند الناس التانية كمان. متأكد؟' : 'آخر تأكيد: هتمسح بيانات الحساب ده. متأكد؟')) return;
+        const btn = document.getElementById('delGo');
+        btn.disabled = true;
+        try {
+            await call('store_admin_delete_account', { p_target: del.id, p_password: document.getElementById('delPw').value, p_mode: mode });
+        } catch (e) { alert(e.message); btn.disabled = false; return; }
+        window.gateDeleteClose();
+        alert('تم المسح');
+        window.openStoreAdmin(true);
     };
     window.gateDecide = (id, ok) => { if (confirm(ok ? 'تفتح المتجر ده؟' : 'ترفض الطلب ده؟')) act('store_admin_decide', { p_request_id: id, p_approve: ok }); };
 
