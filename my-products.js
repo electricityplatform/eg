@@ -501,12 +501,14 @@ function sdcApplyFilter(q) {
     sdcSyncInputs();
 
     const key = sdcSearchCol;
-    const needle = String(q || '').trim().toLowerCase();
+    const needle = s3Plus(q);
 
     sdcVisible = [];
     sdcWorkRows.forEach((r, idx) => {
-        if (!needle || String(r[key] ?? '').toLowerCase().includes(needle)) sdcVisible.push(idx);
+        if (!needle || s3Plus(r[key]).includes(needle)) sdcVisible.push(idx);
     });
+
+    sdcVisible.sort((a, b) => sdcQRowCmp(sdcWorkRows[a], sdcWorkRows[b]));   // نفس ترتيب الموديلات في الموقع
 
     sdcShown = 0;
     if (sdcVisible.length === 0) {
@@ -588,8 +590,8 @@ function sdcExportPriceSheet() {
     sdcSyncInputs();
 
     // نفس شرط البحث بتاع sdcApplyFilter بالظبط
-    const needle = String((document.getElementById('sdcFilter') || {}).value || '').trim().toLowerCase();
-    const exportRows = sdcWorkRows.filter(r => !needle || String(r[sdcSearchCol] ?? '').toLowerCase().includes(needle));
+    const needle = s3Plus((document.getElementById('sdcFilter') || {}).value);
+    const exportRows = sdcWorkRows.filter(r => !needle || s3Plus(r[sdcSearchCol]).includes(needle)).sort(sdcQRowCmp);
     if (!exportRows.length) {
         alert("لا توجد صفوف ظاهرة للتصدير (كل الصفوف مخفية بالبحث)");
         return;

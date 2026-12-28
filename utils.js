@@ -23,6 +23,17 @@
     (document.head || document.documentElement).appendChild(s);
 })();
 
+// ================= توحيد "+" و"plus" و"بلس" في كل خانات البحث =================
+// "+" اللي لازقة في الاسم (S23+) أو في آخر الكلام تبقى plus. أما " + " اللي بتفصل بين جهازين بتفضل زي ما هي.
+function s3Plus(v) {
+    return String(v ?? '').toLowerCase()
+        .replace(/([a-z0-9\u0621-\u064A])\+/g, '$1 plus ')
+        .replace(/\s\+\s*$/, ' plus')
+        .replace(/(^|\s|\d)(?:بلس|بلاس)(?=\s|\d|$)/g, '$1 plus ')
+        .replace(/(\d)plus/g, '$1 plus')
+        .replace(/\s+/g, ' ').trim();
+}
+
 // ================= تمرير قيمة نصية بأمان داخل onclick="..." =================
 // بيرجّع نص JS literal (بين " ") ومتهرّب منه HTML، فأي اسم فيه ' أو " أو \ ما بيكسرش الزرار.
 function jsArg(v) {

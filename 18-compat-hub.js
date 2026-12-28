@@ -26,7 +26,7 @@
         return {
             of,
             text: (b, mo) => (of(b, mo) ? mo + ' · ' + of(b, mo) : mo),
-            hit: (b, mo, q) => { const c = kn(of(b, mo)); return kn(mo).includes(q) || c.includes(q) || c.includes(q.replace(/^sm(?=[a-z]\d)/, '')); }
+            hit: (b, mo, q) => { const c = kn(of(b, mo)); const p = kn(s3Plus(q)); return kn(s3Plus(mo)).includes(p) || c.includes(q) || c.includes(q.replace(/^sm(?=[a-z]\d)/, '')); }
         };
     }
     function arName(name) {
@@ -1004,7 +1004,7 @@
         function paint() {
             const s = kn(q.value);
             list.innerHTML = '';
-            const rows = groups.filter(g => !s || kn(g.group).includes(s) || (g.members || []).some(m => C.hit(m.brand, m.model, s)));
+            const rows = groups.filter(g => !s || kn(s3Plus(g.group)).includes(kn(s3Plus(s))) || (g.members || []).some(m => C.hit(m.brand, m.model, s)));
             rows.slice(0, CARD_MAX).forEach(g => {
                 const c = el('div', 'hub-card'), ms = g.members || [], isOpen = open.has(g.group);
                 add(c, add(el('div', 'hub-top'), ltr(g.group, 'hub-name'), el('span', 'hub-tag g', 'منشورة')));
@@ -1532,7 +1532,7 @@
         function paint() {
             const s = kn(q.value);
             list.innerHTML = ''; sticky.innerHTML = '';
-            const rows = res.plans.filter(p => !s || p.key.includes(s) || p.devs.some(d => kn(d.model).includes(s)));
+            const rows = res.plans.filter(p => !s || p.key.includes(s) || p.devs.some(d => kn(s3Plus(d.model)).includes(kn(s3Plus(s)))));
             rows.slice(0, CARD_MAX).forEach(p => {
                 const c = el('div', 'hub-card');
                 const cb = el('input', '', null, { type: 'checkbox', checked: sel.has(p.key), disabled: busy });

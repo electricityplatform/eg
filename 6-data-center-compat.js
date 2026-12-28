@@ -192,7 +192,7 @@ function cpSheetApplyFilter(q) {
     const table = document.getElementById('editableUsersTable');
     if (!table) return;
 
-    const norm = v => String(v ?? '').toLowerCase().replace(/\s+/g, '');
+    const norm = v => s3Plus(v).replace(/\s+/g, '');
     const needle = norm(q);
 
     let visible = 0;

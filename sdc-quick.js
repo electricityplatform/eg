@@ -3,7 +3,7 @@ let sdcQ = { cat: '', sub: '', view: 'all', sel: new Set() };
 
 // بيانات الموديلات (اسم، رقم الطراز، كود البطارية) من نفس دالة البحث في الموقع
 let sdcQModels = [];
-const sdcQKey = s => String(s || '').toLowerCase().replace(/^\s*(samsung|xiaomi|infinix|tecno|itel)\s*/, '').replace(/^galaxy/, '').replace(/[\s\-_]+/g, '');
+const sdcQKey = s => s3Plus(s || '').replace(/^\s*(samsung|xiaomi|infinix|tecno|itel)\s*/, '').replace(/^galaxy/, '').replace(/[\s\-_]+/g, '');
 
 async function sdcQLoadModels() {
     if (sdcQModels.length) return;
@@ -11,7 +11,7 @@ async function sdcQLoadModels() {
         const { data, error } = await supabaseClient.rpc('get_all_models');
         if (error) throw error;
         const d = typeof data === 'string' ? JSON.parse(data) : data;
-        sdcQModels = (Array.isArray(d) ? d : []).map(a => ({ brand: String(a[0] || '').toLowerCase(), name: a[1] || '', code: a[2] || '', batt: a[3] || '' }));
+        sdcQModels = (Array.isArray(d) ? d : []).map((a, i) => ({ i, brand: String(a[0] || '').toLowerCase(), name: a[1] || '', code: a[2] || '', batt: a[3] || '' }));
     } catch (e) { console.error('quick pricing models:', e); }
 }
 
@@ -38,6 +38,10 @@ function sdcQIndex() {
 
 const sdcQShort = n => String(n || '').replace(/^\s*(samsung|xiaomi|infinix|tecno|itel)\s*/i, '');
 const sdcQCompare = (a, b) => sdcQShort(a).localeCompare(sdcQShort(b), 'en', { numeric: true, sensitivity: 'base' });
+// ترتيب الأجهزة = ترتيب جداول الموديلات في الموقع (مش أبجدي). اللي مش موجود في الجداول بيروح للآخر
+const sdcQPos = d => d?.i ?? Infinity;
+const sdcQByOrder = (a, b) => (sdcQPos(a) - sdcQPos(b)) || sdcQCompare(a?.name || '', b?.name || '');
+const sdcQRowCmp = (a, b) => sdcQByOrder(sdcQInfo(a).devices[0], sdcQInfo(b).devices[0]);
 const sdcQCatsOf = r => {
     const c = sdcQInfo(r).devices.flatMap(d => sdcQCats(d.name));
     return c.length ? c : [{ cat: 'أخرى', sub: '' }];
@@ -51,7 +55,7 @@ function sdcQInfo(row) {
     if (!devices) {
         devices = text.split(/[,،\/|\n]| \+ /).map(p => p.replace(/\(\s*منفرد\s*\)/g, '').trim()).filter(Boolean)
             .map(p => idx.names.get(sdcQKey(p)) || idx.batts.get(sdcQKey(p))?.[0] || { name: p, code: '', batt: '' });
-        devices.sort((a, b) => sdcQCompare(a.name, b.name));
+        devices.sort(sdcQByOrder);
         sdcQCache.set(text, devices);
     }
     const battery = /batter|بطاري/i.test(sdcPart + ' ' + sdcPartSuffix(sdcPart));
@@ -216,16 +220,15 @@ function sdcQSearchDevices(row) {
         .flatMap(d => [d.name, d.code, d.batt]);
 }
 
-// المعروض: بعد الفلاتر والبحث، ومترتب أبجدياً (والأرقام بالترتيب الصح)
+// المعروض: بعد الفلاتر والبحث، وبنفس ترتيب الموديلات في الموقع
 function sdcQSorted() {
     const needle = sdcQKey(sdcQ.find);
-    const name = i => sdcQInfo(sdcWorkRows[i]).devices[0]?.name || '';
     let list;
     if (needle) {
         list = sdcWorkRows.map((r, i) => i).filter(i => [String(sdcWorkRows[i][sdcSearchCol] || ''),
             ...sdcQSearchDevices(sdcWorkRows[i])].some(t => sdcQKey(t).includes(needle)));
     } else list = sdcQShown();
-    return list.sort((a, b) => sdcQCompare(name(a), name(b)));
+    return list.sort((a, b) => sdcQRowCmp(sdcWorkRows[a], sdcWorkRows[b]));
 }
 
 let sdcQVisible = [], sdcQDrawn = 0;
@@ -290,7 +293,7 @@ function sdcQPanes() {
 
 function sdcQList() {
     const [box, side] = sdcQPanes();
-    const all = sdcWorkRows.flatMap(sdcQCatsOf);
+    const all = [...sdcWorkRows].sort(sdcQRowCmp).flatMap(sdcQCatsOf);
     const counts = {};
     sdcWorkRows.forEach(r => new Set(sdcQCatsOf(r).map(c => c.cat)).forEach(c => { counts[c] = (counts[c] || 0) + 1; }));
     const uniq = a => [...new Set(a)].filter(Boolean).sort((x, y) => x.localeCompare(y, 'en', { numeric: true }));
@@ -300,7 +303,7 @@ function sdcQList() {
         <div class="sq-scroll">
             <div class="sq-tools">
             <input id="sdcQFind" type="search" class="sq-find" placeholder="${/batter|بطاري/i.test(sdcPart + ' ' + sdcPartSuffix(sdcPart)) ? 'الاسم أو رقم الطراز أو كود البطارية' : 'اسم الجهاز أو رقم الطراز'}" aria-label="بحث" dir="auto">
-            ${sdcQChips('cat', [['', 'الكل'], ...uniq(all.map(c => c.cat)).map(v => [v, `${v} ${counts[v]}`])], 'sq-chips')}
+            ${sdcQChips('cat', [['', 'الكل'], ...[...new Set(all.map(c => c.cat))].map(v => [v, `${v} ${counts[v]}`])], 'sq-chips')}
             ${sdcQ.cat ? sdcQChips('sub', [['', 'الكل'], ...uniq(all.filter(c => c.cat === sdcQ.cat).map(c => c.sub)).map(v => [v, v])], 'sq-chips sq-small') : ''}
             ${sdcQChips('view', [['all', 'الكل'], ['no', 'لسه ماتسعرش'], ['yes', 'أسعاري']], 'sq-seg')}
             <label class="sq-pick"><span>عرض أسعار</span>

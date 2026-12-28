@@ -134,7 +134,7 @@ function getSearchBarHtml() {
 // ================= البحث (كتابة / صوت): ماركات وقطع غيار =================
 // بيستعمل نفس دوال الموقع الحالية (get_brands / get_spare_parts) من غير أي تعديل في قاعدة البيانات.
 function s3Norm(t) {
-    return String(t || '').toLowerCase()
+    return s3Plus(t || '')
         .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632))
         .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776))
         .replace(/[\u064B-\u0652\u0640]/g, '')
@@ -2750,6 +2750,7 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
             const s = String(text || ''), at = [];
             let flat = '';
             for (let k = 0; k < s.length; k++) if (/[\p{L}\p{N}]/u.test(s[k])) { flat += s[k].toLowerCase(); at.push(k); }
+                else if (s[k] === '+' && k && /[\p{L}\p{N}]/u.test(s[k - 1])) for (const c of 'plus') { flat += c; at.push(k); }
             const on = new Array(s.length).fill(false);
             const paint = (i, n) => { for (let k = at[i]; k <= at[i + n - 1]; k++) on[k] = true; };
             let hit = false;
@@ -2798,8 +2799,10 @@ const LET = { 'اي':'a','ايه':'a','بي':'b','سي':'c','دي':'d','اف':'f
                 const input = document.querySelector('#appContainer .app-search-bar input');
                 if (!input) return;
                 input.value = c.dataset.b + ' ' + input.value.trim();
+                const desk = document.querySelector('nav.bottom-nav .dk-search input');
+                if (desk) desk.value = input.value;
                 window.s3SearchInput(input.value);
-                input.focus();
+                (desk || input).focus();
             };
         });
     };
@@ -4229,16 +4232,22 @@ html body #appContainer .s3-sres button.s3-m{flex-direction:column;align-items:s
 
     const q = s => document.querySelector('#appContainer ' + s);
     function place() {
-        const box = document.getElementById('s3SearchResults'), bar = q('.app-search-bar .s3-sbox') || q('.app-search-bar');
+        const box = document.getElementById('s3SearchResults');
+        let bar = q('.app-search-bar .s3-sbox') || q('.app-search-bar');
+        // على الكمبيوتر خانة البحث دي مخفية، والخانة الظاهرة هي اللي في الشريط اللي فوق
+        const desk = !bar || !bar.getClientRects().length;
+        if (desk) bar = document.querySelector('nav.bottom-nav .dk-search');
         if (!box || !bar || box.hidden) return;
         const r = bar.getBoundingClientRect(), nav = document.querySelector('nav.bottom-nav');
         const n = nav && nav.getBoundingClientRect();
         const floor = n && n.top > r.bottom + 100 ? n.top : window.innerHeight;   // الشريط لو تحت
         const top = r.bottom + 6;
-        Object.assign(box.style, { top: top + 'px', left: r.left + 'px', width: r.width + 'px', maxHeight: Math.max(160, floor - top - 8) + 'px' });
+        const width = desk ? Math.min(640, window.innerWidth - 24) : r.width;
+        const left = desk ? Math.max(12, Math.min(r.left + (r.width - width) / 2, window.innerWidth - width - 12)) : r.left;
+        Object.assign(box.style, { top: top + 'px', left: left + 'px', width: width + 'px', maxHeight: Math.max(160, floor - top - 8) + 'px', transform: 'none', boxSizing: 'border-box' });
         const b = box.getBoundingClientRect();   // لو فيه أب بيحرّك مكان العنصر الثابت، نعوّض الفرق
         if (Math.abs(b.top - top) > 1) box.style.top = (2 * top - b.top) + 'px';
-        if (Math.abs(b.left - r.left) > 1) box.style.left = (2 * r.left - b.left) + 'px';
+        if (Math.abs(b.left - left) > 1) box.style.left = (2 * left - b.left) + 'px';
     }
     const host = document.getElementById('appContainer');
     if (host) new MutationObserver(place).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });

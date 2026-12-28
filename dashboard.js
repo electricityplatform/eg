@@ -1654,7 +1654,7 @@ async function cadmTableScreen() {
             sugBox.innerHTML = '';
             const q = tokenInfo().token.toLowerCase().replace(/[\s\-_]+/g, '');
             if (q.length < 2) return;
-            allNames.filter(n => n.toLowerCase().replace(/[\s\-_]+/g, '').includes(q)).slice(0, 8).forEach(n => {
+            allNames.filter(n => s3Plus(n).replace(/[\s\-_]+/g, '').includes(s3Plus(q).replace(/\s+/g, ''))).slice(0, 8).forEach(n => {
                 const chip = cadmEl('span', { className: 's3-chip', textContent: n });
                 chip.style.cursor = 'pointer';
                 chip.addEventListener('mousedown', e => e.preventDefault());
