@@ -886,7 +886,14 @@
         F.brands.forEach(b => sel.append(el('option', '', arName(b.name), { value: b.slug })));
         const dl = el('datalist'); dl.id = 'hubDl' + Math.random().toString(36).slice(2, 7);
         const inp = el('input', 'hub-in', null, { type: 'text', placeholder: 'اسم الجهاز أو رقم الطراز', dir: 'ltr' }); inp.style.marginTop = '0'; inp.setAttribute('list', dl.id);
-        const fillDl = () => { dl.innerHTML = ''; (lists[F.slugs.indexOf(sel.value)] || []).filter(m => !(opt && opt.hide && opt.hide({ brand: sel.value, model: m }))).slice(0, 400).forEach(m => dl.append(el('option', '', C.of(sel.value, m), { value: m }))); };
+        let dlSig = null;
+        const fillDl = () => {
+            const names = (lists[F.slugs.indexOf(sel.value)] || []).filter(m => !(opt && opt.hide && opt.hide({ brand: sel.value, model: m }))).slice(0, 400);
+            const sig = sel.value + '\n' + names.join('\n');
+            if (sig === dlSig) return;
+            dlSig = sig; dl.innerHTML = '';
+            names.forEach(m => dl.append(el('option', '', C.of(sel.value, m), { value: m })));
+        };
         sel.onchange = () => { fillDl(); inp.value = ''; };
         const repaint = () => {
             fillDl(); chipsHost.innerHTML = '';
@@ -1143,7 +1150,14 @@
             catch (e) { loaded = false; msg.say(e.message, true); }
         };
         await loadGroups();
-        const groupOf = m => groups.find(g => (g.members || []).some(x => mkey(x.brand, x.model) === mkey(m.brand, m.model)));
+        let gIdx = new Map(), gSrc = null;
+        const groupOf = m => {
+            if (gSrc !== groups) {
+                gSrc = groups; gIdx = new Map();
+                groups.forEach(g => (g.members || []).forEach(x => { const k = mkey(x.brand, x.model); if (!gIdx.has(k)) gIdx.set(k, g); }));
+            }
+            return gIdx.get(mkey(m.brand, m.model));
+        };
         const paste = el('textarea', 'hub-in', null, { rows: 5, placeholder: 'الصق رد جوجل هنا', dir: 'ltr' });
         const report = msgBox();
         let editorApi = null, target = null, fresh = [], busy = false;
@@ -1201,7 +1215,7 @@
         const has = d => members.some(m => mkey(m.brand, m.model) === mkey(d.brand, d.model));
         function setName(model) {
             autoName = model; nameIn.value = model; picked = kn(model);
-            nameIn.dispatchEvent(new Event('input'));
+            nameIn.dispatchEvent(new Event('input'));     // بيعمل refresh
         }
         // لو الجهاز صاحب الاسم اتشال، الاسم ينتقل لأول جهاز باقي
         function syncName() {
@@ -1211,11 +1225,23 @@
             const i = members.findIndex(m => mkey(m.brand, m.model) === mkey(d.brand, d.model));
             if (i >= 0) members.splice(i, 1); else members.push({ brand: d.brand, model: d.model });
             msg.say('');
+            const before = nameIn.value;
             syncName();
             if (i < 0 && !nameIn.value.trim()) setName(members[0].model);
-            refresh();
+            if (nameIn.value === before) refresh();
+        }
+        let drawn = null, devBtns = [];
+        function markPicked() {
+            const on = new Set(members.map(m => mkey(m.brand, m.model)));
+            devBtns.forEach(x => {
+                const sel = on.has(x.k);
+                if (x.sel === sel) return;
+                x.sel = sel; x.b.classList.toggle('on', sel); x.label.textContent = (sel ? '✓ ' : '') + x.model;
+            });
         }
         function paintPicker() {
+            if (drawn && drawn.g === groups && drawn.cat === cat && drawn.loaded === loaded) return markPicked();
+            drawn = null; devBtns = [];
             const old = picker.querySelector('.hub-picklist'), top = old ? old.scrollTop : 0;
             picker.innerHTML = '';
             picker.append(el('b', '', 'أجهزة من غير مجموعة'));
@@ -1232,11 +1258,14 @@
                 const b = el('button', 'hub-tab' + (has(d) ? ' on' : ''), null, { type: 'button', dir: 'ltr', onclick: () => toggle(d) });
                 const code = el('small', '', C.of(d.brand, d.model) || 'بدون رقم طراز', { dir: 'auto' });
                 code.style.cssText = 'display:block;font-weight:700;opacity:.75;font-size:.72rem;margin-top:2px';
-                add(b, el('span', '', (has(d) ? '✓ ' : '') + d.model), code);
+                const label = el('span', '', (has(d) ? '✓ ' : '') + d.model);
+                add(b, label, code);
+                devBtns.push({ k: mkey(d.brand, d.model), model: d.model, b, label, sel: has(d) });
                 devs.append(b);
             });
             add(picker, el('div', 'hub-meta', 'دوس على الجهاز عشان تضيفه، ودوس تاني عشان تشيله. أول جهاز هيبقى اسم المجموعة.'), tabs, devs);
             devs.scrollTop = top;
+            drawn = { g: groups, cat, loaded };
         }
         async function done(text) {
             members.length = 0; autoName = ''; nameIn.value = ''; paste.value = ''; report.say(''); sug.innerHTML = '';
