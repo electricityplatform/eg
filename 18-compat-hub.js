@@ -1228,8 +1228,13 @@
             const tabs = el('div', 'hub-chips');
             cats.forEach(c => tabs.append(el('button', 'hub-tab' + (c === cat ? ' on' : ''), c + ' (' + free.filter(d => d.cat === c).length + ')', { type: 'button', onclick: () => { cat = c; paintPicker(); picker.querySelector('.hub-picklist').scrollTop = 0; } })));
             const devs = el('div', 'hub-chips hub-picklist'); devs.style.cssText = 'max-height:300px;overflow-y:auto';
-            free.filter(d => d.cat === cat).sort((a, b) => a.model.localeCompare(b.model, 'en', { numeric: true })).forEach(d =>
-                devs.append(el('button', 'hub-tab' + (has(d) ? ' on' : ''), (has(d) ? '✓ ' : '') + C.text(d.brand, d.model), { type: 'button', dir: 'ltr', onclick: () => toggle(d) })));
+            free.filter(d => d.cat === cat).sort((a, b) => a.model.localeCompare(b.model, 'en', { numeric: true })).forEach(d => {
+                const b = el('button', 'hub-tab' + (has(d) ? ' on' : ''), null, { type: 'button', dir: 'ltr', onclick: () => toggle(d) });
+                const code = el('small', '', C.of(d.brand, d.model) || 'بدون رقم طراز', { dir: 'auto' });
+                code.style.cssText = 'display:block;font-weight:700;opacity:.75;font-size:.72rem;margin-top:2px';
+                add(b, el('span', '', (has(d) ? '✓ ' : '') + d.model), code);
+                devs.append(b);
+            });
             add(picker, el('div', 'hub-meta', 'دوس على الجهاز عشان تضيفه، ودوس تاني عشان تشيله. أول جهاز هيبقى اسم المجموعة.'), tabs, devs);
             devs.scrollTop = top;
         }
