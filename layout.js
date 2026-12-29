@@ -173,7 +173,8 @@ async function s3LoadSearchData() {
 }
 
 async function s3SearchInput(q) {
-    const nq = s3Norm(q);
+    // "ال سي دي" و "l c d" = lcd
+    const nq = s3Norm(q).replace(/(^| )(ال ?سي ?دي|l c d)(?= |$)/g, '$1lcd');
     let box = document.getElementById('s3SearchResults');
     if (!box) return;
     if (!nq) { box.hidden = true; box.innerHTML = ''; return; }
@@ -182,7 +183,7 @@ async function s3SearchInput(q) {
     // الشاشة أو النص ممكن يكونوا اتغيّروا أثناء الجلب
     box = document.getElementById('s3SearchResults');
     const cur = document.querySelector('#appContainer .app-search-bar input');
-    if (!box || (cur && s3Norm(cur.value) !== nq)) return;
+    if (!box || (cur && cur.value !== q)) return;
 
     // كلمات شائعة بالعربي بتقابل الاسم الإنجليزي (بعد التطبيع)
     const syn = { 'سامسونج': 'samsung', 'سامسونغ': 'samsung', 'ايفون': 'iphone', 'ابل': 'apple', 'شاومي': 'xiaomi', 'هواوي': 'huawei',
@@ -195,6 +196,8 @@ async function s3SearchInput(q) {
     // بدائل كل كلمة: هي نفسها + اسمها الإنجليزي لو كلمة شائعة (حتى لو متكتبة غلط)
     const alts = toks.map(t => {
         const a = [t];
+        // في الصيانة LCD معناها شاشة (سواء اسم القطعة متسجل عربي أو إنجليزي)
+        if (t === 'lcd') return a.concat('screen', s3Norm('شاشة'));
         for (const [k, v] of synKeys) {
             if (k === t || (t.length >= 3 && s3Dist(t, k) <= thr(k.length))) { a.push(v); break; }
         }
