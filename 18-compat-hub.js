@@ -686,9 +686,44 @@
         const host = el('div'), msg = msgBox();
         add(box, host);
         const listOf = t => t === 'suggested' ? D.sug : t === 'approved' ? D.appr : D.rej;
-        async function reload() { D = await loadData(key); }
+        // تعارض كود البطارية: جهاز في مجموعة معتمدة كوده المسجل مختلف. لازم قرار قبل النشر.
+        let cfs = [], cfErr = '';
+        async function loadConflicts() {
+            cfs = []; cfErr = '';
+            if (key !== 'battery' || !D.appr.length) return;
+            try { cfs = [].concat(...(await Promise.all(F.slugs.map(b => rpcS('compat_net_battery_conflicts', { p_brand: b })))).map(x => x || [])); }
+            catch (e) { if (!/Could not find the function|schema cache/i.test(e.message)) cfErr = e.message; }
+        }
+        async function reload() { D = await loadData(key); await loadConflicts(); }
+        async function decide(c, action) {
+            if (busy) return;
+            if (action === 'remove' && !confirm('هتشيل ' + c.model + ' من المجموعة "' + c.group + '".\nتكمّل؟')) return;
+            busy = true; paint();
+            try {
+                await rpcS('compat_net_battery_decide', { p_id: c.id, p_model: c.model, p_action: action });
+                delete picks[c.id];
+                await reload();
+                msg.say(cfs.length ? 'اتسجل. فاضل ' + cfs.length + ' تعارض.' : 'كل التعارضات اتحسمت. تقدر تنشر.');
+            } catch (e) { msg.say(e.message, true); }
+            busy = false; paint();
+        }
+        function conflictCard() {
+            const c = el('div', 'hub-card');
+            add(c, el('b', '', 'فيه ' + cfs.length + ' تعارض في كود البطارية. اختار لكل جهاز قبل النشر:'),
+                el('div', 'hub-meta', 'استثناء: الجهاز يفضل في المجموعة بكوده الحالي من غير ما يتغير.'));
+            cfs.forEach(x => {
+                const acts = add(el('div', 'hub-row'), btn('استثناء (سيبه بكوده)', () => decide(x, 'exception'), 'pri'),
+                    btn('اعتمد الاسم الجديد', () => decide(x, 'approve')), btn('شيله من المجموعة', () => decide(x, 'remove')));
+                acts.querySelectorAll('button').forEach(b => { b.disabled = busy; });
+                add(c, el('div', 'hub-meta', 'الجهاز ' + x.model + ': كوده المسجل "' + x.code + '" وكود المجموعة "' + x.group + '"'), acts);
+            });
+            return c;
+        }
         async function setStatus(ids, status) {
-            try { await rpcS('compat_net_set_status', { p_ids: ids, p_status: status }); await reload(); msg.say(status === 'approved' ? 'اتعتمد.' : status === 'rejected' ? 'اترفض.' : 'رجع مقترح.'); }
+            try {
+                await rpcS('compat_net_set_status', { p_ids: ids, p_status: status }); await reload();
+                msg.say(status === 'approved' ? (cfs.length ? 'اتعتمد. فيه تعارض في كود البطارية، احسمه من تاب «معتمدة» قبل النشر.' : 'اتعتمد.') : status === 'rejected' ? 'اترفض.' : 'رجع مقترح.');
+            }
             catch (e) { msg.say(e.message, true); }
             paint();
         }
@@ -789,6 +824,12 @@
         }
         async function publish() {
             if (busy || (!D.appr.length && !D.pending)) return;
+            await loadConflicts();
+            if (cfErr || cfs.length) {
+                tab = 'approved'; editId = null;
+                msg.say(cfErr ? 'مقدرناش نفحص تعارض كود البطارية: ' + cfErr : 'وقفت النشر لحد ما تحسم التعارضات.', true);
+                return paint();
+            }
             const txt = summarize(D.appr);
             if (!confirm('هتنشر على الموقع والزباين هيشوفوه.\n' + txt + '\nتقدر تتراجع بعدها.\nتكمّل؟')) return;
             busy = true; paint(); const out = [];
@@ -814,6 +855,8 @@
             host.append(tabs);
             const high = D.sug.filter(r => r.confidence === 'high');
             if (tab === 'suggested' && high.length) host.append(btn('اعتمد كل العالي (' + high.length + ')', () => { if (confirm('هتعتمد ' + high.length + ' مجموعة ثقتها عالية.\nتكمّل؟')) setStatus(high.map(r => r.id), 'approved'); }, 'big'));
+            if (tab === 'approved' && cfErr) host.append(el('div', 'hub-msg err', 'مقدرناش نفحص تعارض كود البطارية: ' + cfErr));
+            if (tab === 'approved' && cfs.length) host.append(conflictCard());
             const rows = listOf(tab);
             if (!rows.length) host.append(el('div', 'hub-note', 'مفيش حاجة هنا.'));
             rows.slice(0, CARD_MAX).forEach(r => host.append(card(r)));
@@ -827,6 +870,7 @@
             const un = btn('تراجع عن آخر مزامنة', undo, 'big'); un.style.marginTop = '8px';
             add(panel, go, un); host.append(panel);
         }
+        await loadConflicts();
         paint();
     }
 
@@ -905,13 +949,14 @@
     const G_ICON = '<svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45 24.5c0-1.6-.1-2.700-.4-4H24v7.500h12c-.5 3-2 5.200-4.500 6.800l7 5.400C42.600 36.400 45 31 45 24.500z"/><path fill="#34A853" d="M24 46c6 0 11-2 14.500-5.800l-7-5.400c-2 1.300-4.400 2.100-7.500 2.100-5.700 0-10.600-3.800-12.300-9.100l-7.300 5.600C8 40.700 15.400 46 24 46z"/><path fill="#FBBC05" d="M11.700 27.800a13 13 0 010-7.600l-7.300-5.600a22 22 0 000 18.8z"/><path fill="#EA4335" d="M24 11.100c3.300 0 5.500 1.400 6.800 2.600l6.100-6C33 4.200 29 2 24 2 15.400 2 8 7.300 4.400 14.600l7.300 5.600c1.700-5.300 6.6-9.100 12.300-9.100z"/></svg>';
     const askName = s => BRAND_EN[s] || s;
     // السؤال الأصلي (كل الأماكن ما عدا المجموعة اليدوية)
-    function gQuestion(C, d, main) {
+    function gQuestion(C, d, main, partKey) {
+        const part = PART_AR[partKey] || LBL[partKey] || partKey;
         const fams = [['infinix', 'techno', 'itel'], ['xiaomi', 'redmi'], ['oppo', 'realme'], ['huawei', 'honor']];
         const codeOf = x => C ? String(C.of(x.brand, x.model) || '').split(/[\/,،|]/)[0].trim() : '';
         const fam = fams.find(x => x.includes(d.brand === 'tecno' ? 'techno' : d.brand));
         const name = x => x.model + (codeOf(x) ? ' ' + codeOf(x) : '');
-        if (main) return 'هل تتوافق شاشة ' + name(main) + ' مع ' + name(d);
-        return 'مع ماذا تتوافق شاشة ' + name(d) + (fam ? ' من ماركات ' + fam.map(askName).join(' و ') : '');
+        if (main) return 'هل ' + (partKey === 'socket' ? 'يتوافق ' : 'تتوافق ') + part + ' ' + name(main) + ' مع ' + name(d);
+        return 'مع ماذا ' + (partKey === 'socket' ? 'يتوافق ' : 'تتوافق ') + part + ' ' + name(d) + (fam ? ' من ماركات ' + fam.map(askName).join(' و ') : '');
     }
     async function siteDevice(slugs, text) {
         const v = kn(String(text || '').trim()); if (!v) return null;
@@ -926,7 +971,7 @@
         a.onclick = e => {
             const d = getDevice();
             if (!d) { e.preventDefault(); if (onFail) onFail('اختار اسم جهاز من الموقع الأول.'); return; }
-            if (!opt || !opt.manual) { a.href = 'https://www.google.com/search?q=' + encodeURIComponent(gQuestion(C, d, opt && opt.main)) + '&hl=ar&gl=eg'; return; }
+            if (!opt || !opt.manual) { a.href = 'https://www.google.com/search?q=' + encodeURIComponent(gQuestion(C, d, opt && opt.main, partKey)) + '&hl=ar&gl=eg'; return; }
             const code = C ? String(C.of(d.brand, d.model) || '').trim() : '';
             const en = askName(d.brand), full = kn(d.model).startsWith(kn(en)) ? d.model : en + ' ' + d.model;
             const fam = slugs.map(askName).join(' و ');
@@ -1087,6 +1132,8 @@
         box.querySelector('.s3-empty') && box.querySelector('.s3-empty').remove();
         const sug = el('div', 'hub-chips');
         add(box, sug, nameTools(nameIn, F.slugs, key, msg.say, true));
+        const picker = el('div', 'hub-card');
+        box.insertBefore(picker, nameIn);
         nameIn.removeAttribute('list'); nameIn.placeholder = 'اسم المجموعة أو رقم الطراز (اختياري)';
         const C = await codeBook(F.slugs);
         let lists = [], groups = [], loaded = false;
@@ -1147,9 +1194,47 @@
                 note.say('موجود بالفعل في مجموعة "' + target.group + '"، فمش هتتعمل مجموعة جديدة.');
             } else note.say('');
             if (editorApi) editorApi.repaint();
+            paintPicker();
+        }
+        // أول جهاز تختاره اسمه يبقى اسم المجموعة
+        let cat = '', autoName = '';
+        const has = d => members.some(m => mkey(m.brand, m.model) === mkey(d.brand, d.model));
+        function setName(model) {
+            autoName = model; nameIn.value = model; picked = kn(model);
+            nameIn.dispatchEvent(new Event('input'));
+        }
+        // لو الجهاز صاحب الاسم اتشال، الاسم ينتقل لأول جهاز باقي
+        function syncName() {
+            if (autoName && nameIn.value === autoName && !members.some(m => m.model === autoName)) setName(members.length ? members[0].model : '');
+        }
+        function toggle(d) {
+            const i = members.findIndex(m => mkey(m.brand, m.model) === mkey(d.brand, d.model));
+            if (i >= 0) members.splice(i, 1); else members.push({ brand: d.brand, model: d.model });
+            msg.say('');
+            syncName();
+            if (i < 0 && !nameIn.value.trim()) setName(members[0].model);
+            refresh();
+        }
+        function paintPicker() {
+            const old = picker.querySelector('.hub-picklist'), top = old ? old.scrollTop : 0;
+            picker.innerHTML = '';
+            picker.append(el('b', '', 'أجهزة من غير مجموعة'));
+            if (!loaded) return picker.append(el('div', 'hub-meta', 'مقدرناش نجيب المجموعات الحالية.'));
+            const free = [];
+            F.slugs.forEach((b, i) => (lists[i] || []).forEach(model => { const d = { brand: b, model }; if (!groupOf(d)) free.push({ brand: b, model, cat: catOf(b, model) }); }));
+            const cats = [...new Set(free.map(d => d.cat))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+            if (!cats.length) return picker.append(el('div', 'hub-meta', 'كل الأجهزة ليها مجموعة.'));
+            if (!cats.includes(cat)) cat = cats[0];
+            const tabs = el('div', 'hub-chips');
+            cats.forEach(c => tabs.append(el('button', 'hub-tab' + (c === cat ? ' on' : ''), c + ' (' + free.filter(d => d.cat === c).length + ')', { type: 'button', onclick: () => { cat = c; paintPicker(); picker.querySelector('.hub-picklist').scrollTop = 0; } })));
+            const devs = el('div', 'hub-chips hub-picklist'); devs.style.cssText = 'max-height:300px;overflow-y:auto';
+            free.filter(d => d.cat === cat).sort((a, b) => a.model.localeCompare(b.model, 'en', { numeric: true })).forEach(d =>
+                devs.append(el('button', 'hub-tab' + (has(d) ? ' on' : ''), (has(d) ? '✓ ' : '') + C.text(d.brand, d.model), { type: 'button', dir: 'ltr', onclick: () => toggle(d) })));
+            add(picker, el('div', 'hub-meta', 'دوس على الجهاز عشان تضيفه، ودوس تاني عشان تشيله. أول جهاز هيبقى اسم المجموعة.'), tabs, devs);
+            devs.scrollTop = top;
         }
         async function done(text) {
-            members.length = 0; nameIn.value = ''; paste.value = ''; report.say(''); sug.innerHTML = '';
+            members.length = 0; autoName = ''; nameIn.value = ''; paste.value = ''; report.say(''); sug.innerHTML = '';
             nameIn.dispatchEvent(new Event('input'));
             await loadGroups(); refresh(); msg.say(text); sync.refresh();
         }
@@ -1187,7 +1272,7 @@
         pasteBtn.style.marginTop = '8px';
         const note = msgBox();
         add(box, note, paste, pasteBtn, report);
-        editorApi = await memberEditor(box, members, () => refresh(), { grouped: true, main: () => nameIn.value, hide: m => !!groupOf(m), note: m => { const g = groupOf(m); return g ? g.group : ''; } });
+        editorApi = await memberEditor(box, members, () => { syncName(); refresh(); }, { grouped: true, main: () => nameIn.value, hide: m => !!groupOf(m), note: m => { const g = groupOf(m); return g ? g.group : ''; } });
         save.style.marginTop = addTo.style.marginTop = '14px';
         add(box, addTo, save, msg);
         refresh();
