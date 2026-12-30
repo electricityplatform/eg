@@ -1029,6 +1029,7 @@
             const wrap = el('div'), members = (g.members || []).map(m => ({ brand: m.brand, model: m.model }));
             const nameIn = el('input', 'hub-in', null, { value: g.group, dir: 'auto' });
             wrap.append(nameIn, nameTools(nameIn, F.slugs, key, msg.say)); memberEditor(wrap, members);
+            const cfHost = el('div'); let bdec = {}; wrap.append(cfHost);
             const save = btn('حفظ', async () => {
                 const name = nameIn.value.trim();
                 if (!name || !members.length) return msg.say('لازم اسم وجهاز واحد على الأقل.', true);
@@ -1038,11 +1039,25 @@
                     && !confirm('⚠ "' + name + '" مش متسجل كود لأي جهاز في المجموعة، أو شكله مش كود بطارية.\nهيتكتب ككود وقت المزامنة. تكمّل؟')) return;
                 const tk = taken(g.group), dup = members.find(m => tk[mkey(m.brand, m.model)]);
                 if (dup) return msg.say(dup.model + ' موجود في مجموعة "' + tk[mkey(dup.brand, dup.model)] + '". شيله منها الأول.', true);
+                let send = members;
                 if (H.key === 'battery') {
-                    try { const cf = await cadmBatteryCheck(members.map(m => ({ group: name, brand: m.brand, model: m.model }))); if (cf.length) { if (confirm('فيه ' + cf.length + ' تعارض في كود البطارية. هنفتح الجدول القديم عشان تحسمهم.\nتكمّل؟')) openLegacy(); return; } }
+                    let cf = [];
+                    try { cf = await cadmBatteryCheck(members.map(m => ({ group: name, brand: m.brand, model: m.model }))); }
                     catch (e) { return msg.say(e.message, true); }
+                    if (cf.length) {
+                        // التعارض بيتحسم هنا في نفس الشاشة
+                        if (!cf.every(c => bdec[cadmCfKey(c.brand, c.model, c.group)])) {
+                            cfHost.innerHTML = '';
+                            cfHost.append(el('div', 'hub-msg err', 'فيه تعارض في كود البطارية. اختار لكل جهاز وبعدين دوس "تأكيد وحفظ".'), cadmBatteryPanel(cf, bdec, () => {}, () => save.click()));
+                            cfHost.scrollIntoView({ block: 'center' });
+                            return;
+                        }
+                        const dec = m => bdec[cadmCfKey(m.brand, m.model, name)];
+                        send = members.filter(m => dec(m) !== 'delete').map(m => (dec(m) === 'approve' || dec(m) === 'exception') ? Object.assign({}, m, { code: dec(m) }) : m);
+                        if (!send.length) return msg.say('كل الأجهزة اتشالت. امسح المجموعة لو مش عايزها.', true);
+                    }
                 }
-                try { msg.say(String(await rpcS('compat_admin_save_group', { p_part: H.key, p_group: name, p_members: members, p_old_group: g.group }) || 'تم الحفظ')); editing = null; await reload(); }
+                try { msg.say(String(await rpcS('compat_admin_save_group', { p_part: H.key, p_group: name, p_members: send, p_old_group: g.group }) || 'تم الحفظ')); editing = null; await reload(); }
                 catch (e) { msg.say(e.message, true); }
             }, 'pri');
             const del = btn('مسح المجموعة', async () => {
