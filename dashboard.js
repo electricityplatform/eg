@@ -773,7 +773,7 @@ function partTileAttrs(part) {
     return ` class="s3-tile has-img" style="--card-img:url('${k}.webp');min-height:170px;justify-content:flex-end"`;
 }
 // ===== صور الماركات في شاشة "اختر الماركة" (الكرت بحجم الصورة والاسم فوقها) =====
-const BRAND_IMG_KEYS = ['htc', 'infinix', 'oppo', 'itel', 'apple', 'techno', 'redmi', 'realme', 'samsung', 'vivo', 'nokia', 'huawei', 'honor'];
+const BRAND_IMG_KEYS = ['htc', 'infinix', 'oppo', 'itel', 'apple', 'techno', 'redmi', 'realme', 'samsung', 'vivo', 'nokia', 'huawei', 'honor', 'xiaomi'];
 function brandImgKey(brand) {
     let k = '';
     try { k = sdcBrandSlug(brand); } catch (e) { k = ''; }
